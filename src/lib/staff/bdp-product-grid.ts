@@ -21,15 +21,15 @@ export function calculateBdpGrid(count:number,width:number,height:number,hasDual
     const cellWidth=Math.floor((w-(columns-1)*gap)/columns)
     if(cellWidth<82&&columns>1)continue
     const dense=cellWidth<108
-    const controlsHeight=dense?40:48
-    const nameSize=clamp(11,Math.floor(cellWidth/11),16)
-    const priceSize=clamp(12,Math.floor(cellWidth/9),19)
-    const dualPriceSize=clamp(11,Math.floor(cellWidth/10),16)
-    const nameLines=dense?2:3
-    const priceHeight=hasDual?Math.max(priceSize+3,dualPriceSize*2+3):priceSize+3
-    const infoHeight=priceHeight+Math.ceil(nameSize*1.15*nameLines)+4
-    const minHeight=controlsHeight+(dense?20:22)+infoHeight
-    const idealHeight=Math.max(minHeight,Math.min(cellWidth,220)+infoHeight)
+    const controlsHeight=dense?24:28
+    const nameSize=clamp(11,Math.floor(cellWidth/10),15)
+    const priceSize=clamp(11,Math.floor(cellWidth/15),12)
+    const dualPriceSize=11
+    const nameLines=2
+    const priceHeight=hasDual&&cellWidth<112?28:15
+    const infoHeight=priceHeight+Math.ceil(nameSize*1.15*nameLines)+3
+    const minHeight=controlsHeight+32+infoHeight
+    const idealHeight=Math.max(minHeight,Math.min(Math.round(cellWidth*.8),160)+infoHeight)
     const rows=Math.ceil(n/columns)
     const completeRows=Math.max(0,Math.floor((h+gap)/(minHeight+gap)))
     const shownRows=Math.max(1,Math.min(rows,completeRows))
@@ -42,5 +42,5 @@ export function calculateBdpGrid(count:number,width:number,height:number,hasDual
       best=next;bestArea=area
     }
   }
-  return best??{columns:1,gap:8,rowHeight:142,photoHeight:88,controlsHeight:48,infoHeight:54,nameSize:11,priceSize:12,dualPriceSize:11,nameLines:3,visibleCount:0,fits:false}
+  return best??{columns:1,gap:8,rowHeight:112,photoHeight:68,controlsHeight:28,infoHeight:44,nameSize:11,priceSize:11,dualPriceSize:11,nameLines:2,visibleCount:0,fits:false}
 }
