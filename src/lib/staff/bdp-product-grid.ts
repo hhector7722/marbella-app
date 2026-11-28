@@ -28,7 +28,7 @@ export function calculateBdpGrid(count:number,width:number,height:number,hasDual
     const nameLines=2
     const priceHeight=hasDual&&cellWidth<112?28:15
     const infoHeight=priceHeight+Math.ceil(nameSize*1.15*nameLines)+3
-    const minHeight=controlsHeight+32+infoHeight
+    const minHeight=controlsHeight+(dense?24:32)+infoHeight
     const idealHeight=Math.max(minHeight,Math.min(Math.round(cellWidth*.8),160)+infoHeight)
     const rows=Math.ceil(n/columns)
     const completeRows=Math.max(0,Math.floor((h+gap)/(minHeight+gap)))
