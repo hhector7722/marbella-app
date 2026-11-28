@@ -18,7 +18,7 @@ test('selecciona por capacidad, sin desbordamiento ni recortar filas al calcular
         for(const dual of [false,true]){
           const g=calculateBdpGrid(count,w,h,dual)
           assert.ok(g.columns>=1&&g.columns<=6)
-          assert.ok(g.nameSize>=11&&g.controlsHeight>=40)
+          assert.ok(g.nameSize>=11&&g.controlsHeight>=24&&g.controlsHeight<=28&&g.priceSize<=12&&g.dualPriceSize===11)
           assert.equal(g.rowHeight,g.photoHeight+g.infoHeight)
           assert.equal(g.visibleCount,Math.min(count,Math.floor((h+g.gap)/(g.rowHeight+g.gap))*g.columns))
           if(g.fits)assert.ok(Math.ceil(count/g.columns)*g.rowHeight+(Math.ceil(count/g.columns)-1)*g.gap<=h)
@@ -32,4 +32,11 @@ test('rotación y teclado: la cuadrícula se ajusta al área disponible',()=>{
   const wide=calculateBdpGrid(21,672,600,true)
   assert.ok(wide.visibleCount>=narrow.visibleCount)
   assert.ok(calculateBdpGrid(21,369,300).visibleCount<=calculateBdpGrid(21,369,600).visibleCount)
+})
+
+test('la acción principal conserva una ficha amplia y el precio es secundario',()=>{
+  const grid=calculateBdpGrid(21,369,550,true)
+  assert.ok(grid.rowHeight-grid.controlsHeight>=48)
+  assert.ok(grid.controlsHeight<=28)
+  assert.ok(grid.priceSize<=12)
 })
