@@ -18,7 +18,15 @@
   flex: 0 0 var(--bdp-controls-height);
 }
 .grid[data-design-exception] :global(.carta-square-product-card) :global([data-carta-order-controls]) > button {
-  font-size: var(--bdp-name-size);
+  font-size: 12px;
+  font-weight: 600;
+}
+.grid[data-design-exception] :global(.carta-square-product-card) :global([data-carta-order-controls]) > button[data-action='add'] {
+  font-size: 12px;
+}
+.grid[data-design-exception] :global(.carta-square-product-card) :global([data-carta-order-controls]) {
+  position: relative;
+  z-index: 2;
 }
 .grid[data-design-exception] :global(.carta-square-product-card) :global([data-carta-product-info]) {
   height: var(--bdp-info-height);
@@ -30,6 +38,8 @@
   flex: 0 0 auto;
   min-height: 0;
   font-size: var(--bdp-price-size);
+  font-weight: 500;
+  color: rgb(255 255 255 / .72);
   line-height: 1.15;
 }
 .grid[data-design-exception] :global(.carta-square-product-card) :global([data-carta-price-lines]) {
@@ -39,6 +49,8 @@
 }
 .grid[data-design-exception] :global(.carta-square-product-card) :global([data-carta-price-lines][data-carta-price-compact='true']) > span {
   font-size: var(--bdp-dual-price-size);
+  color: rgb(255 255 255 / .72);
+  font-weight: 500;
   white-space: normal;
   line-height: 1.12;
   overflow-wrap: normal;
@@ -51,4 +63,30 @@
   max-height: calc(var(--bdp-name-size) * 1.15 * var(--bdp-name-lines));
   -webkit-line-clamp: var(--bdp-name-lines);
   overflow-wrap: anywhere;
+}
+
+/* The main target covers the image and label; quantity controls stay above it.
+   No nested buttons and no change to the order/portion workflow. */
+.saleCard {
+  position: relative;
+}
+.productTap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.productTap:disabled {
+  cursor: default;
+}
+.productTap:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+.productTap:active:not(:disabled) {
+  background: rgb(255 255 255 / .08);
 }
