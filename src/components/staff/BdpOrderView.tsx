@@ -208,7 +208,8 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                 {filtered.map(p=>{
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
                   const unavailable=!(Number(p.precio_base)>0)
-                  return <div key={p.id} className="carta-square-product-card flex min-w-0 flex-col">
+                  return <div key={p.id} className={`carta-square-product-card flex min-w-0 flex-col ${styles.saleCard}`}>
+                    <button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa es el objetivo principal de selección"/>
                     <div data-carta-product-photo>
                       <div className="relative min-h-0 w-full flex-1 overflow-hidden">
                         <div className="flex h-full w-full items-center justify-center p-1">
@@ -216,16 +217,16 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                         </div>
                         {quantity>0&&<span className="pointer-events-none absolute right-1 top-1 z-10 inline-flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#FF3B30] px-1 text-[10px] font-semibold tabular-nums leading-none text-white" aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>}
                       </div>
-                      <div data-carta-order-controls data-design-exception="tactil:botonera compacta integrada de TPV; conserva zona de toque de 40 a 48 px" className={locked?'opacity-60':undefined} aria-label={'Unidades de '+p.nombre}>
-                        {quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISPONIBLE':'AÑADIR'}</button>:<>
+                      <div data-carta-order-controls data-design-exception="tactil:controles secundarios compactos de 24 a 28 px; la ficha completa permite añadir" className={locked?'opacity-60':undefined} aria-label={'Unidades de '+p.nombre}>
+                        {quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+'}</button>:<>
                           <button type="button" data-action="remove" disabled={locked||unavailable} onClick={()=>selectPortion(p,-1)} aria-label={'Quitar una unidad de '+p.nombre}>−</button>
                           <button type="button" data-action="increment" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir una unidad de '+p.nombre}>+</button>
                         </>}
                       </div>
                     </div>
                     <div data-carta-product-info>
-                      {Number(p.medio_price)>0?<CartaDualRacionPrices racionEntero="Entero" racionMedio="Medio" precio={p.precio_base} precioMedio={p.medio_price} variant="staff" singleLine/>:<p data-carta-display-price>{money(Number(p.precio_base))}</p>}
                       <p data-carta-display-name className={displayName(p).length>18?'carta-catalog-long-name':undefined} title={displayName(p)}>{displayName(p)}</p>
+                      {Number(p.medio_price)>0?<CartaDualRacionPrices racionEntero="Entero" racionMedio="Medio" precio={p.precio_base} precioMedio={p.medio_price} variant="staff" singleLine/>:<p data-carta-display-price>{money(Number(p.precio_base))}</p>}
                     </div>
                   </div>
                 })}
