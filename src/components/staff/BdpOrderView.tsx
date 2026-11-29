@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import styles from './BdpOrderView.module.css'
-import { ArrowLeft, Check, Search, X } from 'lucide-react'
+import { ArrowLeft, Check, LayoutGrid, Search, X } from 'lucide-react'
 import { CartaMenuCoverPhoto } from '@/components/carta/CartaMenuCoverPhoto'
 import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
@@ -92,6 +92,11 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const active= tabs.find(c=>c.id===category)?.id??tabs[0]?.id??null
   const children=categories.filter(c=>c.parentId===active&&!c.hidden)
   const activeChild=children.some(c=>c.id===child)?child:null
+  const categoryIcon=(tab:{name:string;coverPhotoUrl?:string|null;coverPhotoScale?:string|null})=>(
+    <span className={styles.categoryIcon} aria-hidden="true">
+      {tab.coverPhotoUrl?<CartaMenuCoverPhoto src={tab.coverPhotoUrl} scale={tab.coverPhotoScale}/>:<LayoutGrid size={20} strokeWidth={1.6}/>}
+    </span>
+  )
   const term=search.trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   const normalize=(s:string)=>s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   const ids=term?[...searchableIds(products)]:active?visibleIds(categories,products,active,activeChild):[]
@@ -193,14 +198,17 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
             {error&&<p className="text-rose-200" role="alert">{error}</p>}
           </div>
         )}
-        {catalog&&<nav aria-label="Categorías" className="flex shrink-0 gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 custom-scrollbar">
-          {tabs.map(tab=><button key={tab.id} type="button" aria-pressed={active===tab.id&&!term} onClick={()=>{setCategory(tab.id);setChild(null);setSearch('')}} className={'flex min-h-10 min-w-[68px] max-w-[120px] shrink-0 items-center justify-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold '+(active===tab.id&&!term?'border-white bg-white/20 text-white':'border-white/15 bg-white/5 text-white/75')}>
-            {tab.coverPhotoUrl&&<span className="relative size-6 shrink-0"><CartaMenuCoverPhoto src={tab.coverPhotoUrl} scale={tab.coverPhotoScale}/></span>}
-            <span className="line-clamp-2 text-left">{tab.name}</span>
+        {catalog&&<nav aria-label="Categorías" className={`${styles.categoryNav} custom-scrollbar`}>
+          {tabs.map(tab=><button key={tab.id} type="button" aria-pressed={active===tab.id&&!term} onClick={()=>{setCategory(tab.id);setChild(null);setSearch('')}} className={styles.categoryItem}>
+            {categoryIcon(tab)}
+            <span className={styles.categoryName}>{tab.name}</span>
           </button>)}
         </nav>}
-        {children.length>0&&!term&&<nav aria-label="Subcategorías" className="flex shrink-0 gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 custom-scrollbar">
-          {[{id:null,name:'Todos'},...children].map(tab=><button type="button" key={tab.id??'all'} aria-pressed={activeChild===tab.id} onClick={()=>setChild(tab.id)} className={'min-h-9 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold '+(activeChild===tab.id?'border-white bg-white/20 text-white':'border-white/15 text-white/75')}>{tab.name}</button>)}
+        {children.length>0&&!term&&<nav aria-label="Subcategorías" className={`${styles.categoryNav} custom-scrollbar`}>
+          {[{id:null,name:'Todos',coverPhotoUrl:null,coverPhotoScale:null},...children].map(tab=><button type="button" key={tab.id??'all'} aria-pressed={activeChild===tab.id} onClick={()=>setChild(tab.id)} className={styles.categoryItem}>
+            {categoryIcon(tab)}
+            <span className={styles.categoryName}>{tab.name}</span>
+          </button>)}
         </nav>}
         <div ref={productViewport} aria-busy={catalogLoading} className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
           {!catalog&&catalogLoading?<div className="flex h-full items-center justify-center text-white" role="status" aria-label="Cargando productos"><LoadingSpinner size="lg"/></div>:!catalog?<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-white/80" role="alert"><p className="text-sm">{catalogError||'No se pudo cargar el catálogo'}</p><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>:
@@ -217,7 +225,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
                       </div>
-                      <div data-design-exception="tactil:controles secundarios compactos de 24 a 28 px; la ficha completa permite añadir" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
+                      <div data-design-exception="tactil:controles secundarios compactos de 18 a 20 px; la ficha completa permite añadir" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
                         {quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>:<>
                           <button type="button" data-action="remove" disabled={locked||unavailable} onClick={()=>selectPortion(p,-1)} aria-label={'Quitar una unidad de '+p.nombre}>−</button>
                           <span className={styles.quantity} aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>
