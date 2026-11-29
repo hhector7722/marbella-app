@@ -164,10 +164,10 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const locked=!!requestKey||busy
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
-      <div className="flex h-full min-h-0 w-full flex-col gap-2">
-        <header className="relative z-40 grid w-full shrink-0 grid-cols-[minmax(104px,1fr)_minmax(0,1.6fr)_minmax(104px,1fr)] items-center gap-1">
+      <div className="flex h-full min-h-0 w-full flex-col gap-1.5">
+        <header className="relative z-40 grid w-full shrink-0 grid-cols-[minmax(68px,1fr)_minmax(0,2fr)_minmax(68px,1fr)] items-center gap-1">
           <div className="flex min-w-0 items-center justify-start">
-            <button type="button" onClick={goBack} className="flex h-12 w-10 shrink-0 items-center justify-center text-white" aria-label="Volver"><ArrowLeft size={22}/></button>
+            <button type="button" onClick={goBack} className="flex h-11 w-8 shrink-0 items-center justify-center text-white" aria-label="Volver"><ArrowLeft size={22}/></button>
             <h1 className="min-w-0 whitespace-nowrap text-xs font-semibold text-white">M {tableNumber}</h1>
           </div>
           <div className="flex min-w-0 items-center justify-center">
@@ -192,40 +192,40 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
             {error&&<p className="text-rose-200" role="alert">{error}</p>}
           </div>
         )}
-        {catalog&&<nav aria-label="Categorías" className="flex shrink-0 gap-2 overflow-x-auto overscroll-x-contain pb-1 custom-scrollbar">
-          {tabs.map(tab=><button key={tab.id} type="button" aria-pressed={active===tab.id&&!term} onClick={()=>{setCategory(tab.id);setChild(null);setSearch('')}} className={'flex min-h-12 min-w-[76px] max-w-[120px] shrink-0 items-center justify-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold '+(active===tab.id&&!term?'border-white bg-white/20 text-white':'border-white/15 bg-white/5 text-white/75')}>
-            {tab.coverPhotoUrl&&<span className="relative size-8 shrink-0"><CartaMenuCoverPhoto src={tab.coverPhotoUrl} scale={tab.coverPhotoScale}/></span>}
+        {catalog&&<nav aria-label="Categorías" className="flex shrink-0 gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 custom-scrollbar">
+          {tabs.map(tab=><button key={tab.id} type="button" aria-pressed={active===tab.id&&!term} onClick={()=>{setCategory(tab.id);setChild(null);setSearch('')}} className={'flex min-h-10 min-w-[68px] max-w-[120px] shrink-0 items-center justify-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold '+(active===tab.id&&!term?'border-white bg-white/20 text-white':'border-white/15 bg-white/5 text-white/75')}>
+            {tab.coverPhotoUrl&&<span className="relative size-6 shrink-0"><CartaMenuCoverPhoto src={tab.coverPhotoUrl} scale={tab.coverPhotoScale}/></span>}
             <span className="line-clamp-2 text-left">{tab.name}</span>
           </button>)}
         </nav>}
-        {children.length>0&&!term&&<nav aria-label="Subcategorías" className="flex shrink-0 gap-2 overflow-x-auto overscroll-x-contain pb-1 custom-scrollbar">
-          {[{id:null,name:'Todos'},...children].map(tab=><button type="button" key={tab.id??'all'} aria-pressed={activeChild===tab.id} onClick={()=>setChild(tab.id)} className={'min-h-12 shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold '+(activeChild===tab.id?'border-white bg-white/20 text-white':'border-white/15 text-white/75')}>{tab.name}</button>)}
+        {children.length>0&&!term&&<nav aria-label="Subcategorías" className="flex shrink-0 gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 custom-scrollbar">
+          {[{id:null,name:'Todos'},...children].map(tab=><button type="button" key={tab.id??'all'} aria-pressed={activeChild===tab.id} onClick={()=>setChild(tab.id)} className={'min-h-9 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold '+(activeChild===tab.id?'border-white bg-white/20 text-white':'border-white/15 text-white/75')}>{tab.name}</button>)}
         </nav>}
         <div ref={productViewport} aria-busy={catalogLoading} className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
           {!catalog&&catalogLoading?<div className="flex h-full items-center justify-center text-white" role="status" aria-label="Cargando productos"><LoadingSpinner size="lg"/></div>:!catalog?<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-white/80" role="alert"><p className="text-sm">{catalogError||'No se pudo cargar el catálogo'}</p><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>:
-          <div className="carta-browse-modal">
+          <div>
               <div className={styles.grid} style={gridStyle} data-design-exception="product-grid:densidad adaptativa del comandero según productos y viewport">
                 {filtered.map(p=>{
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
                   const unavailable=!(Number(p.precio_base)>0)
-                  return <div key={p.id} className={`carta-square-product-card flex min-w-0 flex-col ${styles.saleCard}`}>
+                  return <div key={p.id} className={styles.saleCard}>
                     <button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa es el objetivo principal de selección"/>
-                    <div data-carta-product-photo>
-                      <div className="relative min-h-0 w-full flex-1 overflow-hidden">
-                        <div className="flex h-full w-full items-center justify-center p-1">
+                    <div className={styles.photo}>
+                      <div className={styles.imageFrame}>
+                        <div className={styles.imageInner}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
                         {quantity>0&&<span className="pointer-events-none absolute right-1 top-1 z-10 inline-flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#FF3B30] px-1 text-[10px] font-semibold tabular-nums leading-none text-white" aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>}
                       </div>
-                      <div data-carta-order-controls data-design-exception="tactil:controles secundarios compactos de 24 a 28 px; la ficha completa permite añadir" className={locked?'opacity-60':undefined} aria-label={'Unidades de '+p.nombre}>
+                      <div data-carta-order-controls data-design-exception="tactil:controles secundarios compactos de 24 a 28 px; la ficha completa permite añadir" className={`${styles.controls} ${locked?'opacity-60':''}`} aria-label={'Unidades de '+p.nombre}>
                         {quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+'}</button>:<>
                           <button type="button" data-action="remove" disabled={locked||unavailable} onClick={()=>selectPortion(p,-1)} aria-label={'Quitar una unidad de '+p.nombre}>−</button>
                           <button type="button" data-action="increment" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir una unidad de '+p.nombre}>+</button>
                         </>}
                       </div>
                     </div>
-                    <div data-carta-product-info>
-                      <p data-carta-display-name className={displayName(p).length>18?'carta-catalog-long-name':undefined} title={displayName(p)}>{displayName(p)}</p>
+                    <div className={styles.info}>
+                      <p data-carta-display-name className={styles.name} title={displayName(p)}>{displayName(p)}</p>
                       {Number(p.medio_price)>0?<CartaDualRacionPrices racionEntero="Entero" racionMedio="Medio" precio={p.precio_base} precioMedio={p.medio_price} variant="staff" singleLine/>:<p data-carta-display-price>{money(Number(p.precio_base))}</p>}
                     </div>
                   </div>
