@@ -18,7 +18,7 @@ test('selecciona por capacidad, sin desbordamiento ni recortar filas al calcular
         for(const dual of [false,true]){
           const g=calculateBdpGrid(count,w,h,dual)
           assert.ok(g.columns>=1&&g.columns<=6)
-          assert.ok(g.nameSize>=11&&g.controlsHeight>=24&&g.controlsHeight<=28&&g.priceSize<=12&&g.dualPriceSize===11)
+          assert.ok(g.nameSize>=11&&g.controlsHeight>=18&&g.controlsHeight<=20&&g.priceSize<=12&&g.dualPriceSize===11)
           assert.equal(g.rowHeight,g.photoHeight+g.infoHeight)
           assert.equal(g.visibleCount,Math.min(count,Math.floor((h+g.gap)/(g.rowHeight+g.gap))*g.columns))
           if(g.fits)assert.ok(Math.ceil(count/g.columns)*g.rowHeight+(Math.ceil(count/g.columns)-1)*g.gap<=h)
@@ -37,6 +37,15 @@ test('rotación y teclado: la cuadrícula se ajusta al área disponible',()=>{
 test('la acción principal conserva una ficha amplia y el precio es secundario',()=>{
   const grid=calculateBdpGrid(21,369,550,true)
   assert.ok(grid.rowHeight-grid.controlsHeight>=48)
-  assert.ok(grid.controlsHeight<=28)
+  assert.ok(grid.controlsHeight<=20)
   assert.ok(grid.priceSize<=12)
+})
+
+test('conserva la geometría previa y devuelve el espacio de la botonera a la fotografía',()=>{
+  const small=calculateBdpGrid(6,369,550)
+  const dense=calculateBdpGrid(20,369,550)
+  assert.equal(small.columns,2)
+  assert.equal(dense.columns,4)
+  assert.ok(small.photoHeight-small.controlsHeight>=140)
+  assert.ok(dense.photoHeight-dense.controlsHeight>=40)
 })
