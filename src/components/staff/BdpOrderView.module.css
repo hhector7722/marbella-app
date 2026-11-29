@@ -43,13 +43,23 @@
 }
 .controls {
   position: absolute;
-  bottom: 2px;
+  bottom: 3px;
   left: 3px;
   right: 3px;
   z-index: 2;
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   pointer-events: none;
+}
+.addControls {
+  justify-content: center;
+}
+.quantityControls {
+  display: grid;
+  grid-template-columns: minmax(var(--bdp-controls-height), 1fr) minmax(0, 1fr) minmax(var(--bdp-controls-height), 1fr);
+  height: var(--bdp-controls-height);
+  background: rgb(255 255 255 / .96);
+  border-radius: 7px;
 }
 .controls > button {
   display: grid;
@@ -67,8 +77,28 @@
   pointer-events: auto;
   touch-action: manipulation;
 }
-.controls > button[data-action='add'] { margin-left: auto; }
-.controls > button[data-action='remove'] { background: #f3d3d5; color: #8d353b; }
+.controls > button[data-action='add'] {
+  padding: 0 7px;
+  background: #22824d;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.controls > button[data-action='remove'] {
+  background: #f3d3d5;
+  color: #9f2935;
+}
+.quantity {
+  display: grid;
+  place-items: center;
+  color: #15324e;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
 .controls > button:disabled { opacity: .6; }
 .controls > button:focus-visible { outline: 2px solid #215c3d; outline-offset: -2px; }
 .info {
@@ -92,14 +122,14 @@
   min-width: 0;
   max-width: 100%;
   flex: 0 1 auto;
-  font-size: var(--bdp-name-size);
+  font-size: calc(var(--bdp-name-size) - 1px);
   font-weight: 600;
   line-height: 1.15;
   margin: 0;
 }
 .info :global([data-carta-display-price]),
 .info :global([data-carta-price-lines]) > span {
-  font-size: var(--bdp-price-size);
+  font-size: calc(var(--bdp-price-size) - 2px);
   font-weight: 500;
   color: rgb(255 255 255 / .70);
   line-height: 1.15;
@@ -112,7 +142,7 @@
   margin: 0;
 }
 .info :global([data-carta-price-lines][data-carta-price-compact='true']) > span {
-  font-size: var(--bdp-dual-price-size);
+  font-size: calc(var(--bdp-dual-price-size) - 2px);
 }
 .productTap {
   position: absolute;
