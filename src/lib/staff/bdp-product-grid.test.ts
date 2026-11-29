@@ -18,7 +18,7 @@ test('selecciona por capacidad, sin desbordamiento ni recortar filas al calcular
         for(const dual of [false,true]){
           const g=calculateBdpGrid(count,w,h,dual)
           assert.ok(g.columns>=1&&g.columns<=6)
-          assert.ok(g.nameSize>=11&&g.controlsHeight>=24&&g.controlsHeight<=28&&g.priceSize<=12&&g.dualPriceSize===11)
+          assert.ok(g.nameSize>=11&&g.controlsHeight>=24&&g.controlsHeight<=28&&g.priceSize<=11&&g.dualPriceSize>=10&&g.dualPriceSize<=11)
           assert.equal(g.rowHeight,g.photoHeight+g.infoHeight)
           assert.equal(g.visibleCount,Math.min(count,Math.floor((h+g.gap)/(g.rowHeight+g.gap))*g.columns))
           if(g.fits)assert.ok(Math.ceil(count/g.columns)*g.rowHeight+(Math.ceil(count/g.columns)-1)*g.gap<=h)
@@ -39,4 +39,13 @@ test('la acción principal conserva una ficha amplia y el precio es secundario',
   assert.ok(grid.rowHeight-grid.controlsHeight>=48)
   assert.ok(grid.controlsHeight<=28)
   assert.ok(grid.priceSize<=12)
+})
+
+test('19 bocadillos: las fotos dominan y se mantienen cinco filas completas',()=>{
+  const g=calculateBdpGrid(19,369,550,true)
+  assert.equal(g.columns,4)
+  assert.equal(g.visibleCount,19)
+  assert.ok(g.photoHeight>=65)
+  assert.ok(g.photoHeight>g.infoHeight)
+  assert.ok(g.controlsHeight<=28)
 })
