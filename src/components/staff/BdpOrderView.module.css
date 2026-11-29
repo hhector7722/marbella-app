@@ -224,3 +224,136 @@
   outline-offset: 1px;
   border-radius: 9px;
 }
+
+
+/* Bottom-anchored order preview; expansion grows upward in the existing flex layout. */
+.orderPanel {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+  padding: 5px 8px 6px;
+  border: 1px solid rgb(255 255 255 / .14);
+  border-radius: 12px 12px 8px 8px;
+  background: #102d49;
+  color: #fff;
+}
+.orderHeading {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: left;
+}
+button.orderHeading {
+  min-height: 30px;
+  touch-action: manipulation;
+}
+button.orderHeading:focus-visible {
+  outline: 2px solid #78baff;
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+.orderExpandLabel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #b7d8fc;
+  font-size: 11px;
+  font-weight: 500;
+}
+.orderChevron {
+  flex: 0 0 auto;
+  transition: transform .16s ease;
+}
+.orderPanel[data-expanded='true'] .orderChevron {
+  transform: rotate(180deg);
+}
+.orderLines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: min(42dvh, 320px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  list-style: none;
+}
+.orderLine {
+  display: grid;
+  grid-template-columns: 25px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 3px 0;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.orderLine + .orderLine {
+  border-top: 1px solid rgb(255 255 255 / .08);
+}
+.orderLineQuantity {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.orderLineName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.orderPanel[data-expanded='true'] .orderLineName {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.orderPortion,
+.orderLinePrice {
+  color: rgb(255 255 255 / .68);
+}
+.orderLinePrice {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.orderEmpty {
+  margin: 0;
+  color: rgb(255 255 255 / .65);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.orderSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid rgb(255 255 255 / .14);
+}
+.orderTotal {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.orderTotal > span {
+  color: rgb(255 255 255 / .72);
+}
+.orderTotal > strong {
+  font-size: 14px;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .orderChevron { transition: none; }
+}
