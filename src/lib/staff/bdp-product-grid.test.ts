@@ -4,7 +4,7 @@ import {calculateBdpGrid} from './bdp-product-grid.ts'
 
 test('pocas referencias tienen cards mayores y caben sin scroll',()=>{
   const small=calculateBdpGrid(6,369,550)
-  const dense=calculateBdpGrid(20,369,550)
+  const dense=calculateBdpGrid(20,369,650)
   assert.equal(small.fits,true)
   assert.ok(small.photoHeight>dense.photoHeight)
   assert.ok(small.columns<dense.columns)
@@ -19,7 +19,8 @@ test('selecciona por capacidad, sin desbordamiento ni recortar filas al calcular
           const g=calculateBdpGrid(count,w,h,dual)
           assert.ok(g.columns>=1&&g.columns<=6)
           assert.ok(g.nameSize>=11&&g.controlsHeight>=24&&g.controlsHeight<=28&&g.priceSize<=11&&g.dualPriceSize>=10&&g.dualPriceSize<=11)
-          assert.equal(g.rowHeight,g.photoHeight+g.infoHeight)
+          assert.equal(g.rowHeight,g.photoHeight+g.controlsHeight+g.controlsGap+g.infoHeight)
+          assert.ok(g.photoHeight>=58&&g.controlsGap>=2)
           assert.equal(g.visibleCount,Math.min(count,Math.floor((h+g.gap)/(g.rowHeight+g.gap))*g.columns))
           if(g.fits)assert.ok(Math.ceil(count/g.columns)*g.rowHeight+(Math.ceil(count/g.columns)-1)*g.gap<=h)
         }
@@ -41,11 +42,20 @@ test('la acción principal conserva una ficha amplia y el precio es secundario',
   assert.ok(grid.priceSize<=12)
 })
 
-test('19 bocadillos: las fotos dominan y se mantienen cinco filas completas',()=>{
-  const g=calculateBdpGrid(19,369,550,true)
+test('19 bocadillos: las fotos y controles separados caben en cinco filas con altura suficiente',()=>{
+  const g=calculateBdpGrid(19,369,650,true)
   assert.equal(g.columns,4)
   assert.equal(g.visibleCount,19)
-  assert.ok(g.photoHeight>=65)
+  assert.ok(g.photoHeight>=58)
   assert.ok(g.photoHeight>g.infoHeight)
   assert.ok(g.controlsHeight<=28)
+})
+
+test('el selector tiene un espacio independiente incluso cuando es necesario hacer scroll',()=>{
+  const g=calculateBdpGrid(19,369,550,true)
+  assert.equal(g.columns,4)
+  assert.equal(g.fits,false)
+  assert.equal(g.visibleCount,16)
+  assert.ok(g.photoHeight>=58)
+  assert.equal(g.rowHeight,g.photoHeight+g.controlsHeight+g.controlsGap+g.infoHeight)
 })

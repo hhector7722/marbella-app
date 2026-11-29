@@ -106,6 +106,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     gridAutoRows:grid.rowHeight+'px',gap:grid.gap+'px',
     '--bdp-photo-height':grid.photoHeight+'px',
     '--bdp-controls-height':grid.controlsHeight+'px',
+    '--bdp-controls-gap':grid.controlsGap+'px',
     '--bdp-info-height':grid.infoHeight+'px',
     '--bdp-name-size':grid.nameSize+'px',
     '--bdp-price-size':grid.priceSize+'px',
@@ -216,13 +217,13 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
                       </div>
-                      <div data-design-exception="tactil:controles secundarios compactos de 24 a 28 px; la ficha completa permite añadir" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
+                    </div>
+                    <div data-design-exception="tactil:controles secundarios compactos de 24 a 28 px; la ficha completa permite añadir" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
                         {quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>:<>
                           <button type="button" data-action="remove" disabled={locked||unavailable} onClick={()=>selectPortion(p,-1)} aria-label={'Quitar una unidad de '+p.nombre}>−</button>
                           <span className={styles.quantity} aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>
                           <button type="button" data-action="increment" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir una unidad de '+p.nombre}>+</button>
                         </>}
-                      </div>
                     </div>
                     <div className={styles.info}>
                       <p className={styles.name} title={displayName(p)}>{displayName(p)}</p>
