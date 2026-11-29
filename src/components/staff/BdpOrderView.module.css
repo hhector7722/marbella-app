@@ -76,7 +76,7 @@
   border-radius: 6px;
   background: #c7e7d2;
   color: #215c3d;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
   pointer-events: auto;
@@ -98,7 +98,7 @@
   display: grid;
   place-items: center;
   color: #15324e;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -162,3 +162,65 @@
 .productTap:disabled { cursor: default; }
 .productTap:focus-visible { outline: 2px solid white; outline-offset: -2px; }
 .productTap:active:not(:disabled) { background: rgb(255 255 255 / .08); }
+
+/* Standalone category icons with the label outside the white image tile. */
+.categoryNav {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 7px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 2px 2px 1px;
+}
+.categoryItem {
+  display: flex;
+  flex: 0 0 56px;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgb(255 255 255 / .72);
+  touch-action: manipulation;
+}
+.categoryIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #fff;
+  color: #365573;
+}
+.categoryName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+.categoryItem[aria-pressed='true'] {
+  color: #fff;
+}
+.categoryItem[aria-pressed='true'] .categoryIcon {
+  outline: 2px solid #78baff;
+  outline-offset: 1px;
+}
+.categoryItem[aria-pressed='true'] .categoryName {
+  font-weight: 700;
+}
+.categoryItem:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+  border-radius: 9px;
+}
