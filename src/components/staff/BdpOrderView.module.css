@@ -22,7 +22,7 @@
   font-weight: 600;
 }
 .grid[data-design-exception] :global(.carta-square-product-card) :global([data-carta-order-controls]) > button[data-action='add'] {
-  font-size: 12px;
+  font-size: 11px;
 }
 .grid[data-design-exception] :global(.carta-square-product-card) :global([data-carta-order-controls]) {
   position: relative;
