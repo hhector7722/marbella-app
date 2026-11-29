@@ -18,7 +18,7 @@ test('selecciona por capacidad, sin desbordamiento ni recortar filas al calcular
         for(const dual of [false,true]){
           const g=calculateBdpGrid(count,w,h,dual)
           assert.ok(g.columns>=1&&g.columns<=6)
-          assert.ok(g.nameSize>=11&&g.controlsHeight>=24&&g.controlsHeight<=28&&g.priceSize<=11&&g.dualPriceSize>=10&&g.dualPriceSize<=11)
+          assert.ok(g.nameSize>=11&&g.controlsHeight>=18&&g.controlsHeight<=20&&g.priceSize<=11&&g.dualPriceSize>=10&&g.dualPriceSize<=11)
           assert.equal(g.rowHeight,g.photoHeight+g.controlsHeight+g.controlsGap+g.infoHeight)
           assert.ok(g.photoHeight>=58&&g.controlsGap>=2)
           assert.equal(g.visibleCount,Math.min(count,Math.floor((h+g.gap)/(g.rowHeight+g.gap))*g.columns))
@@ -38,7 +38,7 @@ test('rotación y teclado: la cuadrícula se ajusta al área disponible',()=>{
 test('la acción principal conserva una ficha amplia y el precio es secundario',()=>{
   const grid=calculateBdpGrid(21,369,550,true)
   assert.ok(grid.rowHeight-grid.controlsHeight>=48)
-  assert.ok(grid.controlsHeight<=28)
+  assert.ok(grid.controlsHeight<=20)
   assert.ok(grid.priceSize<=12)
 })
 
@@ -48,7 +48,7 @@ test('19 bocadillos: las fotos y controles separados caben en cinco filas con al
   assert.equal(g.visibleCount,19)
   assert.ok(g.photoHeight>=58)
   assert.ok(g.photoHeight>g.infoHeight)
-  assert.ok(g.controlsHeight<=28)
+  assert.ok(g.controlsHeight<=20)
 })
 
 test('el selector tiene un espacio independiente incluso cuando es necesario hacer scroll',()=>{
