@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import styles from './BdpOrderView.module.css'
-import { ArrowLeft, Check, LayoutGrid, Search, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronUp, LayoutGrid, Search, X } from 'lucide-react'
 import { CartaMenuCoverPhoto } from '@/components/carta/CartaMenuCoverPhoto'
 import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
@@ -30,6 +30,10 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const [category,setCategory]=useState<string|null>(null)
   const [child,setChild]=useState<string|null>(null)
   const [items,setItems]=useState<Line[]>([])
+  const [orderExpanded,setOrderExpanded]=useState(false)
+  const orderPreviewCount=2
+  const canExpandOrder=items.length>orderPreviewCount
+  const expandedOrder=canExpandOrder&&orderExpanded
   const [portionPicker,setPortionPicker]=useState<{product:Product;delta:1|-1}|null>(null)
   const [requestKey,setRequestKey]=useState<string|null>(null)
   const [status,setStatus]=useState<Status|null>(null)
@@ -50,6 +54,9 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     observer.observe(element)
     return()=>observer.disconnect()
   },[])
+
+  useEffect(()=>{setOrderExpanded(false)},[storageKey])
+  useEffect(()=>{if(!canExpandOrder)setOrderExpanded(false)},[canExpandOrder])
 
   useEffect(()=>{
     try{
@@ -160,7 +167,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const reset=()=>{
     if(!finished)return
     localStorage.removeItem(storageKey)
-    setRequestKey(null);setItems([]);setError('')
+    setRequestKey(null);setItems([]);setError('');setOrderExpanded(false)
     setStatus(old=>old?{...old,job:null}:null)
   }
   const goBack=()=>{
@@ -245,12 +252,29 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           </div>}
         </div>
         {hasHalf&&<p role="status" className="shrink-0 text-center text-xs text-amber-200">Envío de medias raciones pendiente de validar en Handy. No se enviará como entero.</p>}
-        {(units>0||requestKey)&&(
-          <footer className="flex shrink-0 items-center justify-between gap-2 text-white">
-            <div className="min-w-0 text-xs tabular-nums"><span>{units} uds. · </span><strong>{money(total)}</strong></div>
+        <footer className={styles.orderPanel} data-expanded={expandedOrder} aria-label="Comanda actual">
+          {canExpandOrder?<button type="button" className={styles.orderHeading} aria-expanded={expandedOrder} aria-controls={`bdp-order-lines-${tableNumber}`} onClick={()=>setOrderExpanded(open=>!open)}>
+            <span>Comanda</span>
+            <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':`Ver ${items.length-orderPreviewCount} más`}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
+          </button>:<div className={styles.orderHeading}><span>Comanda</span></div>}
+          {items.length>0?<ul id={`bdp-order-lines-${tableNumber}`} className={styles.orderLines} aria-label="Productos de la comanda">
+            {(expandedOrder?items:items.slice(0,orderPreviewCount)).map(line=>{
+              const product=byId.get(line.plu)
+              const price=product?Number(line.portion==='medio'?product.medio_price:product.precio_base):NaN
+              const name=product?displayName(product):`PLU ${line.plu}`
+              const portion=Number(product?.medio_price)>0||line.portion==='medio'?(line.portion==='medio'?' · Medio':' · Entero'):''
+              return <li key={`${line.plu}-${line.portion??'entero'}`} className={styles.orderLine}>
+                <span className={styles.orderLineQuantity}>{line.quantity}×</span>
+                <span className={styles.orderLineName} title={name+portion}>{name}<span className={styles.orderPortion}>{portion}</span></span>
+                <span className={styles.orderLinePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
+              </li>
+            })}
+          </ul>:<p className={styles.orderEmpty}>Sin productos</p>}
+          <div className={styles.orderSummary}>
+            <div className={styles.orderTotal}><span>{units} uds.</span><strong>{money(total)}</strong></div>
             {finished?<Button type="button" variant="primary" instance="bdp-order-reset" onClick={reset}>Nueva comanda</Button>:<Button type="button" variant="primary" instance="bdp-order-send" disabled={!canSend} loading={busy} onClick={()=>void send()}>{current?labels[current.status]:requestKey?'Consultar y reenviar':'Enviar a BDP'}</Button>}
-          </footer>
-        )}
+          </div>
+        </footer>
       </div>
       <Modal open={portionPicker!==null} onClose={()=>setPortionPicker(null)} title={portionPicker?displayName(portionPicker.product):''} variant="compact" instance="bdp-portion-picker">
         {portionPicker&&<div className="grid grid-cols-2 gap-2">
