@@ -13,21 +13,25 @@
 }
 .photo {
   position: relative;
-  flex: 0 0 var(--bdp-photo-height);
-  height: var(--bdp-photo-height);
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 calc(var(--bdp-photo-height) + var(--bdp-controls-height) + var(--bdp-controls-gap));
+  height: calc(var(--bdp-photo-height) + var(--bdp-controls-height) + var(--bdp-controls-gap));
   min-height: 0;
   overflow: hidden;
   background: #fff;
   border-radius: clamp(8px, 2.3vw, 12px);
 }
 .imageFrame {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 0 0 var(--bdp-photo-height);
+  height: var(--bdp-photo-height);
+  min-height: 0;
   overflow: hidden;
 }
 .imageInner {
   position: absolute;
-  inset: 2px 3px 5px;
+  inset: 1px 3px 6px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -46,7 +50,7 @@
   flex: 0 0 var(--bdp-controls-height);
   height: var(--bdp-controls-height);
   min-height: var(--bdp-controls-height);
-  margin: var(--bdp-controls-gap) 3px 0;
+  margin: calc(var(--bdp-controls-gap) / 2) 3px calc(var(--bdp-controls-gap) / 2);
   z-index: 2;
   display: flex;
   align-items: center;
