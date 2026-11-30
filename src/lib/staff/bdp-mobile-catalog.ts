@@ -32,6 +32,11 @@ export function unassignedIds(categories:MobileCategory[],products:MobileCatalog
   const assigned=new Set(categories.flatMap(c=>c.products))
   return products.filter(p=>!assigned.has(p.id)).map(p=>p.id)
 }
+/** The order view always selects a visible child if one exists. */
+export function resolveMobileChild(children:readonly MobileCategory[],requested:string|null):string|null {
+  const visible=children.filter(c=>!c.hidden)
+  return visible.find(c=>c.id===requested)?.id??visible[0]?.id??null
+}
 export function visibleIds(categories:MobileCategory[],products:MobileCatalogProduct[],category:string,child:string|null):number[]{
   if(category===UNASSIGNED)return unassignedIds(categories,products)
   const root=categories.find(c=>c.id===category&&c.parentId===null&&!c.hidden)

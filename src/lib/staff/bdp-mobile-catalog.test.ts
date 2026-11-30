@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {validateMobileCategories,visibleIds,unassignedIds,searchableIds,UNASSIGNED,type MobileCategory,type MobileCatalogProduct} from './bdp-mobile-catalog.ts'
+import {validateMobileCategories,visibleIds,unassignedIds,searchableIds,resolveMobileChild,UNASSIGNED,type MobileCategory,type MobileCatalogProduct} from './bdp-mobile-catalog.ts'
 const a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',c='10000000-0000-4000-8000-000000000003'
 const products:MobileCatalogProduct[]=[1,2,3,4,5].map(id=>({id,nombre:'PLU '+id,precio_base:id,departamento_id:1}))
 const cats:MobileCategory[]=[
@@ -24,4 +24,16 @@ test('validación de identidad y jerarquía, sin copiar precios',()=>{
  assert.throws(()=>validateMobileCategories([{...cats[0],products:[99]}],known))
  const safe=validateMobileCategories([{...cats[0],price:0,products:[2,2,1]}],known)
  assert.deepEqual(safe,[cats[0]])
+})
+
+test('el TPV selecciona siempre una subsección visible si existe',()=>{
+ const second={...cats[1],id:'second',products:[1]}
+ const hidden={...cats[1],id:'hidden',hidden:true}
+ assert.equal(resolveMobileChild([hidden,cats[1],second],null),b)
+ assert.equal(resolveMobileChild([cats[1],second],'second'),'second')
+ assert.equal(resolveMobileChild([hidden,cats[1]],'hidden'),b)
+ assert.equal(resolveMobileChild([cats[1]],'stale'),b)
+ assert.equal(resolveMobileChild([],null),null)
+ assert.equal(resolveMobileChild([hidden],null),null)
+ assert.deepEqual(visibleIds(cats,products,a,resolveMobileChild([cats[1]],null)),[3,2])
 })
