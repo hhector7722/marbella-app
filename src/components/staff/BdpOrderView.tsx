@@ -121,7 +121,9 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const unassigned=unassignedIds(categories,products)
   const tabs=unassigned.length?[...roots,{id:UNASSIGNED,parentId:null,sourceId:null,name:'Sin clasificar',hidden:false,products:unassigned,coverPhotoUrl:null,coverPhotoScale:null}]:roots
   const active= tabs.find(c=>c.id===category)?.id??tabs[0]?.id??null
-  const children=categories.filter(c=>c.parentId===active&&!c.hidden)
+  // Platos se muestra como una única sección; el Plato Marbella conserva su configurador.
+  const isPlatos=roots.find(c=>c.id===active)?.name.trim().toLocaleLowerCase('es')==='platos'
+  const children=isPlatos?[]:categories.filter(c=>c.parentId===active&&!c.hidden)
   const activeChild=resolveMobileChild(children,child)
   const categoryIcon=(tab:{name:string;coverPhotoUrl?:string|null})=>(
     <span className={styles.categoryIcon} aria-hidden="true">
