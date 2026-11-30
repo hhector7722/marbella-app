@@ -188,6 +188,7 @@
   touch-action: manipulation;
 }
 .categoryIcon {
+  position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 38px;
@@ -198,13 +199,24 @@
   background: #fff;
   color: #365573;
 }
-/* Ignore the shared carta cover zoom only in BDP category thumbnails. */
-.categoryIcon img {
-  transform: none !important;
-  object-fit: contain;
+/* A fixed content box, independent of the carta cover scale or natural image size. */
+.categoryIcon > .categoryThumbnail {
+  position: absolute;
+  inset: 2px;
+  display: block;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  min-width: 0;
+  min-height: 0;
+  max-width: calc(100% - 4px);
+  max-height: calc(100% - 4px);
+  object-fit: contain !important;
   object-position: center;
-  box-sizing: border-box;
-  padding: 2px;
+  transform: none !important;
+  scale: none !important;
+  animation: none !important;
+  transition: none !important;
+  pointer-events: none;
 }
 .categoryName {
   display: -webkit-box;
@@ -421,3 +433,65 @@ button.orderHeading:focus-visible {
 .plateOption[aria-pressed='true'] { border-color: #22824d; background: #e9f7ee; }
 .plateOptionImage { display: grid; place-items: center; position: relative; overflow: hidden; width: 100%; aspect-ratio: 1; border-radius: 5px; background: white; }
 .plateNotice { font-size: 11px; color: #855a10; margin: 0; }
+
+/* Same label variant and selected treatment as the open public carta. */
+.subcategoryNav {
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: 15px;
+  padding: 3px;
+  background: rgb(255 255 255 / .1);
+  border: 1px solid rgb(255 255 255 / .16);
+}
+.subcategoryTabs {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  gap: 3px;
+}
+.subcategoryTabs > div {
+  min-width: 52px;
+}
+.subcategoryTabs button[aria-pressed] {
+  min-height: 43px;
+  border-radius: 12px;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.subcategoryTabs button[aria-pressed='true'],
+.subcategoryTabs button[aria-pressed='true'] span {
+  background: #fff;
+  color: #173b63 !important;
+}
+.subcategoryTabs button[aria-pressed='false'],
+.subcategoryTabs button[aria-pressed='false'] span {
+  background: transparent;
+  color: rgb(255 255 255 / .75) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .subcategoryTabs button[aria-pressed] { transition: none; }
+}
+
+/* Replace the existing control row, never the product image or the whole screen. */
+.portionControls {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 2px;
+}
+.portionControls > button {
+  min-width: 0;
+  padding: 0 1px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.portionControls > button[data-action='portion-add'] {
+  color: #fff;
+  background: #22824d;
+}
+.portionControls > button[data-action='portion-remove'] {
+  color: #9f2935;
+  background: #f3d3d5;
+}
