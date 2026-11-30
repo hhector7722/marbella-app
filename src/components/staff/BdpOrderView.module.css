@@ -247,17 +247,27 @@
 }
 
 
-/* Bottom-anchored order preview; expansion grows upward in the existing flex layout. */
+/* Floating order preview: the product viewport extends underneath the card. */
+.orderHost {
+  position: relative;
+  isolation: isolate;
+}
 .orderPanel {
+  position: absolute;
+  inset-inline: 8px;
+  bottom: 6px;
+  max-width: 42rem;
+  margin-inline: auto;
+  z-index: 10;
   display: flex;
-  flex: 0 0 auto;
   flex-direction: column;
   min-width: 0;
   gap: 1px;
   padding: 2px 8px 2px;
   border: 1px solid rgb(255 255 255 / .14);
-  border-radius: 12px 12px 8px 8px;
+  border-radius: 12px;
   background: #102d49;
+  box-shadow: 0 4px 16px rgb(0 0 0 / .22);
   color: #fff;
 }
 .orderHeading {
@@ -376,6 +386,8 @@ button.orderHeading:focus-visible {
 .orderLinePrice {
   color: rgb(255 255 255 / .68);
 }
+.orderUnitPrice { grid-column: 3; }
+.orderLinePrice { grid-column: 4; }
 .orderUnitPrice,
 .orderLinePrice {
   text-align: right;
