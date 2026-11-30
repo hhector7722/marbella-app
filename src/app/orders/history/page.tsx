@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, ChevronRight, FileText } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, Truck } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Modal } from '@/components/ui/modal';
 import { SearchField } from '@/components/ui/SearchField';
+import { getSupplierLogo } from '@/lib/supplier-logos';
 import type { Tables } from '@/types/supabase';
 
 const FETCH_BATCH = 500;
@@ -108,11 +109,26 @@ function formatQuantity(value: number): string {
     return Number(value).toLocaleString('es-ES', { maximumFractionDigits: 3 });
 }
 
+function SupplierThumbnail({ logo }: { logo: string | null }) {
+    const [failedLogo, setFailedLogo] = useState<string | null>(null);
+    return (
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md" aria-hidden="true">
+            {logo && failedLogo !== logo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={logo} alt="" loading="lazy" className="h-full w-full object-contain" onError={() => setFailedLogo(logo)} />
+            ) : (
+                <Truck className="h-5 w-5 text-zinc-400" />
+            )}
+        </span>
+    );
+}
+
 export default function OrdersHistoryPage() {
     const router = useRouter();
     const supabase = useMemo(() => createClient(), []);
     const [search, setSearch] = useState('');
     const [orders, setOrders] = useState<OrderRow[]>([]);
+    const [supplierImages, setSupplierImages] = useState<Record<string, string | null>>({});
     const [creatorNames, setCreatorNames] = useState<Record<string, CreatorName>>({});
     const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
     const [loading, setLoading] = useState(true);
@@ -154,7 +170,9 @@ export default function OrdersHistoryPage() {
                     .from('profiles')
                     .select('id, first_name, last_name');
 
+                const { data: suppliers } = await supabase.from('suppliers').select('name, image_url');
                 if (!active) return;
+                setSupplierImages(Object.fromEntries((suppliers ?? []).map(supplier => [normalized(supplier.name ?? ''), supplier.image_url])));
                 const names: Record<string, CreatorName> = {};
                 for (const profile of profiles ?? []) {
                     const first = profile.first_name?.trim() ?? '';
@@ -334,6 +352,7 @@ export default function OrdersHistoryPage() {
                                                     className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-zinc-100 bg-white px-3 py-3 text-left transition-colors hover:bg-zinc-50"
                                                     aria-label={'Consultar pedido ' + (order.order_number ?? '') + ' de ' + (order.supplier_name ?? 'proveedor') + ', realizado por ' + getCreatorName(order)}
                                                 >
+                                                    <SupplierThumbnail logo={getSupplierLogo(supplierImages[normalized(order.supplier_name ?? '')], order.supplier_name)} />
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                                                             <span className="min-w-0 break-words text-sm font-bold text-zinc-800">
