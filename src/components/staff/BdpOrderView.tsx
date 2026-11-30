@@ -5,7 +5,7 @@ import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, ChevronUp, LayoutGrid, Search } from 'lucide-react'
 import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
-import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, resolveMobileChild, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
+import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, resolveMobileChild, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, emptyBdpMarbellaChoices, bdpMarbellaSelectionCount, toggleBdpMarbellaChoice, isBdpMarbellaComplete, type BdpMarbellaChoices, type BdpMarbellaStoredChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
 import { isCartaDrinksSection } from '@/lib/carta-product-photo'
 import { Button } from '@/components/ui/button'
@@ -15,8 +15,8 @@ import { toast } from 'sonner'
 
 type Product=MobileCatalogProduct
 type Portion='entero'|'medio'
-type Line={plu:number;quantity:number;portion?:Portion;plateKey?:string;choices?:BdpMarbellaChoices}
-const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrante',principal:'Principal',guarnicion:'Guarnición'}
+type Line={plu:number;quantity:number;portion?:Portion;plateKey?:string;choices?:BdpMarbellaStoredChoices}
+const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrantes',principal:'Principales',guarnicion:'Guarniciones'}
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
 type Status={ready:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
 type Stored={requestKey:string;items:Line[]}
@@ -38,8 +38,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const orderGesture=useRef<{x:number;y:number;listScrollTop:number}|null>(null)
   const suppressOrderClickUntil=useRef(0)
   const [platePicker,setPlatePicker]=useState(false)
-  const [plateSlot,setPlateSlot]=useState<BdpMarbellaSlot>('entrante')
-  const [plateChoices,setPlateChoices]=useState<Partial<BdpMarbellaChoices>>({})
+  const [plateChoices,setPlateChoices]=useState<BdpMarbellaChoices>(emptyBdpMarbellaChoices)
   const [portionPicker,setPortionPicker]=useState<{product:Product;delta:1|-1}|null>(null)
   const [requestKey,setRequestKey]=useState<string|null>(null)
   const [status,setStatus]=useState<Status|null>(null)
@@ -117,7 +116,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const quantityOf=(plu:number,portion:Portion)=>items.filter(x=>x.plu===plu&&(x.portion??'entero')===portion).reduce((sum,x)=>sum+x.quantity,0)
   const plateConfig=catalog?.platoMarbella
   const hasPlate=items.some(x=>x.plu===BDP_MARBELLA_PLU||x.choices)
-  const plateComplete=!!plateConfig&&BDP_MARBELLA_SLOTS.every(slot=>plateChoices[slot]!==undefined&&plateConfig.options[slot].includes(plateChoices[slot]!))
+  const plateComplete=!!plateConfig&&isBdpMarbellaComplete(plateChoices,plateConfig)
   const hasHalf=items.some(x=>x.portion==='medio')
   const total=items.reduce((sum,x)=>sum+(Number(x.portion==='medio'?byId.get(x.plu)?.medio_price:byId.get(x.plu)?.precio_base)||0)*x.quantity,0)
   const roots=categories.filter(c=>c.parentId===null&&!c.hidden)
@@ -187,7 +186,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
       }else{
         if(!plateConfig){toast.error('No se pudo cargar la composición del Plato Marbella');return}
         if(units>=20){toast.error('Máximo 20 unidades en el piloto');return}
-        setPlateChoices({});setPlateSlot('entrante');setPlatePicker(true)
+        setPlateChoices(emptyBdpMarbellaChoices());setPlatePicker(true)
       }
       return
     }
@@ -200,7 +199,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   }
   const confirmPlate=()=>{
     if(!plateComplete||!plateConfig||requestKey||busy||units>=20)return
-    const choices: BdpMarbellaChoices={entrante:plateChoices.entrante!,principal:plateChoices.principal!,guarnicion:plateChoices.guarnicion!}
+    const choices: BdpMarbellaChoices={entrante:[...plateChoices.entrante],principal:[...plateChoices.principal],guarnicion:[...plateChoices.guarnicion]}
     const plateKey=crypto.randomUUID()
     setItems(old=>old.reduce((sum,line)=>sum+line.quantity,0)>=20?old:[...old,{plu:plateConfig.launcherId,quantity:1,portion:'entero',plateKey,choices}])
     setPlatePicker(false)
@@ -353,7 +352,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
               const product=byId.get(line.plu)
               const price=product?Number(line.portion==='medio'?product.medio_price:product.precio_base):NaN
               const name=product?displayName(product):`PLU ${line.plu}`
-              const portion=line.choices?' · '+BDP_MARBELLA_SLOTS.map(slot=>{const option=byId.get(line.choices![slot]);return option?displayName(option):'PLU '+line.choices![slot]}).join(' / '):Number(product?.medio_price)>0||line.portion==='medio'?(line.portion==='medio'?' · Medio':' · Entero'):''
+              const portion=line.choices?' · '+BDP_MARBELLA_SLOTS.flatMap(slot=>{const selected=line.choices![slot];return (Array.isArray(selected)?selected:[selected]).map(id=>{const option=byId.get(id);return option?displayName(option):'PLU '+id})}).join(' / '):Number(product?.medio_price)>0||line.portion==='medio'?(line.portion==='medio'?' · Medio':' · Entero'):''
               return <li key={line.plateKey??`${line.plu}-${line.portion??'entero'}`} className={styles.orderLine}>
                 <span className={styles.orderLineQuantity}>{line.quantity}×</span>
                 <span className={styles.orderLineName} title={name+portion}>{name}<span className={styles.orderPortion}>{portion}</span></span>
@@ -369,34 +368,25 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           </div>
         </footer>
       </div>
-      <Modal open={platePicker} onClose={()=>setPlatePicker(false)} title="Plato Marbella" variant="compact" instance="bdp-plato-marbella" footer={<Button type="button" variant="primary" instance="bdp-plato-confirm" disabled={!plateComplete||locked} onClick={confirmPlate}>Añadir plato{byId.get(BDP_MARBELLA_PLU)?' · '+money(Number(byId.get(BDP_MARBELLA_PLU)!.precio_base)):''}</Button>}>
+      <Modal open={platePicker} onClose={()=>setPlatePicker(false)} title="Plato Marbella" variant="compact" instance="bdp-plato-marbella" footer={<Button type="button" variant="primary" instance="bdp-plato-confirm" disabled={!plateComplete||locked} onClick={confirmPlate}>Añadir</Button>}>
         {platePicker&&plateConfig&&<div className={styles.plateBuilder}>
-          <div className={styles.plateSteps} role="group" aria-label="Componentes del plato">
-            {BDP_MARBELLA_SLOTS.map(slot=>{
-              const selected=plateChoices[slot]!==undefined?byId.get(plateChoices[slot]!):undefined
-              return <button type="button" key={slot} aria-pressed={plateSlot===slot} onClick={()=>setPlateSlot(slot)} className={styles.plateStep}>
-                <strong>{plateLabels[slot]}</strong>
-                <span>{selected?displayName(selected):'Elegir'}</span>
-              </button>
-            })}
-          </div>
-          <p className={styles.plateSectionTitle}>Elige {plateSlot==='guarnicion'?'la guarnición':plateSlot==='principal'?'el principal':'el entrante'}</p>
-          <div className={styles.plateOptions}>
-            {plateConfig.options[plateSlot].map(id=>{
-              const option=byId.get(id)
-              if(!option)return null
-              return <button type="button" key={id} aria-pressed={plateChoices[plateSlot]===id} className={styles.plateOption} onClick={()=>{
-                const next={...plateChoices,[plateSlot]:id}
-                setPlateChoices(next)
-                const remaining=BDP_MARBELLA_SLOTS.find(slot=>next[slot]===undefined)
-                if(remaining)setPlateSlot(remaining)
-              }}>
-                <span className={styles.plateOptionImage}>{option.photo_url&&<CartaMenuProductPhoto src={option.photo_url} alt="" scale={option.carta_photo_scale} articuloId={id} squareLayout/>}</span>
-                <span>{displayName(option)}</span>
-              </button>
-            })}
-          </div>
-          <p className={styles.plateNotice}>El plato se puede preparar en la comanda. Su envío a Handy está pendiente de validación.</p>
+          <div className={styles.plateProgress} aria-live="polite"><span>Selecciona 3 componentes</span><strong>{bdpMarbellaSelectionCount(plateChoices)}/3</strong></div>
+          {BDP_MARBELLA_SLOTS.map(slot=><section key={slot} className={styles.plateSection} aria-label={plateLabels[slot]}>
+            <p className={styles.plateSectionTitle}>{plateLabels[slot]} <span>{plateChoices[slot].length}/{slot==='entrante'?2:1}</span></p>
+            <div className={styles.plateOptions}>
+              {plateConfig.options[slot].map(id=>{
+                const option=byId.get(id)
+                if(!option)return null
+                const selected=plateChoices[slot].includes(id)
+                const unavailable=!selected&&((slot==='entrante'&&plateChoices[slot].length>=2)||(bdpMarbellaSelectionCount(plateChoices)>=3&&(slot==='entrante'||plateChoices[slot].length===0)))
+                return <button type="button" key={id} aria-pressed={selected} disabled={unavailable} className={styles.plateOption} onClick={()=>setPlateChoices(old=>toggleBdpMarbellaChoice(old,slot,id))}>
+                  <span className={styles.plateOptionImage}>{option.photo_url&&<CartaMenuProductPhoto src={option.photo_url} alt="" scale={option.carta_photo_scale} articuloId={id} squareLayout/>}{selected&&<span className={styles.plateSelected}><Check size={12}/></span>}</span>
+                  <span>{displayName(option)}</span>
+                </button>
+              })}
+            </div>
+          </section>)}
+          <p className={styles.plateNotice}>Envío a Handy pendiente de validación.</p>
         </div>}
       </Modal>
     </div>

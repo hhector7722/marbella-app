@@ -16,7 +16,21 @@ export type MobileCatalogProduct = {
 export const BDP_MARBELLA_PLU=136
 export const BDP_MARBELLA_SLOTS=['entrante','principal','guarnicion'] as const
 export type BdpMarbellaSlot=typeof BDP_MARBELLA_SLOTS[number]
-export type BdpMarbellaChoices=Record<BdpMarbellaSlot,number>
+export type BdpMarbellaChoices=Record<BdpMarbellaSlot,number[]>
+// Keep old single-selection drafts readable; new selections are arrays.
+export type BdpMarbellaStoredChoices=Record<BdpMarbellaSlot,number|number[]>
+export const emptyBdpMarbellaChoices=():BdpMarbellaChoices=>({entrante:[],principal:[],guarnicion:[]})
+export const bdpMarbellaSelectionCount=(choices:BdpMarbellaChoices)=>BDP_MARBELLA_SLOTS.reduce((sum,slot)=>sum+choices[slot].length,0)
+export function toggleBdpMarbellaChoice(choices:BdpMarbellaChoices,slot:BdpMarbellaSlot,id:number):BdpMarbellaChoices {
+  const selected=choices[slot]
+  if(selected.includes(id))return {...choices,[slot]:selected.filter(value=>value!==id)}
+  if(slot!=='entrante'&&selected.length===1)return {...choices,[slot]:[id]}
+  if(bdpMarbellaSelectionCount(choices)>=3||selected.length>=(slot==='entrante'?2:1))return choices
+  return {...choices,[slot]:[...selected,id]}
+}
+export function isBdpMarbellaComplete(choices:BdpMarbellaChoices,config:BdpMarbellaConfig):boolean {
+  return bdpMarbellaSelectionCount(choices)===3&&BDP_MARBELLA_SLOTS.every(slot=>choices[slot].length<=(slot==='entrante'?2:1)&&new Set(choices[slot]).size===choices[slot].length&&choices[slot].every(id=>config.options[slot].includes(id)))
+}
 export type BdpMarbellaConfig={launcherId:number;options:Record<BdpMarbellaSlot,number[]>;componentIds:number[]}
 export type MobileCatalog = {revision:number;categories:MobileCategoryDisplay[];products:MobileCatalogProduct[];platoMarbella?:BdpMarbellaConfig|null}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
