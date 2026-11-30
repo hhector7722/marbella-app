@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type TouchEvent, type MouseEvent } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, ChevronUp, LayoutGrid, Search } from 'lucide-react'
@@ -35,6 +35,8 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const orderPreviewCount=3
   const canExpandOrder=items.length>orderPreviewCount||items.some(line=>line.choices!==undefined)
   const expandedOrder=canExpandOrder&&orderExpanded
+  const orderGesture=useRef<{x:number;y:number;listScrollTop:number}|null>(null)
+  const suppressOrderClickUntil=useRef(0)
   const [platePicker,setPlatePicker]=useState(false)
   const [plateSlot,setPlateSlot]=useState<BdpMarbellaSlot>('entrante')
   const [plateChoices,setPlateChoices]=useState<Partial<BdpMarbellaChoices>>({})
@@ -230,6 +232,36 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   }
   const handyLabel=status?.ready?'Handy conectado':'Handy no disponible'
   const locked=!!requestKey||busy
+  const onOrderTouchStart=(event:TouchEvent<HTMLElement>)=>{
+    orderGesture.current=null
+    suppressOrderClickUntil.current=0
+    if(!canExpandOrder||event.touches.length!==1)return
+    const target=event.target instanceof Element?event.target:null
+    if(target?.closest('button:not([aria-expanded])'))return
+    const list=target?.closest('ul')
+    const point=event.touches[0]
+    orderGesture.current={x:point.clientX,y:point.clientY,listScrollTop:list?.scrollTop??0}
+  }
+  const onOrderTouchEnd=(event:TouchEvent<HTMLElement>)=>{
+    const start=orderGesture.current
+    orderGesture.current=null
+    if(!start||event.changedTouches.length!==1||event.touches.length!==0)return
+    const point=event.changedTouches[0]
+    const dx=point.clientX-start.x,dy=point.clientY-start.y
+    if(Math.abs(dy)<28||Math.abs(dy)<=Math.abs(dx)*1.2)return
+    // Prevent the synthetic click from reversing the swipe or opening an action.
+    suppressOrderClickUntil.current=Date.now()+450
+    if(!expandedOrder&&dy<0)setOrderExpanded(true)
+    if(expandedOrder&&dy>0&&start.listScrollTop<=1)setOrderExpanded(false)
+  }
+  const onOrderClickCapture=(event:MouseEvent<HTMLElement>)=>{
+    if(Date.now()<suppressOrderClickUntil.current){event.preventDefault();event.stopPropagation()}
+  }
+  const onOrderClick=(event:MouseEvent<HTMLElement>)=>{
+    if(!canExpandOrder||expandedOrder)return
+    const target=event.target instanceof Element?event.target:null
+    if(!target?.closest('button'))setOrderExpanded(true)
+  }
   const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{(hasHalf||hasPlate)&&<span role="status" title="El envío de estas opciones está pendiente de validar en Handy. No se enviará una comanda incompleta." className={styles.orderHalfWarning}>{hasPlate?'Plato Marbella: envío pendiente de validar':'Medias no enviables a Handy'}</span>}</span>
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
@@ -311,7 +343,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
               {catalogError&&<div className="flex items-center justify-center gap-2 py-2 text-xs text-rose-200" role="alert"><span>No se pudo actualizar el catálogo.</span><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>}
           </div>}
         </div>
-        <footer ref={orderPanel} className={styles.orderPanel} data-expanded={expandedOrder} aria-label="Comanda actual">
+        <footer ref={orderPanel} className={styles.orderPanel} data-expanded={expandedOrder} data-expandable={canExpandOrder} aria-label="Comanda actual" onTouchStart={onOrderTouchStart} onTouchEnd={onOrderTouchEnd} onTouchCancel={()=>{orderGesture.current=null}} onClickCapture={onOrderClickCapture} onClick={onOrderClick}>
           {canExpandOrder?<button type="button" className={styles.orderHeading} aria-expanded={expandedOrder} aria-controls={`bdp-order-lines-${tableNumber}`} onClick={()=>setOrderExpanded(open=>!open)}>
             {orderHeadingContent}
             <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':items.length>orderPreviewCount?`Ver ${items.length-orderPreviewCount} más`:'Ver detalle'}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
