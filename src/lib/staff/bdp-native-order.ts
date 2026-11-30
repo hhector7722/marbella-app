@@ -1,7 +1,8 @@
 // Native BDP PVP1 and proportion labels, read from TPV1 Articulos on 2026-11-30.
 // The Handy executor independently rechecks prices and the persisted SQL lines.
-export const NATIVE_VERSION_MARKER='[native-v2]'
+export const NATIVE_VERSION_MARKER='[native-v2] [inline-note-v1]'
 export const BDP_NATIVE_PORTIONS:Readonly<Record<number,{whole:string;half:string;halfPrice:number}>>={
+ 21:{whole:'TORRADES OLI',half:'TORRADES TOMÀQ',halfPrice:2.6},
  79:{whole:'BACON FORMATGE',half:'1/2.BACON FORM',halfPrice:3.4},
  80:{whole:'BIKINI',half:'1/2.BIKINI',halfPrice:3.4},
  81:{whole:'LLOM PLANXA',half:'1/2.LLOM PLANXA',halfPrice:4.2},
@@ -20,6 +21,8 @@ export const BDP_NATIVE_PORTIONS:Readonly<Record<number,{whole:string;half:strin
  104:{whole:'XORIÇO FORM',half:'1/2.XORIÇO FORM',halfPrice:4},
  215:{whole:'GUACAMOLE',half:'1/2 GUACAMOLE',halfPrice:4.2},
 }
+// PLU 21 uses the same native proportions dialog for flavors, not sizes.
+export const bdpPortionLabel=(plu:number,portion:'entero'|'medio')=>plu===21?(portion==='medio'?'Tomate':'Aceite'):(portion==='medio'?'Medio':'Entero')
 // The live BDP PVP1 differs from the older mirrored base price for some extras.
 export const BDP_NATIVE_EXTRA_PRICES:Readonly<Record<number,number>>={115:1.2,116:1.2,118:1.8,119:5,120:1.9,216:.2}
 export const nativeBasePrice=(plu:number,base:number)=>BDP_NATIVE_EXTRA_PRICES[plu]??base
@@ -77,6 +80,7 @@ export function parseNativeDraft(items:unknown[],general:unknown):NativeDraft {
   units+=quantity*(1+extras.reduce((n,e)=>n+e.quantity,0))
   return {plu,quantity,portion,notes,extras}
  })
+ for(const line of lines){if(modified.has(line.plu+':'+line.portion)&&lines.filter(x=>x.plu===line.plu&&x.portion===line.portion).reduce((n,x)=>n+x.quantity,0)>1)throw Error('Handy: no mezcles unidades idénticas con y sin modificaciones en el mismo envío. Envíalas por separado.')}
  if(units>20)throw Error('Máximo 20 unidades por comanda durante la fase inicial')
  return {lines,generalNote}
 }
