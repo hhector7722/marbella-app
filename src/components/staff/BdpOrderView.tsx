@@ -3,19 +3,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import styles from './BdpOrderView.module.css'
-import { ArrowLeft, Check, ChevronUp, LayoutGrid, Search, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronUp, LayoutGrid, Search } from 'lucide-react'
 import { CartaMenuCoverPhoto } from '@/components/carta/CartaMenuCoverPhoto'
-import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, resolveMobileChild, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
+import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, resolveMobileChild, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Modal } from '@/components/ui/modal'
-import { CartaDualRacionPrices } from '@/components/carta/CartaDualRacionPrices'
 import { toast } from 'sonner'
 
 type Product=MobileCatalogProduct
 type Portion='entero'|'medio'
-type Line={plu:number;quantity:number;portion?:Portion}
+type Line={plu:number;quantity:number;portion?:Portion;plateKey?:string;choices?:BdpMarbellaChoices}
+const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrante',principal:'Principal',guarnicion:'Guarnición'}
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
 type Status={ready:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
 type Stored={requestKey:string;items:Line[]}
@@ -34,6 +34,9 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const orderPreviewCount=2
   const canExpandOrder=items.length>orderPreviewCount
   const expandedOrder=canExpandOrder&&orderExpanded
+  const [platePicker,setPlatePicker]=useState(false)
+  const [plateSlot,setPlateSlot]=useState<BdpMarbellaSlot>('entrante')
+  const [plateChoices,setPlateChoices]=useState<Partial<BdpMarbellaChoices>>({})
   const [portionPicker,setPortionPicker]=useState<{product:Product;delta:1|-1}|null>(null)
   const [requestKey,setRequestKey]=useState<string|null>(null)
   const [status,setStatus]=useState<Status|null>(null)
@@ -90,7 +93,10 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
 
   const units=items.reduce((sum,x)=>sum+x.quantity,0)
   const byId=new Map(products.map(p=>[p.id,p]))
-  const quantityOf=(plu:number,portion:Portion)=>items.find(x=>x.plu===plu&&(x.portion??'entero')===portion)?.quantity??0
+  const quantityOf=(plu:number,portion:Portion)=>items.filter(x=>x.plu===plu&&(x.portion??'entero')===portion).reduce((sum,x)=>sum+x.quantity,0)
+  const plateConfig=catalog?.platoMarbella
+  const hasPlate=items.some(x=>x.plu===BDP_MARBELLA_PLU||x.choices)
+  const plateComplete=!!plateConfig&&BDP_MARBELLA_SLOTS.every(slot=>plateChoices[slot]!==undefined&&plateConfig.options[slot].includes(plateChoices[slot]!))
   const hasHalf=items.some(x=>x.portion==='medio')
   const total=items.reduce((sum,x)=>sum+(Number(x.portion==='medio'?byId.get(x.plu)?.medio_price:byId.get(x.plu)?.precio_base)||0)*x.quantity,0)
   const roots=categories.filter(c=>c.parentId===null&&!c.hidden)
@@ -109,7 +115,9 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const ids=term?[...searchableIds(products)]:active?visibleIds(categories,products,active,activeChild):[]
   const filtered=ids.flatMap(id=>{
     const p=byId.get(id)
-    return p&&(!term||normalize(p.display_name??p.nombre).includes(term)||normalize(p.nombre).includes(term)||String(p.id)===term)?[p]:[]
+    if(!p||plateConfig?.componentIds.includes(id))return []
+    const name=id===BDP_MARBELLA_PLU?'Plato Marbella':p.display_name??p.nombre
+    return !term||normalize(name).includes(term)||normalize(p.nombre).includes(term)||String(p.id)===term?[p]:[]
   })
   useEffect(()=>{productViewport.current?.scrollTo({top:0,behavior:'auto'})},[active,activeChild,term])
   const grid=calculateBdpGrid(filtered.length,viewport.width||360,viewport.height||540,filtered.some(p=>Number(p.medio_price)>0))
@@ -125,12 +133,12 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     '--bdp-dual-price-size':grid.dualPriceSize+'px',
     '--bdp-name-lines':grid.nameLines,
   } as CSSProperties
-  const displayName=(p:Product)=>p.display_name??p.nombre
+  const displayName=(p:Product)=>p.id===BDP_MARBELLA_PLU?'Plato Marbella':p.display_name??p.nombre
   const current=status?.job
   const finished=current&&['confirmed','rejected','expired'].includes(current.status)
-  const canSend=!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&!hasHalf
+  const canSend=!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&!hasHalf&&!hasPlate
   const change=(plu:number,delta:number,portion:Portion='entero')=>{
-    if(requestKey||busy||!(Number(byId.get(plu)?.precio_base)>0))return
+    if(requestKey||busy||plu===BDP_MARBELLA_PLU||!(Number(byId.get(plu)?.precio_base)>0))return
     if(portion==='medio'&&!(Number(byId.get(plu)?.medio_price)>0))return
     if(delta>0&&units>=20){toast.error('Máximo 20 unidades en el piloto');return}
     setItems(old=>{
@@ -141,12 +149,32 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   }
   const selectPortion=(product:Product,delta:1|-1)=>{
     if(requestKey||busy)return
+    if(product.id===BDP_MARBELLA_PLU){
+      if(delta<0){
+        setItems(old=>{
+          const index=old.findLastIndex(line=>line.plu===product.id)
+          return index<0?old:old.flatMap((line,i)=>i!==index?[line]:line.quantity>1?[{...line,quantity:line.quantity-1}]:[])
+        })
+      }else{
+        if(!plateConfig){toast.error('No se pudo cargar la composición del Plato Marbella');return}
+        if(units>=20){toast.error('Máximo 20 unidades en el piloto');return}
+        setPlateChoices({});setPlateSlot('entrante');setPlatePicker(true)
+      }
+      return
+    }
     if(!(Number(product.medio_price)>0)){change(product.id,delta);return}
     if(delta<0){
       const entero=quantityOf(product.id,'entero'),medio=quantityOf(product.id,'medio')
       if(!entero||!medio){if(entero||medio)change(product.id,-1,entero?'entero':'medio');return}
     }
     setPortionPicker({product,delta})
+  }
+  const confirmPlate=()=>{
+    if(!plateComplete||!plateConfig||requestKey||busy||units>=20)return
+    const choices: BdpMarbellaChoices={entrante:plateChoices.entrante!,principal:plateChoices.principal!,guarnicion:plateChoices.guarnicion!}
+    const plateKey=crypto.randomUUID()
+    setItems(old=>old.reduce((sum,line)=>sum+line.quantity,0)>=20?old:[...old,{plu:plateConfig.launcherId,quantity:1,portion:'entero',plateKey,choices}])
+    setPlatePicker(false)
   }
   const send=async()=>{
     if(!canSend||submitting.current)return
@@ -175,7 +203,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   }
   const handyLabel=status?.ready?'Handy conectado':'Handy no disponible'
   const locked=!!requestKey||busy
-  const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{hasHalf&&<span role="status" title="Envío de medias raciones pendiente de validar en Handy. No se enviará como entero." className={styles.orderHalfWarning}>Medias no enviables a Handy</span>}</span>
+  const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{(hasHalf||hasPlate)&&<span role="status" title="El envío de estas opciones está pendiente de validar en Handy. No se enviará una comanda incompleta." className={styles.orderHalfWarning}>{hasPlate?'Plato Marbella: envío pendiente de validar':'Medias no enviables a Handy'}</span>}</span>
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
       <div className="flex h-full min-h-0 w-full flex-col gap-1.5">
@@ -195,7 +223,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           <div role="status" aria-label={handyLabel} title={handyLabel} className="flex min-w-0 items-center justify-end gap-1.5 text-right text-[10px] font-semibold leading-tight text-white/75">
             <span>Handy</span>
             <span aria-hidden="true" className={'flex size-4 shrink-0 items-center justify-center rounded-full text-white '+(status?.ready?'bg-[var(--color-positivo)]':'bg-[var(--color-negativo)]')}>
-              {status?.ready?<Check size={11} strokeWidth={3}/>:<X size={11} strokeWidth={3}/>}
+              {status?.ready?<Check size={11} strokeWidth={3}/>:<span className={styles.handyWarning}>!</span>}
             </span>
           </div>
         </header>
@@ -243,7 +271,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                     </div>
                     <div className={styles.info}>
                       <p className={styles.name} title={displayName(p)}>{displayName(p)}</p>
-                      {Number(p.medio_price)>0?<CartaDualRacionPrices racionEntero="Entero" racionMedio="Medio" precio={p.precio_base} precioMedio={p.medio_price} variant="staff" singleLine/>:<p data-carta-display-price>{money(Number(p.precio_base))}</p>}
+                      
                     </div>
                   </div>
                 })}
@@ -262,11 +290,12 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
               const product=byId.get(line.plu)
               const price=product?Number(line.portion==='medio'?product.medio_price:product.precio_base):NaN
               const name=product?displayName(product):`PLU ${line.plu}`
-              const portion=Number(product?.medio_price)>0||line.portion==='medio'?(line.portion==='medio'?' · Medio':' · Entero'):''
-              return <li key={`${line.plu}-${line.portion??'entero'}`} className={styles.orderLine}>
+              const portion=line.choices?' · '+BDP_MARBELLA_SLOTS.map(slot=>{const option=byId.get(line.choices![slot]);return option?displayName(option):'PLU '+line.choices![slot]}).join(' / '):Number(product?.medio_price)>0||line.portion==='medio'?(line.portion==='medio'?' · Medio':' · Entero'):''
+              return <li key={line.plateKey??`${line.plu}-${line.portion??'entero'}`} className={styles.orderLine}>
                 <span className={styles.orderLineQuantity}>{line.quantity}×</span>
                 <span className={styles.orderLineName} title={name+portion}>{name}<span className={styles.orderPortion}>{portion}</span></span>
-                <span className={styles.orderLinePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
+                <span className={styles.orderUnitPrice} aria-label={Number.isFinite(price)&&price>0?'Precio unitario '+money(price):'Precio unitario no disponible'}>{Number.isFinite(price)&&price>0?money(price):'—'}</span>
+                <span className={styles.orderLinePrice} aria-label={Number.isFinite(price)&&price>0?'Total de línea '+money(price*line.quantity):'Total no disponible'}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
               </li>
             })}
             {items.length===0&&<li className={styles.orderEmpty}>Sin productos</li>}
@@ -277,6 +306,36 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           </div>
         </footer>
       </div>
+      <Modal open={platePicker} onClose={()=>setPlatePicker(false)} title="Plato Marbella" variant="compact" instance="bdp-plato-marbella" footer={<Button type="button" variant="primary" instance="bdp-plato-confirm" disabled={!plateComplete||locked} onClick={confirmPlate}>Añadir plato{byId.get(BDP_MARBELLA_PLU)?' · '+money(Number(byId.get(BDP_MARBELLA_PLU)!.precio_base)):''}</Button>}>
+        {platePicker&&plateConfig&&<div className={styles.plateBuilder}>
+          <div className={styles.plateSteps} role="group" aria-label="Componentes del plato">
+            {BDP_MARBELLA_SLOTS.map(slot=>{
+              const selected=plateChoices[slot]!==undefined?byId.get(plateChoices[slot]!):undefined
+              return <button type="button" key={slot} aria-pressed={plateSlot===slot} onClick={()=>setPlateSlot(slot)} className={styles.plateStep}>
+                <strong>{plateLabels[slot]}</strong>
+                <span>{selected?displayName(selected):'Elegir'}</span>
+              </button>
+            })}
+          </div>
+          <p className={styles.plateSectionTitle}>Elige {plateSlot==='guarnicion'?'la guarnición':plateSlot==='principal'?'el principal':'el entrante'}</p>
+          <div className={styles.plateOptions}>
+            {plateConfig.options[plateSlot].map(id=>{
+              const option=byId.get(id)
+              if(!option)return null
+              return <button type="button" key={id} aria-pressed={plateChoices[plateSlot]===id} className={styles.plateOption} onClick={()=>{
+                const next={...plateChoices,[plateSlot]:id}
+                setPlateChoices(next)
+                const remaining=BDP_MARBELLA_SLOTS.find(slot=>next[slot]===undefined)
+                if(remaining)setPlateSlot(remaining)
+              }}>
+                <span className={styles.plateOptionImage}>{option.photo_url&&<CartaMenuProductPhoto src={option.photo_url} alt="" scale={option.carta_photo_scale} articuloId={id} squareLayout/>}</span>
+                <span>{displayName(option)}</span>
+              </button>
+            })}
+          </div>
+          <p className={styles.plateNotice}>El plato se puede preparar en la comanda. Su envío a Handy está pendiente de validación.</p>
+        </div>}
+      </Modal>
       <Modal open={portionPicker!==null} onClose={()=>setPortionPicker(null)} title={portionPicker?displayName(portionPicker.product):''} variant="compact" instance="bdp-portion-picker">
         {portionPicker&&<div className="grid grid-cols-2 gap-2">
           {(['entero','medio'] as const).map(portion=>{
