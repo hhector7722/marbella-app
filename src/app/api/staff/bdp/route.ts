@@ -89,7 +89,7 @@ export async function GET(req:Request) {
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes(PACK_VERSION_MARKER),manageReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[manage-v1]'),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
+    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes(PACK_VERSION_MARKER),manageReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[manage-v1]'),tableOpsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[table-ops-v1]'),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -100,10 +100,16 @@ export async function GET(req:Request) {
 
 async function management(input:Record<string,unknown>,userId:string) {
   const operation=input.operation
-  if(!['inspect','cancel-line','cancel-all'].includes(String(operation))||typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999)return response({error:'Operación de mesa inválida'},400)
-  const cancelling=operation!=='inspect'
-  if(cancelling&&(typeof input.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(input.fingerprint)||!['Error','Proba'].includes(String(input.reason))||(operation==='cancel-line'&&(typeof input.lineId!=='number'||!Number.isSafeInteger(input.lineId)||input.lineId<1))))return response({error:'Anulación inválida'},400)
-  const payload={native:3,operation,...(cancelling?{fingerprint:input.fingerprint,reason:input.reason}:{}),...(operation==='cancel-line'?{lineId:input.lineId}:{})}
+  if(!['inspect','cancel-line','cancel-all','change-quantity','transfer-line','print-account'].includes(String(operation))||typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999)return response({error:'Operación de mesa inválida'},400)
+  const cancelling=operation==='cancel-line'||operation==='cancel-all'
+  const lineAction=operation==='cancel-line'||operation==='change-quantity'||operation==='transfer-line'
+  const extended=operation==='change-quantity'||operation==='transfer-line'||operation==='print-account'
+  if(operation!=='inspect'&&(typeof input.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(input.fingerprint)))return response({error:'Cuenta desactualizada'},400)
+  if(cancelling&&!['Error','Proba'].includes(String(input.reason)))return response({error:'Motivo inválido'},400)
+  if(lineAction&&(typeof input.lineId!=='number'||!Number.isSafeInteger(input.lineId)||input.lineId<1))return response({error:'Línea inválida'},400)
+  if(operation==='change-quantity'&&(input.delta!==1&&input.delta!==-1||typeof input.printChange!=='boolean'))return response({error:'Cambio de cantidad inválido'},400)
+  if(operation==='transfer-line'&&(typeof input.destination!=='number'||!Number.isSafeInteger(input.destination)||input.destination<1||input.destination>9999||input.destination===input.tableNumber||typeof input.destinationFingerprint!=='string'||!/^[a-f0-9]{64}$/.test(input.destinationFingerprint)))return response({error:'Destino inválido'},400)
+  const payload={native:3,operation,...(operation!=='inspect'?{fingerprint:input.fingerprint}:{}),...(cancelling?{reason:input.reason}:{}),...(lineAction?{lineId:input.lineId}:{}),...(operation==='change-quantity'?{delta:input.delta,printChange:input.printChange}:{}),...(operation==='transfer-line'?{destination:input.destination,destinationFingerprint:input.destinationFingerprint}:{})}
   const hash=createHash('sha256').update(JSON.stringify({table:input.tableNumber,payload})).digest('hex')
   const database=db()
   const lookup=()=>database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',input.requestKey).eq('created_by',userId).maybeSingle()
@@ -113,6 +119,7 @@ async function management(input:Record<string,unknown>,userId:string) {
   const state=await database.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle()
   if(state.error)throw state.error
   if(!isFresh(state.data)||!String(state.data?.detail??'').includes('[manage-v1]'))return response({error:'Agente de gestión de mesas no disponible'},503)
+  if(extended&&!String(state.data?.detail??'').includes('[table-ops-v1]'))return response({error:'Agente de operaciones ampliadas no disponible'},503)
   const {data,error}=await database.from('bdp_handy_jobs').insert({request_key:input.requestKey,created_by:userId,table_number:input.tableNumber,items:[{...payload,requestHash:hash}]}).select('id,status,table_number,result,items').single()
   if(error?.code==='23505'){
     const retry=await lookup()
