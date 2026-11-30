@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, ChevronUp, LayoutGrid, Search } from 'lucide-react'
-import { CartaMenuCoverPhoto } from '@/components/carta/CartaMenuCoverPhoto'
+import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
 import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, resolveMobileChild, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
 import { Button } from '@/components/ui/button'
@@ -105,9 +105,10 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const active= tabs.find(c=>c.id===category)?.id??tabs[0]?.id??null
   const children=categories.filter(c=>c.parentId===active&&!c.hidden)
   const activeChild=resolveMobileChild(children,child)
-  const categoryIcon=(tab:{name:string;coverPhotoUrl?:string|null;coverPhotoScale?:string|null})=>(
+  const categoryIcon=(tab:{name:string;coverPhotoUrl?:string|null})=>(
     <span className={styles.categoryIcon} aria-hidden="true">
-      {tab.coverPhotoUrl?<CartaMenuCoverPhoto src={tab.coverPhotoUrl} scale={tab.coverPhotoScale}/>:<LayoutGrid size={20} strokeWidth={1.6}/>}
+      {/* eslint-disable-next-line @next/next/no-img-element -- URL de catálogo, sin transformación de carta */}
+      {tab.coverPhotoUrl?<img className={styles.categoryThumbnail} src={tab.coverPhotoUrl} alt="" loading="eager" decoding="async"/>:<LayoutGrid size={20} strokeWidth={1.6}/>}
     </span>
   )
   const term=search.trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
@@ -149,6 +150,8 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   }
   const selectPortion=(product:Product,delta:1|-1)=>{
     if(requestKey||busy)return
+    if(portionPicker?.product.id===product.id&&portionPicker.delta===delta){setPortionPicker(null);return}
+    setPortionPicker(null)
     if(product.id===BDP_MARBELLA_PLU){
       if(delta<0){
         setItems(old=>{
@@ -181,7 +184,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     if(!canSend||submitting.current)return
     if(!requestKey&&!window.confirm('¿Enviar esta comanda real a BDP?'))return
     submitting.current=true
-    setBusy(true);setError('')
+    setPortionPicker(null);setBusy(true);setError('')
     try{
       const key=requestKey??crypto.randomUUID()
       localStorage.setItem(storageKey,JSON.stringify({requestKey:key,items}))
@@ -196,7 +199,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const reset=()=>{
     if(!finished)return
     localStorage.removeItem(storageKey)
-    setRequestKey(null);setItems([]);setError('');setOrderExpanded(false)
+    setRequestKey(null);setItems([]);setError('');setOrderExpanded(false);setPortionPicker(null)
     setStatus(old=>old?{...old,job:null}:null)
   }
   const goBack=()=>{
@@ -217,7 +220,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
             <div className="flex h-[var(--espacio-8)] w-full min-w-0 items-center gap-2 rounded-full border border-white/15 bg-[var(--buscador-global-fondo)] px-3 text-white/60 focus-within:ring-1 focus-within:ring-white/50">
               <Search aria-hidden size={14} className="shrink-0"/>
               <input type="search" autoComplete="off" aria-label="Buscar producto" placeholder="Buscar producto..." value={search}
-                onChange={e=>setSearch(e.target.value)}
+                onChange={e=>{setPortionPicker(null);setSearch(e.target.value)}}
                 className="h-full w-full min-w-0 bg-transparent text-xs text-white outline-none placeholder:text-white/60"/>
             </div>
           </div>
@@ -236,16 +239,15 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           </div>
         )}
         {catalog&&<nav aria-label="Categorías" className={`${styles.categoryNav} custom-scrollbar`}>
-          {tabs.map(tab=><button key={tab.id} type="button" aria-pressed={active===tab.id&&!term} onClick={()=>{setCategory(tab.id);setChild(null);setSearch('')}} className={styles.categoryItem}>
+          {tabs.map(tab=><button key={tab.id} type="button" aria-pressed={active===tab.id&&!term} onClick={()=>{setPortionPicker(null);setCategory(tab.id);setChild(null);setSearch('')}} className={styles.categoryItem}>
             {categoryIcon(tab)}
             <span className={styles.categoryName}>{tab.name}</span>
           </button>)}
         </nav>}
-        {children.length>0&&!term&&<nav aria-label="Subcategorías" className={`${styles.categoryNav} custom-scrollbar`}>
-          {children.map(tab=><button type="button" key={tab.id} aria-pressed={activeChild===tab.id} onClick={()=>setChild(tab.id)} className={styles.categoryItem}>
-            {categoryIcon(tab)}
-            <span className={styles.categoryName}>{tab.name}</span>
-          </button>)}
+        {children.length>0&&!term&&<nav aria-label="Subcategorías" className={`${styles.subcategoryNav} custom-scrollbar`}>
+          <div className={styles.subcategoryTabs}>
+            {children.map(tab=><CartaSubcategoryPickerButton key={tab.id} variant="label" label={tab.name} isActive={activeChild===tab.id} onClick={()=>{setPortionPicker(null);setChild(tab.id)}}/>)}
+          </div>
         </nav>}
         <div ref={productViewport} aria-busy={catalogLoading} className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
           {!catalog&&catalogLoading?<div className="flex h-full items-center justify-center text-white" role="status" aria-label="Cargando productos"><LoadingSpinner size="lg"/></div>:!catalog?<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-white/80" role="alert"><p className="text-sm">{catalogError||'No se pudo cargar el catálogo'}</p><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>:
@@ -254,6 +256,8 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                 {filtered.map(p=>{
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
                   const unavailable=!(Number(p.precio_base)>0)
+                  const choosingPortion=portionPicker?.product.id===p.id&&!locked
+                  const portionDelta=choosingPortion?(portionPicker?.delta??1):1
                   return <div key={p.id} className={styles.saleCard}>
                     <button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa es el objetivo principal de selección"/>
                     <div className={styles.photo}>
@@ -262,8 +266,11 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
                       </div>
-                      <div data-design-exception="tactil:controles secundarios compactos de 18 a 20 px; la ficha completa permite añadir" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
-                        {quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>:<>
+                      <div data-design-exception="tactil:controles secundarios compactos de 18 a 20 px; la ficha completa permite añadir" className={`${styles.controls} ${choosingPortion?styles.portionControls:quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={choosingPortion?(portionDelta<0?'Quitar ':'Añadir ')+'ración de '+p.nombre:'Unidades de '+p.nombre}>
+                        {choosingPortion?(['entero','medio'] as const).map(portion=>{
+                          const selected=quantityOf(p.id,portion)
+                          return <button key={portion} type="button" data-action={portionDelta<0?'portion-remove':'portion-add'} disabled={locked||unavailable||(portionDelta<0&&selected===0)} aria-label={(portionDelta<0?'Quitar ':'Añadir ')+portion+' de '+displayName(p)} onClick={()=>{change(p.id,portionDelta,portion);setPortionPicker(null)}}>{portion==='entero'?'Entero':'Medio'}</button>
+                        }):quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>:<>
                           <button type="button" data-action="remove" disabled={locked||unavailable} onClick={()=>selectPortion(p,-1)} aria-label={'Quitar una unidad de '+p.nombre}>−</button>
                           <span className={styles.quantity} aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>
                           <button type="button" data-action="increment" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir una unidad de '+p.nombre}>+</button>
@@ -335,19 +342,6 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
             })}
           </div>
           <p className={styles.plateNotice}>El plato se puede preparar en la comanda. Su envío a Handy está pendiente de validación.</p>
-        </div>}
-      </Modal>
-      <Modal open={portionPicker!==null} onClose={()=>setPortionPicker(null)} title={portionPicker?displayName(portionPicker.product):''} variant="compact" instance="bdp-portion-picker">
-        {portionPicker&&<div className="grid grid-cols-2 gap-2">
-          {(['entero','medio'] as const).map(portion=>{
-            const p=portionPicker.product
-            const quantity=quantityOf(p.id,portion)
-            return <button key={portion} type="button" disabled={locked||(portionPicker.delta<0&&quantity===0)} onClick={()=>{change(p.id,portionPicker.delta,portion);setPortionPicker(null)}} className="flex min-h-[84px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2 py-3 text-sky-950 disabled:opacity-40">
-              <span className="text-sm font-semibold">{portion==='entero'?'Entero':'Medio'}</span>
-              <strong className="text-lg tabular-nums">{money(Number(portion==='entero'?p.precio_base:p.medio_price))}</strong>
-              {quantity>0&&<span className="text-xs">{quantity} seleccionado{quantity===1?'':'s'}</span>}
-            </button>
-          })}
         </div>}
       </Modal>
     </div>
