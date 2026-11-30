@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {validateMobileCategories,visibleIds,unassignedIds,searchableIds,resolveMobileChild,UNASSIGNED,type MobileCategory,type MobileCatalogProduct} from './bdp-mobile-catalog.ts'
+import {validateMobileCategories,visibleIds,unassignedIds,searchableIds,resolveMobileChild,emptyBdpMarbellaChoices,toggleBdpMarbellaChoice,isBdpMarbellaComplete,UNASSIGNED,type MobileCategory,type MobileCatalogProduct} from './bdp-mobile-catalog.ts'
 const a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',c='10000000-0000-4000-8000-000000000003'
 const products:MobileCatalogProduct[]=[1,2,3,4,5].map(id=>({id,nombre:'PLU '+id,precio_base:id,departamento_id:1}))
 const cats:MobileCategory[]=[
@@ -36,4 +36,22 @@ test('el TPV selecciona siempre una subsección visible si existe',()=>{
  assert.equal(resolveMobileChild([],null),null)
  assert.equal(resolveMobileChild([hidden],null),null)
  assert.deepEqual(visibleIds(cats,products,a,resolveMobileChild([cats[1]],null)),[3,2])
+})
+
+test('Plato Marbella admite tres componentes y dos entrantes sin duplicarlos',()=>{
+ const config={launcherId:136,options:{entrante:[1,2,3],principal:[4,5],guarnicion:[6,7]},componentIds:[1,2,3,4,5,6,7]}
+ let choice=emptyBdpMarbellaChoices()
+ assert.equal(isBdpMarbellaComplete(choice,config),false)
+ choice=toggleBdpMarbellaChoice(choice,'entrante',1)
+ choice=toggleBdpMarbellaChoice(choice,'entrante',2)
+ assert.equal(toggleBdpMarbellaChoice(choice,'entrante',3),choice)
+ choice=toggleBdpMarbellaChoice(choice,'principal',4)
+ assert.equal(isBdpMarbellaComplete(choice,config),true)
+ assert.equal(toggleBdpMarbellaChoice(choice,'guarnicion',6),choice)
+ choice=toggleBdpMarbellaChoice(choice,'principal',5)
+ assert.deepEqual(choice.principal,[5])
+ choice=toggleBdpMarbellaChoice(choice,'entrante',2)
+ choice=toggleBdpMarbellaChoice(choice,'guarnicion',6)
+ assert.equal(isBdpMarbellaComplete(choice,config),true)
+ assert.equal(isBdpMarbellaComplete({...choice,guarnicion:[99]},config),false)
 })
