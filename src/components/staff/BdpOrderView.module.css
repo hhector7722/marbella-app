@@ -295,8 +295,21 @@
   line-height: 1;
   text-align: left;
 }
-button.orderHeading {
-  touch-action: manipulation;
+/* Expanded list retains native vertical scrolling; the rest of the card handles swipes. */
+.orderPanel[data-expandable='true'][data-expanded='false'] {
+  touch-action: none;
+  cursor: pointer;
+}
+.orderPanel[data-expandable='true'][data-expanded='false'] .orderLines {
+  overflow-y: hidden;
+}
+button.orderHeading,
+.orderPanel[data-expandable='true'] .orderTotal {
+  touch-action: none;
+  cursor: pointer;
+}
+.orderPanel[data-expanded='true'] .orderLines {
+  touch-action: pan-y;
 }
 button.orderHeading:focus-visible {
   outline: 2px solid #78baff;
