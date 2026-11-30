@@ -1,0 +1,236 @@
+'use strict'
+// Native operations verified against BDP Android Handy 38.05 on TPV1.
+const path=require('node:path')
+const PKG='ibernyx.bdp.androidhandy:id/'
+const MONEY=n=>Math.round(Number(n)*100)
+const norm=s=>String(s??'').normalize('NFC').trim().replace(/\s+/g,' ')
+const same=(a,b)=>norm(a).toLocaleUpperCase('es-ES')===norm(b).toLocaleUpperCase('es-ES')
+const portionNumber=p=>Number(p)===0?1:Number(p)
+const textOK=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&/^[\x20-\x7e]+$/.test(s)&&!s.includes('%')
+const sortRows=a=>a.sort((x,y)=>JSON.stringify(x).localeCompare(JSON.stringify(y)))
+const expectedKey=(x)=>JSON.stringify([x.plu,x.portion==='medio'?2:1,MONEY(x.unitPrice),sortRows((x.notes??[]).map(n=>[0,n,1,0,0])),sortRows((x.extras??[]).map(e=>[e.plu,MONEY(e.unitPrice),e.quantity,0,0])),[]])
+function actualKey(l,s){
+ const q=Number(l.qty)
+ if(!Number.isFinite(q)||q<=0)throw Error('Invalid BDP quantity')
+ return JSON.stringify([Number(l.plu),portionNumber(l.portion),MONEY(l.price),
+  sortRows(s.notes.filter(n=>n.parent===l.line).map(n=>[Number(n.code),norm(n.name),Number(n.qty)/q,Number(n.kind)||0,Number(n.subline)||0])),
+  sortRows(s.extras.filter(e=>e.parent===l.line).map(e=>[Number(e.plu),MONEY(e.price),Number(e.qty)/q,Number(e.kind)||0,Number(e.subline)||0])),
+  sortRows(s.menus.filter(e=>e.parent===l.line).map(e=>[Number(e.plu),Number(e.groupIndex),MONEY(e.price),Number(e.qty)/q]))])
+}
+function validateSnapshot(s,mesa){
+ if(s.mesa!==mesa||!Array.isArray(s.headers)||s.headers.length>1||!['lines','notes','extras','menus'].every(k=>Array.isArray(s[k])))throw Error('Invalid native snapshot')
+ if(!s.headers.length&&s.lines.length)throw Error('Orphan table lines')
+ const ids=new Set(s.lines.map(l=>l.line))
+ if(ids.size!==s.lines.length||[...s.notes,...s.extras,...s.menus].some(n=>!ids.has(n.parent)))throw Error('Ambiguous native line linkage')
+ return s
+}
+const total=s=>MONEY(s.headers[0]?.total??0)
+function bag(s){
+ const m=new Map()
+ for(const l of s.lines){const key=actualKey(l,s);m.set(key,(m.get(key)||0)+Number(l.qty))}
+ return m
+}
+function equivalent(a,b){
+ return [...new Set([...a.keys(),...b.keys()])].every(k=>Math.abs((a.get(k)||0)-(b.get(k)||0))<0.00001)
+}
+function verifyNativeDelta(before,after,items){
+ try{
+  if(after.headers.length!==1)return false
+  if(before.headers.length&&(before.headers[0].reference!==after.headers[0].reference||before.headers[0].terminal!==after.headers[0].terminal))return false
+  const expected=bag(before)
+  for(const x of items){const k=expectedKey(x);expected.set(k,(expected.get(k)||0)+x.quantity)}
+  const delta=items.reduce((sum,x)=>sum+x.quantity*(MONEY(x.unitPrice)+(x.extras??[]).reduce((n,e)=>n+e.quantity*MONEY(e.unitPrice),0)),0)
+  return equivalent(expected,bag(after))&&total(after)-total(before)===delta
+ }catch{return false}
+}
+const modified=x=>(x.notes??[]).length>0||(x.extras??[]).length>0
+function checkedNativeJob(j){
+ if(!j||typeof j.id!=='string'||!Number.isSafeInteger(j.table_number)||j.table_number<1||j.table_number>9999||!Array.isArray(j.items)||!j.items.length||j.items.length>20)throw Error('Invalid native job')
+ let units=0
+ const names=new Set()
+ for(const [i,x] of j.items.entries()){
+  if(x.native!==2||'price' in x||!Number.isSafeInteger(x.plu)||x.plu<1||x.plu===136||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>20||!Number.isFinite(x.unitPrice)||x.unitPrice<=0||typeof x.name!=='string'||!x.name.trim()||typeof x.nativeLabel!=='string'||!x.nativeLabel.trim()||!['entero','medio'].includes(x.portion)||!Array.isArray(x.notes)||x.notes.length>10||x.notes.some(n=>!textOK(n,40))||!Array.isArray(x.extras)||x.extras.length>20)throw Error('Invalid native item')
+  if(x.portion==='medio'&&!x.portionDialog)throw Error('Half without native proportion')
+  if(x.generalNote!==undefined&&(i!==0||!textOK(x.generalNote,120)))throw Error('Invalid general note')
+  const ids=new Set()
+  for(const e of x.extras){if(![115,116,118,119,120,216].includes(e.plu)||ids.has(e.plu)||!Number.isInteger(e.quantity)||e.quantity<1||e.quantity>20||!Number.isFinite(e.unitPrice)||e.unitPrice<=0||typeof e.name!=='string'||!e.name.trim())throw Error('Invalid supplement');ids.add(e.plu)}
+  if(modified(x)){
+   const key=norm(x.nativeLabel).toUpperCase()
+   // Do not guess which indistinguishable row to modify. The first supervised
+   // version supports a single modified unit of each native article label.
+   if(x.quantity!==1||names.has(key))throw Error('Ambiguous modified units')
+   names.add(key)
+  }
+  units+=x.quantity*(1+x.extras.reduce((n,e)=>n+e.quantity,0))
+ }
+ if(units>20)throw Error('Too many units')
+}
+function uiRows(ui){
+ const list=PKG+'listViewComanda'
+ return ui.filter(n=>n['resource-id']===PKG+'descripcion'&&n.ancestors.includes(list)&&n.bounds!=='[0,0][0,0]').map(n=>{
+  const y=n.bounds.match(/\d+/g)?.map(Number)
+  const q=ui.filter(a=>a['resource-id']===PKG+'uds'&&a.ancestors.includes(list)&&a.bounds!=='[0,0][0,0]'&&a.bounds.match(/\d+/g)?.map(Number)[1]===y?.[1])
+  if(q.length!==1)throw Error('Cannot identify order row quantity')
+  const qty=Number(q[0].text.trim().replace(',','.'))
+  if(!Number.isFinite(qty)||qty<=0)throw Error('Invalid UI quantity')
+  return {node:n,name:n.text,qty}
+ })
+}
+function makeExecutor(ctx){
+ const {adb,screen,click,tableUi,digits,readiness,focus,run,sleep,cents}=ctx
+ function tap(n){
+  const b=n?.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)
+  if(!b||+b[3]<=+b[1]||+b[4]<=+b[2]||n.enabled!=='true')throw Error('Invalid native control')
+  adb('shell','input','tap',String(Math.floor((+b[1]+ +b[3])/2)),String(Math.floor((+b[2]+ +b[4])/2)))
+ }
+ const visible=n=>n.enabled==='true'&&n.bounds!=='[0,0][0,0]'
+ function exact(ui,text,predicate=()=>true){
+  const rows=ui.filter(n=>visible(n)&&same(n.text,text)&&predicate(n))
+  if(rows.length!==1)throw Error('Expected unique text: '+text)
+  return rows[0]
+ }
+ function id(ui,name){const rows=ui.filter(n=>visible(n)&&n['resource-id']===PKG+name);if(rows.length!==1)throw Error('Expected unique native id '+name);return rows[0]}
+ const has=(ui,name)=>ui.some(n=>n['resource-id']===PKG+name&&visible(n))
+ const snap=mesa=>validateSnapshot(JSON.parse(run(process.execPath,[path.join(__dirname,'native-snapshot.cjs'),String(mesa)],30000).trim()),mesa)
+ function open(mesa,amount){
+  let ui=screen();click(ui,'btn_AbrirMesa');ui=screen();exact(ui,'Apertura de Mesa');ui=digits(ui,mesa);click(ui,'btn_dialog_ok');ui=screen()
+  if(tableUi(ui,mesa)!==amount)throw Error('Native table total differs from baseline')
+  return ui
+ }
+ function finish(mesa,amount){
+  const ui=screen();if(tableUi(ui,mesa)!==amount||has(ui,'LinearLayoutEntradaPLU'))throw Error('Final native preview mismatch')
+  adb('shell','input','keyevent','KEYCODE_BACK')
+  if(!focus('PpalActivity'))throw Error('Native acceptance not acknowledged')
+ }
+ function typeFree(ui,title,note){
+  exact(ui,title)
+  const fields=ui.filter(n=>visible(n)&&n.class==='android.widget.EditText'&&n.text==='Escriba texto')
+  if(fields.length!==1)throw Error('Free comment input missing')
+  tap(fields[0])
+  // ADB shell passes arguments through Android sh. Single quote the complete
+  // literal and escape apostrophes; % is disallowed by textOK.
+  const quoted="'"+note.replace(/ /g,'%s').replace(/'/g,"'\\''")+"'"
+  adb('shell','input','text',quoted)
+  ui=screen()
+  if(!ui.some(n=>n.class==='android.widget.EditText'&&n.text===note))throw Error('Native comment text mismatch')
+  click(ui,'btn_yes')
+  return screen()
+ }
+ function selectRow(ui,label){
+  const rows=uiRows(ui).filter(r=>same(r.name,label)&&r.qty===1)
+  if(rows.length!==1||uiRows(ui).filter(r=>same(r.name,label)).length!==1)throw Error('Modified row not uniquely identified')
+  tap(rows[0].node);return screen()
+ }
+ function checkTarget(ui,title,label){
+  exact(ui,title)
+  const head=id(ui,'tv_Cabecera').text
+  if(!same(head,'1,000 * '+label))throw Error('Native modifier target mismatch')
+ }
+ function addNotes(ui,item,mesa,amount){
+  ui=selectRow(ui,item.nativeLabel);click(ui,'btn_lincomanda_comentarios');ui=screen();checkTarget(ui,'Comentarios',item.nativeLabel)
+  for(const note of item.notes){
+   click(ui,'btn_comentario_libre');ui=typeFree(screen(),'COMENTARIO LIBRE',note)
+   checkTarget(ui,'Comentarios',item.nativeLabel)
+  }
+  const texts=uiRows(ui).map(r=>[norm(r.name),r.qty])
+  const counts=new Map()
+  for(const note of item.notes)counts.set(note,(counts.get(note)||0)+1)
+  for(const [name,q] of counts)if(texts.filter(r=>r[0]===name).reduce((n,r)=>n+r[1],0)!==q)throw Error('Native comment preview mismatch')
+  click(ui,'btn_aceptar');ui=screen()
+  if(tableUi(ui,mesa)!==amount)throw Error('Comment changed order amount')
+  return ui
+ }
+ function findExtra(ui,name){
+  // The actual Handy supplement screen opens with the supplement catalog.
+  // Search only the right-hand article list, never click a similarly named order line.
+  for(let i=0;i<7;i++){
+   const rows=ui.filter(n=>visible(n)&&n['resource-id']===PKG+'text1'&&n.ancestors.includes(PKG+'listViewArticulos')&&same(n.text,name))
+   if(rows.length===1)return {ui,node:rows[0]}
+   if(rows.length>1)throw Error('Ambiguous supplement')
+   const b=id(ui,'listViewArticulos').bounds.match(/\d+/g).map(Number),x=Math.floor((b[0]+b[2])/2),y1=Math.floor(b[1]+(b[3]-b[1])*.82),y2=Math.floor(b[1]+(b[3]-b[1])*.24)
+   adb('shell','input','swipe',String(x),String(y1),String(x),String(y2),'350');ui=screen()
+  }
+  throw Error('Supplement unavailable in native catalog: '+name)
+ }
+ function addExtras(ui,item,mesa,amount){
+  ui=selectRow(ui,item.nativeLabel);click(ui,'btn_lincomanda_suplemento');ui=screen();checkTarget(ui,'Suplementos',item.nativeLabel)
+  let delta=0
+  for(const e of item.extras)for(let k=0;k<e.quantity;k++){
+   const row=findExtra(ui,e.name);tap(row.node);ui=screen();delta+=MONEY(e.unitPrice)
+   if(cents(id(ui,'tv_total').text)!==delta)throw Error('Native supplement price mismatch')
+  }
+  const rows=uiRows(ui)
+  for(const e of item.extras)if(rows.filter(r=>same(r.name,e.name)).reduce((n,r)=>n+r.qty,0)!==e.quantity)throw Error('Native supplement quantity mismatch')
+  click(ui,'btn_aceptar');ui=screen()
+  if(tableUi(ui,mesa)!==amount+delta)throw Error('Supplement total mismatch')
+  return {ui,amount:amount+delta}
+ }
+ function addArticle(ui,item,mesa,amount){
+  click(ui,'btn_comanda_plu');ui=screen()
+  if(!has(ui,'LinearLayoutEntradaPLU'))throw Error('Missing native PLU keypad')
+  if(id(ui,'textViewCalculadora').text.trim()!=='')click(ui,'ButtonBorrar')
+  ui=digits(screen(),item.plu);click(ui,'btn_dialog_ok');ui=screen()
+  if(item.portionDialog){
+   exact(ui,'Proporciones')
+   tap(exact(ui,item.nativeLabel,n=>n['resource-id']===PKG+'text1'));ui=screen()
+  }else if(ui.some(n=>same(n.text,'Proporciones')))throw Error('Unconfigured native proportions')
+  if(tableUi(ui,mesa)!==amount+MONEY(item.unitPrice))throw Error('Native product price mismatch')
+  if(has(ui,'LinearLayoutEntradaPLU')){click(ui,'btn_comanda_plu');ui=screen()}
+  if(tableUi(ui,mesa)!==amount+MONEY(item.unitPrice)||!uiRows(ui).some(r=>same(r.name,item.nativeLabel)))throw Error('Native product not visible')
+  return ui
+ }
+ function generalAlert(mesa,note,amount){
+  let ui=open(mesa,amount);click(ui,'btn_comanda_aviso_cocina');ui=screen();exact(ui,'DESTINOS AVISO')
+  for(const dest of ['Barra 1','IMPRESORA 6']){
+   let row=exact(ui,dest)
+   if(row.checked!=='true'){tap(row);ui=screen()}
+   if(exact(ui,dest).checked!=='true')throw Error('Native alert destination not selected')
+  }
+  const selected=ui.filter(n=>n.checked==='true'&&n['resource-id']?.endsWith('/text1')).map(n=>norm(n.text))
+  if(selected.length!==2||!['Barra 1','IMPRESORA 6'].every(n=>selected.includes(n)))throw Error('Unexpected alert destination')
+  tap(exact(ui,'ACEPTAR',n=>n['resource-id']?.endsWith('/button1')));ui=screen();exact(ui,'AVISOS')
+  const free=exact(ui,'*COMENTARIO LIBRE*')
+  if(free.checked!=='true'){tap(free);ui=screen()}
+  if(exact(ui,'*COMENTARIO LIBRE*').checked!=='true')throw Error('Free alert not selected')
+  tap(exact(ui,'ACEPTAR',n=>n['resource-id']?.endsWith('/button1')))
+  ui=typeFree(screen(),'*COMENTARIO LIBRE*',note)
+  if(tableUi(ui,mesa)!==amount)throw Error('General alert changed total')
+  finish(mesa,amount)
+ }
+ async function executeNative(job){
+  let opened=false,accepted=false
+  try{
+   checkedNativeJob(job)
+   if(!readiness().ready)return {status:'rejected',detail:'Handy no disponible antes de iniciar'}
+   const mesa=job.table_number,before=snap(mesa),items=[...job.items].sort((a,b)=>Number(modified(b))-Number(modified(a)))
+   // Reject before opening if there is already an indistinguishable product.
+   for(const x of items.filter(modified))if(before.lines.some(l=>same(l.name,x.nativeLabel)))throw Error('Ya existe una línea indistinguible: '+x.nativeLabel)
+   let amount=total(before)
+   opened=true
+   let ui=open(mesa,amount)
+   for(const item of items)for(let i=0;i<item.quantity;i++){
+    if(modified(item)&&uiRows(ui).some(r=>same(r.name,item.nativeLabel)))throw Error('Ambiguous target before addition')
+    ui=addArticle(ui,item,mesa,amount);amount+=MONEY(item.unitPrice)
+    if(item.notes.length)ui=addNotes(ui,item,mesa,amount)
+    if(item.extras.length){const result=addExtras(ui,item,mesa,amount);ui=result.ui;amount=result.amount}
+    // Plain units may not merge into a modified unit previously added by this job.
+    for(const x of items.filter(modified))if(uiRows(ui).some(r=>same(r.name,x.nativeLabel)&&r.qty>1))throw Error('Native merge would misassociate modifiers')
+   }
+   finish(mesa,amount);accepted=true
+   const after=snap(mesa)
+   if(!verifyNativeDelta(before,after,items))throw Error('Native BDP reconciliation mismatch')
+   const general=job.items[0].generalNote
+   if(general){
+    generalAlert(mesa,general,amount)
+    const final=snap(mesa)
+    if(!verifyNativeDelta(before,final,items))throw Error('Order changed after general alert')
+   }
+   return {status:'confirmed',detail:general?'Comanda conciliada en BDP; aviso general enviado a barra y cocina (papel no verificado).':'Comanda y modificadores conciliados en BDP'}
+  }catch(e){
+   console.error(new Date().toISOString(),'Native order:',e.message)
+   return {status:opened?'uncertain':'rejected',detail:opened?(accepted?'Comanda posiblemente aceptada; revisar BDP y avisos. No reenviar.':'Revisar Handy y BDP antes de reenviar. '+String(e.message).slice(0,200)):String(e.message).slice(0,300)}
+  }
+ }
+ return executeNative
+}
+module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,uiRows,makeExecutor}
