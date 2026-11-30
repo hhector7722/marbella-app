@@ -18,7 +18,7 @@ async function main(){
   const notes=(await q('SELECT L.Linea_Comandas AS parent,L.Linea AS line,L.Codigo AS code,L.Descripcion AS name,L.Unidades AS qty,L.Tipo_Desglose AS kind,L.Linea_Desglose AS subline FROM dbo.Comandas_Comentarios L'+join)).recordset
   const extras=(await q('SELECT L.Linea_Comandas AS parent,L.Linea AS line,L.PLU AS plu,L.Descripcion AS name,L.Unidades AS qty,L.Precio AS price,L.Total_Linea AS total,L.Tipo_Desglose AS kind,L.Linea_Desglose AS subline FROM dbo.Comandas_Suplementos L'+join)).recordset
   const menus=(await q('SELECT L.Linea_Comanda AS parent,L.Linea AS line,L.PLU AS plu,L.Unidades AS qty,L.IndexGrupo AS groupIndex,L.Suplemento AS price FROM dbo.Comandas_Menus L'+join)).recordset
-  const catalog=(await q('SELECT Codigo AS plu,Descripcion AS name,PVP1 AS price,Descripcion_Proporcion_1 AS whole,Descripcion_Proporcion_2 AS half,PVP1_Proporcion_2 AS halfPrice,Es_Activar_Proporcion_2 AS halfEnabled,CodigoAsocMenu AS menu FROM dbo.Articulos WHERE Codigo>0')).recordset
+  const catalog=(await q('SELECT Codigo AS plu,Descripcion AS name,PVP1 AS price,Descripcion_Proporcion_1 AS whole,Descripcion_Proporcion_2 AS half,PVP1_Proporcion_2 AS halfPrice,Es_Activar_Proporcion_2 AS halfEnabled,CodigoAsocMenu AS menu,Impresora_Aux AS printRoute FROM dbo.Articulos WHERE Codigo>0')).recordset
   console.log(JSON.stringify({mesa,headers,lines,notes,extras,menus,catalog}))
  }finally{await pool.close()}
 }

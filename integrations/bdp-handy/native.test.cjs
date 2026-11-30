@@ -1,7 +1,7 @@
 'use strict'
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const {checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,uiRows}=require('./native.cjs')
+const {checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,uiRows}=require('./native.cjs')
 const item={native:2,plu:79,quantity:1,name:'ENT. BACON FORMATGE',portion:'medio',nativeLabel:'1/2.BACON FORM',portionDialog:true,unitPrice:3.4,notes:['PROVA NO PREPARAR'],extras:[{plu:115,name:'SUP.FORMATGE',unitPrice:1.2,quantity:1}]}
 const before={mesa:10,headers:[],lines:[],notes:[],extras:[],menus:[]}
 const after={mesa:10,headers:[{reference:10,terminal:1,total:4.6}],lines:[{line:1,plu:79,qty:1,price:3.4,portion:2,name:'1/2.BACON FORM',total:4.6}],notes:[{parent:1,line:1,code:0,name:'PROVA NO PREPARAR',qty:1,kind:0,subline:0}],extras:[{parent:1,line:1,plu:115,qty:1,price:1.2,kind:0,subline:0,total:1.2}],menus:[]}
@@ -37,4 +37,22 @@ test('preserves old modified line on append and detects wrong association',()=>{
 test('native UI rows isolate the order pane',()=>{
  const base={ancestors:['ibernyx.bdp.androidhandy:id/listViewComanda'],bounds:'[0,369][146,450]'}
  assert.equal(uiRows([{...base,'resource-id':'ibernyx.bdp.androidhandy:id/uds',text:' 1,00'},{...base,'resource-id':'ibernyx.bdp.androidhandy:id/descripcion',text:'1/2.BACON FORM',bounds:'[146,369][534,450]'}])[0].qty,1)
+})
+
+test('general note appears once per destination in native line comments without AVS',()=>{
+ const drink={...item,plu:25,nativeLabel:'AIGUA 50CL.',portion:'entero',notes:[],extras:[]}
+ const base={...before,catalog:[{plu:79,printRoute:'2'},{plu:25,printRoute:'1'}]}
+ const p=planGeneralNote(base,[item,drink],'Servir juntos')
+ assert.equal(p.inline,true)
+ assert.deepEqual(p.items[0].notes,['GENERAL: Servir juntos','PROVA NO PREPARAR'])
+ assert.deepEqual(p.items[1].notes,['GENERAL: Servir juntos'])
+ assert.deepEqual(item.notes,['PROVA NO PREPARAR'])
+ assert.equal(planGeneralNote(base,[{...item,quantity:2},drink],'Servir juntos').inline,false)
+ assert.equal(planGeneralNote({...base,lines:after.lines},[item,drink],'Servir juntos').inline,false)
+ assert.equal(planGeneralNote({...base,catalog:[{plu:79,printRoute:''}]},[item],'Servir juntos').inline,false)
+ assert.equal(planGeneralNote(base,[item,{...item,notes:[],extras:[]}],'Servir juntos').inline,false)
+ assert.throws(()=>checkedNativeJob({id:'test',table_number:10,items:[item,{...item,notes:[],extras:[]}]}))
+ const long=planGeneralNote(base,[drink],'A'.repeat(120))
+ assert.equal(long.inline,true)
+ assert.ok(long.items[0].notes.every(x=>x.length<=40))
 })

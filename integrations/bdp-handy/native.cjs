@@ -37,6 +37,28 @@ function validateCatalog(s,items){
   for(const e of item.extras){const x=byId.get(e.plu);if(!x||!same(x.name,e.name)||MONEY(x.price)!==MONEY(e.unitPrice))throw Error('Precio de suplemento BDP desactualizado: '+e.name)}
  }
 }
+// Use a genuine BDP line comment on one unambiguous NEW unit per print
+// destination. This preserves the native kitchen print on table acceptance.
+// Never attach an observation to an existing line or a different product.
+// When that is impossible, preserve Handy's existing separate AVS.
+function planGeneralNote(before,items,note){
+ if(!note)return {items,inline:false}
+ const byId=new Map(before.catalog.map(p=>[Number(p.plu),p]))
+ const routes=items.map(x=>String(byId.get(x.plu)?.printRoute??'').trim())
+ if(routes.some(r=>r!=='1'&&r!=='2'))return {items,inline:false}
+ const chunks=[]
+ let rest='GENERAL: '+note
+ while(rest.length>40){const p=rest.lastIndexOf(' ',40),cut=p>0?p:40;chunks.push(rest.slice(0,cut));rest=rest.slice(cut).trim()}
+ if(rest)chunks.push(rest)
+ const picked=[]
+ for(const route of new Set(routes)){
+  const index=items.findIndex((x,i)=>routes[i]===route&&x.quantity===1&&x.notes.length+chunks.length<=10&&
+   !before.lines.some(l=>same(l.name,x.nativeLabel))&&items.filter(y=>same(y.nativeLabel,x.nativeLabel)).reduce((q,y)=>q+y.quantity,0)===1)
+  if(index<0)return {items,inline:false}
+  picked.push(index)
+ }
+ return {items:items.map((x,i)=>picked.includes(i)?{...x,notes:[...chunks,...x.notes]}:x),inline:true}
+}
 function bag(s){
  const m=new Map()
  for(const l of s.lines){const key=actualKey(l,s);m.set(key,(m.get(key)||0)+Number(l.qty))}
@@ -75,6 +97,7 @@ function checkedNativeJob(j){
   }
   units+=x.quantity*(1+x.extras.reduce((n,e)=>n+e.quantity,0))
  }
+ for(const name of names)if(j.items.filter(x=>norm(x.nativeLabel).toUpperCase()===name).reduce((q,x)=>q+x.quantity,0)!==1)throw Error('Ambiguous mixed modified and plain units')
  if(units>20)throw Error('Too many units')
 }
 function uiRows(ui){
@@ -215,8 +238,11 @@ function makeExecutor(ctx){
   try{
    checkedNativeJob(job)
    if(!readiness().ready)return {status:'rejected',detail:'Handy no disponible antes de iniciar'}
-   const mesa=job.table_number,before=snap(mesa),items=[...job.items].sort((a,b)=>Number(modified(b))-Number(modified(a)))
-   validateCatalog(before,items)
+   const mesa=job.table_number,before=snap(mesa)
+   validateCatalog(before,job.items)
+   const general=job.items[0].generalNote
+   const planned=planGeneralNote(before,job.items,general)
+   const items=[...planned.items].sort((a,b)=>Number(modified(b))-Number(modified(a)))
    // Reject before opening if there is already an indistinguishable product.
    for(const x of items.filter(modified))if(before.lines.some(l=>same(l.name,x.nativeLabel)))throw Error('Ya existe una línea indistinguible: '+x.nativeLabel)
    let amount=total(before)
@@ -233,13 +259,12 @@ function makeExecutor(ctx){
    await finish(mesa,amount);accepted=true
    const after=snap(mesa)
    if(!verifyNativeDelta(before,after,items))throw Error('Native BDP reconciliation mismatch')
-   const general=job.items[0].generalNote
-   if(general){
+   if(general&&!planned.inline){
     await generalAlert(mesa,general,amount)
     const final=snap(mesa)
     if(!verifyNativeDelta(before,final,items))throw Error('Order changed after general alert')
    }
-   return {status:'confirmed',detail:general?'Comanda conciliada en BDP; aviso general enviado a barra y cocina (papel no verificado).':'Comanda y modificadores conciliados en BDP'}
+   return {status:'confirmed',detail:planned.inline?'Comanda conciliada en BDP; observación GENERAL incorporada a las líneas nuevas por destino.':general?'Comanda conciliada en BDP; aviso general separado enviado a barra y cocina (papel no verificado).':'Comanda y modificadores conciliados en BDP'}
   }catch(e){
    console.error(new Date().toISOString(),'Native order:',e.message)
    return {status:opened?'uncertain':'rejected',detail:opened?(accepted?'Comanda posiblemente aceptada; revisar BDP y avisos. No reenviar.':'Revisar Handy y BDP antes de reenviar. '+String(e.message).slice(0,200)):String(e.message).slice(0,300)}
@@ -247,4 +272,4 @@ function makeExecutor(ctx){
  }
  return executeNative
 }
-module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,uiRows,makeExecutor}
+module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,uiRows,makeExecutor}
