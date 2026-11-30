@@ -127,8 +127,12 @@ function inspection(s){
 function checkedManagementJob(job){
  if(!job||typeof job.id!=='string'||!Number.isSafeInteger(job.table_number)||job.table_number<1||job.table_number>9999||!Array.isArray(job.items)||job.items.length!==1)throw Error('Invalid management job')
  const x=job.items[0]
- if(x.native!==3||!['inspect','cancel-line','cancel-all'].includes(x.operation))throw Error('Invalid management action')
- if(x.operation!=='inspect'&&(!/^[a-f0-9]{64}$/.test(x.fingerprint)||!['Error','Proba'].includes(x.reason)||(x.operation==='cancel-line'&&(!Number.isSafeInteger(x.lineId)||x.lineId<1))))throw Error('Invalid cancellation request')
+ if(x.native!==3||!['inspect','cancel-line','cancel-all','change-quantity','transfer-line','print-account'].includes(x.operation))throw Error('Invalid management action')
+ if(x.operation!=='inspect'&&!/^[a-f0-9]{64}$/.test(x.fingerprint))throw Error('Invalid table fingerprint')
+ if(['cancel-line','cancel-all'].includes(x.operation)&&!['Error','Proba'].includes(x.reason))throw Error('Invalid cancellation reason')
+ if(['cancel-line','change-quantity','transfer-line'].includes(x.operation)&&(!Number.isSafeInteger(x.lineId)||x.lineId<1))throw Error('Invalid line')
+ if(x.operation==='change-quantity'&&(![-1,1].includes(x.delta)||typeof x.printChange!=='boolean'))throw Error('Invalid quantity adjustment')
+ if(x.operation==='transfer-line'&&(!Number.isSafeInteger(x.destination)||x.destination<1||x.destination>9999||x.destination===job.table_number||!/^[a-f0-9]{64}$/.test(x.destinationFingerprint)))throw Error('Invalid destination')
  return x
 }
 function verifyRemoval(before,after,ids){
@@ -137,6 +141,24 @@ function verifyRemoval(before,after,ids){
   const reduced={...before,lines:kept,notes:before.notes.filter(x=>!ids.includes(x.parent)),extras:before.extras.filter(x=>!ids.includes(x.parent)),menus:before.menus.filter(x=>!ids.includes(x.parent)),packs:(before.packs??[]).filter(x=>!ids.includes(x.parent))}
   const amount=total(before)-before.lines.filter(l=>ids.includes(l.line)).reduce((n,l)=>n+MONEY(l.total),0)
   return equivalent(bag(reduced),bag(after))&&total(after)===amount&&(!kept.length||after.headers.length===1&&before.headers[0].reference===after.headers[0].reference&&before.headers[0].terminal===after.headers[0].terminal)
+ }catch{return false}
+}
+function lineMatches(s,target){return s.lines.filter(l=>same(l.name,target.name)&&Number(l.qty)===Number(target.qty))}
+function safeEquivalentRows(s,target){return lineMatches(s,target).every(l=>actualKey(l,s)===actualKey(target,s)&&MONEY(l.total)===MONEY(target.total)&&Number(l.printed)===Number(target.printed))}
+function verifyQuantity(before,after,target,delta){
+ try{
+  const k=actualKey(target,before),expected=bag(before)
+  const amount=MONEY(target.total)/Number(target.qty)
+  if(!Number.isInteger(amount)||Number(target.qty)+delta<=0)return false
+  expected.set(k,(expected.get(k)||0)+delta)
+  return equivalent(expected,bag(after))&&total(after)===total(before)+amount*delta&&after.headers.length===1&&before.headers[0].reference===after.headers[0].reference&&before.headers[0].terminal===after.headers[0].terminal
+ }catch{return false}
+}
+function verifyTransfer(before,after,destBefore,destAfter,target){
+ try{
+  const k=actualKey(target,before),expected=bag(destBefore)
+  expected.set(k,(expected.get(k)||0)+Number(target.qty))
+  return verifyRemoval(before,after,[target.line])&&equivalent(expected,bag(destAfter))&&total(destAfter)===total(destBefore)+MONEY(target.total)&&destAfter.headers.length===1&&(!destBefore.headers.length||destBefore.headers[0].reference===destAfter.headers[0].reference&&destBefore.headers[0].terminal===destAfter.headers[0].terminal)
  }catch{return false}
 }
 function makeExecutor(ctx){
@@ -324,6 +346,58 @@ function makeExecutor(ctx){
    if(action.operation==='inspect')return {status:'confirmed',detail:'Mesa consultada en BDP',inspection:view}
    if(!readiness().ready)throw Error('Handy no disponible')
    if(action.fingerprint!==view.fingerprint)throw Error('La mesa ha cambiado. Consulta nuevamente antes de anular.')
+   if(['change-quantity','transfer-line','print-account'].includes(action.operation)){
+    const target=before.lines.find(l=>l.line===action.lineId)
+    if(!before.lines.length)throw Error('Mesa vacía')
+    if(action.operation!=='print-account'&&(!target||!safeEquivalentRows(before,target)))throw Error('Líneas indistinguibles con distintas modificaciones')
+    let destBefore=null
+    if(action.operation==='change-quantity'){
+     if(!Number.isInteger(Number(target.qty))||Number(target.qty)+action.delta<1||Number(target.qty)+action.delta>20)throw Error('Cantidad no válida; usa anular para eliminar la última unidad.')
+     if([...before.notes,...before.extras,...before.menus,...(before.packs??[])].some(n=>n.parent===target.line))throw Error('Ajuste de cantidad de una línea con modificadores aún no validado; anula o añade otra unidad.')
+     if(!Number.isInteger(MONEY(target.total)/Number(target.qty)))throw Error('Precio de línea no divisible')
+    }
+    if(action.operation==='transfer-line'){
+     destBefore=snap(action.destination)
+     if(inspection(destBefore).fingerprint!==action.destinationFingerprint)throw Error('La mesa de destino ha cambiado. Consulta nuevamente.')
+    }
+    amount=total(before);opened=true
+    let ui=open(mesa,amount)
+    if(inspection(snap(mesa)).fingerprint!==view.fingerprint)throw Error('La mesa ha cambiado al abrirla')
+    if(action.operation==='print-account'){
+      // Native print action is only enabled after the exact dialog is verified.
+      throw Error('Impresión de cuenta no validada')
+    }
+    const rows=uiRows(ui).filter(r=>same(r.name,target.name)&&r.qty===Number(target.qty))
+    if(rows.length!==lineMatches(before,target).length)throw Error('No se pueden identificar todas las líneas equivalentes en Handy')
+    tap(rows[0].node);ui=screen()
+    if(action.operation==='change-quantity'){
+      changed=true
+      click(ui,action.delta===1?'btn_lincomanda_mas':'btn_lincomanda_menos');ui=screen()
+      if(!ui.some(n=>n['resource-id']===PKG+'textoAlertDialog'&&same(n.text,'¿DESEA ENVIAR A LAS IMPRESORAS AUXILIARES ESTE CAMBIO EN LAS UNIDADES DE LA LÍNEA?')))throw Error('Diálogo de impresión de cambio inesperado')
+      click(ui,action.printChange?'btn_yes':'btn_no');ui=screen()
+      amount+=MONEY(target.total)/Number(target.qty)*action.delta
+      if(tableUi(ui,mesa)!==amount)throw Error('Importe de ajuste inesperado')
+      await finish(mesa,amount)
+      const after=snap(mesa)
+      if(!verifyQuantity(before,after,target,action.delta))throw Error('Ajuste de cantidad no conciliado')
+      return {status:'confirmed',detail:'Cantidad actualizada en BDP',inspection:inspection(after)}
+    }
+    const button=id(ui,'btn_lincomanda_traspaso')
+    const bounds=button.bounds.match(/\\d+/g).map(Number),y=String(Math.floor((bounds[1]+bounds[3])/2))
+    const scroll=ui.filter(n=>n['resource-id']===PKG+'HorizontalScrollView1'&&n.bounds.match(/\\d+/g)?.map(Number)[1]<=Number(y)&&n.bounds.match(/\\d+/g)?.map(Number)[3]>=Number(y))
+    if(scroll.length!==1)throw Error('No se puede identificar el menú de traspaso')
+    const b=scroll[0].bounds.match(/\\d+/g).map(Number)
+    adb('shell','input','swipe',String(b[2]-40),y,String(b[0]+40),y,'300');ui=screen()
+    click(ui,'btn_lincomanda_traspaso');ui=screen();exact(ui,'Traspasar a mesa:')
+    ui=digits(ui,action.destination)
+    if(inspection(snap(action.destination)).fingerprint!==action.destinationFingerprint)throw Error('La mesa de destino ha cambiado')
+    changed=true;click(ui,'btn_dialog_ok');ui=screen()
+    amount-=MONEY(target.total)
+    if(!focus('PpalActivity')){if(tableUi(ui,mesa)!==amount)throw Error('Importe de traspaso inesperado');await finish(mesa,amount)}
+    const after=snap(mesa),destAfter=snap(action.destination)
+    if(!verifyTransfer(before,after,destBefore,destAfter,target))throw Error('Traspaso no conciliado entre ambas mesas')
+    return {status:'confirmed',detail:'Producto traspasado a mesa '+action.destination,inspection:inspection(after)}
+   }
    const targets=action.operation==='cancel-all'?[...before.lines]:before.lines.filter(l=>l.line===action.lineId)
    if(!targets.length||targets.length>20)throw Error('No hay líneas anulables o hay más de 20 líneas')
    if(targets.some(l=>before.lines.filter(x=>same(x.name,l.name)).length!==1))throw Error('Hay líneas idénticas que Handy no permite identificar de forma inequívoca. Utiliza el TPV para anularlas.')
@@ -361,4 +435,4 @@ function makeExecutor(ctx){
  }
  return job=>job?.items?.[0]?.native===3?executeManagement(job):executeNative(job)
 }
-module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,inspection,checkedManagementJob,verifyRemoval,uiRows,makeExecutor}
+module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,inspection,checkedManagementJob,verifyRemoval,verifyQuantity,verifyTransfer,safeEquivalentRows,uiRows,makeExecutor}
