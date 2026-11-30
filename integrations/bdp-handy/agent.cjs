@@ -14,6 +14,7 @@ const REMOTE_XML = '/sdcard/marbella-handy-agent.xml'
 const BASE = 'https://marbella-app.vercel.app'
 const API = '/api/staff/bdp/agent'
 const sleep = ms=>new Promise(resolve=>setTimeout(resolve,ms))
+const native=require('./native.cjs')
 function run(file,args,timeout=15000){
   const p=spawnSync(file,args,{encoding:'utf8',timeout,windowsHide:true,maxBuffer:4*1024*1024})
   if(p.error||p.status!==0)throw Error('Local command failed: '+path.basename(file))
@@ -73,7 +74,7 @@ function readiness(){
     if(find(ui,'textViewSalon').text!=='Terrassa')return {ready:false,detail:'Salón interno Handy inesperado'}
     const tcp=run('netstat.exe',['-ano','-p','tcp'])
     if(!tcp.split(/\r?\n/).some(l=>l.includes('192.168.1.100:50000')&&l.includes('LISTENING')))return {ready:false,detail:'BDP no escucha en el puerto 50000'}
-    return {ready:true,detail:'Handy USB y menú BDP verificados'}
+    return {ready:true,detail:'Handy USB y menú BDP verificados [native-v2]'}
   }catch{return {ready:false,detail:'No se ha podido verificar Handy'}}
 }
 function snapshot(mesa){
@@ -122,7 +123,9 @@ function tableUi(ui,mesa){
   return cents(find(ui,'tv_total_mesa').text)
 }
 function normalize(s){return String(s).normalize('NFKC').toLocaleUpperCase('es-ES').replace(/\s+/g,' ').trim()}
+const executeNative=native.makeExecutor({adb,screen,click,tableUi,digits,readiness,focus,run,sleep,cents})
 async function execute(job){
+  if(job?.items?.some(x=>x.native===2))return executeNative(job)
   let opened=false
   let changed=false
   try{
@@ -232,4 +235,4 @@ if(require.main===module){
     else loop().catch(e=>{console.error(new Date().toISOString(),'Handy agent stopped; inspect queue and local journal:',e instanceof Error?e.message:'Unknown error');process.exitCode=1})
   }else console.log(JSON.stringify({mode:'probe',...readiness(),writes:false}))
 }
-module.exports={nodes,cents,verifyDelta,checkedJob,readiness}
+module.exports={nodes,cents,verifyDelta,checkedJob,readiness,execute}
