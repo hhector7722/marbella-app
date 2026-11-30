@@ -10,7 +10,7 @@ export type MobileCategoryDisplay = MobileCategory & {coverPhotoUrl?:string|null
 export type MobileCatalogProduct = {
   id:number;nombre:string;display_name?:string|null;precio_base:number;departamento_id:number|null
   photo_url?:string|null;carta_photo_scale?:string|null;category_parent_name?:string|null
-  sort_order?:number|null;medio_price?:number|null
+  sort_order?:number|null;medio_price?:number|null;commentOptions?:string[]
 }
 // Verified BDP price article. The official Handy executor does not yet support its modifiers.
 export const BDP_MARBELLA_PLU=136
@@ -33,7 +33,7 @@ export function isBdpMarbellaComplete(choices:BdpMarbellaChoices,config:BdpMarbe
   return choices.guarnicion.length===1&&choices.entrante.length>=1&&choices.entrante.length+choices.principal.length===2&&bdpMarbellaSelectionCount(choices)===3&&BDP_MARBELLA_SLOTS.every(slot=>choices[slot].length<=(slot==='entrante'?2:1)&&new Set(choices[slot]).size===choices[slot].length&&choices[slot].every(id=>config.options[slot].includes(id)))
 }
 export type BdpMarbellaConfig={launcherId:number;options:Record<BdpMarbellaSlot,number[]>;componentIds:number[]}
-export type MobileCatalog = {revision:number;categories:MobileCategoryDisplay[];products:MobileCatalogProduct[];platoMarbella?:BdpMarbellaConfig|null}
+export type MobileCatalog = {revision:number;categories:MobileCategoryDisplay[];products:MobileCatalogProduct[];platoMarbella?:BdpMarbellaConfig|null;generalCommentOptions?:string[]}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const UNASSIGNED='unassigned'
 export function validateMobileCategories(value:unknown,known:ReadonlySet<number>):MobileCategory[] {
