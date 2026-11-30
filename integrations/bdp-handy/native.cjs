@@ -8,20 +8,20 @@ const same=(a,b)=>norm(a).toLocaleUpperCase('es-ES')===norm(b).toLocaleUpperCase
 const portionNumber=p=>Number(p)===0?1:Number(p)
 const textOK=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&/^[\x20-\x7e]+$/.test(s)&&!s.includes('%')
 const sortRows=a=>a.sort((x,y)=>JSON.stringify(x).localeCompare(JSON.stringify(y)))
-const expectedKey=(x)=>JSON.stringify([x.plu,x.portion==='medio'?2:1,MONEY(x.unitPrice),sortRows((x.notes??[]).map(n=>[0,n,1,0,0])),sortRows((x.extras??[]).map(e=>[e.plu,MONEY(e.unitPrice),e.quantity,0,0])),[]])
+const expectedKey=(x)=>JSON.stringify([x.plu,x.portion==='medio'?2:1,MONEY(x.unitPrice),sortRows((x.notes??[]).map(n=>[0,n,1,0,0])),sortRows((x.extras??[]).map(e=>[e.plu,MONEY(e.unitPrice),e.quantity,0,0])),[],sortRows((x.pack??[]).map(p=>[p.plu,p.group,0,0,false,1]))])
 function actualKey(l,s){
  const q=Number(l.qty)
  if(!Number.isFinite(q)||q<=0)throw Error('Invalid BDP quantity')
  return JSON.stringify([Number(l.plu),portionNumber(l.portion),MONEY(l.price),
   sortRows(s.notes.filter(n=>n.parent===l.line).map(n=>[Number(n.code),norm(n.name),Number(n.qty)/q,Number(n.kind)||0,Number(n.subline)||0])),
   sortRows(s.extras.filter(e=>e.parent===l.line).map(e=>[Number(e.plu),MONEY(e.price),Number(e.qty)/q,Number(e.kind)||0,Number(e.subline)||0])),
-  sortRows(s.menus.filter(e=>e.parent===l.line).map(e=>[Number(e.plu),Number(e.groupIndex),MONEY(e.price),Number(e.qty)/q]))])
+  sortRows(s.menus.filter(e=>e.parent===l.line).map(e=>[Number(e.plu),Number(e.groupIndex),MONEY(e.price),Number(e.qty)/q])),sortRows((s.packs??[]).filter(e=>e.parent===l.line).map(e=>[Number(e.plu),Number(e.groupIndex),MONEY(e.price),MONEY(e.supplement),!!e.addPrice,Number(e.qty)/q]))])
 }
 function validateSnapshot(s,mesa){
  if(s.mesa!==mesa||!Array.isArray(s.headers)||s.headers.length>1||!['lines','notes','extras','menus'].every(k=>Array.isArray(s[k])))throw Error('Invalid native snapshot')
  if(!s.headers.length&&s.lines.length)throw Error('Orphan table lines')
  const ids=new Set(s.lines.map(l=>l.line))
- if(ids.size!==s.lines.length||[...s.notes,...s.extras,...s.menus].some(n=>!ids.has(n.parent)))throw Error('Ambiguous native line linkage')
+ if(ids.size!==s.lines.length||[...s.notes,...s.extras,...s.menus,...(s.packs??[])].some(n=>!ids.has(n.parent)))throw Error('Ambiguous native line linkage')
  return s
 }
 const total=s=>MONEY(s.headers[0]?.total??0)
@@ -31,6 +31,7 @@ function validateCatalog(s,items){
  for(const item of items){
   const p=byId.get(item.plu)
   if(!p||!same(p.name,item.name)||Number(p.menu)>0)throw Error('Artículo BDP distinto del catálogo: '+item.name)
+  if(item.pack){if(Number(p.packCode)!==1||item.plu!==136||!Array.isArray(s.packOptions))throw Error('Pack BDP desactualizado');for(const e of item.pack){const a=byId.get(e.plu);if(!a||!same(a.name,e.name)||!s.packOptions.some(r=>r.packCode===1&&r.groupIndex===e.group&&r.plu===e.plu&&!r.addPrice))throw Error('Componente de pack BDP desactualizado: '+e.name)}}else if(Number(p.packCode)>0||Number(p.fastfoodCode)>0)throw Error('Artículo requiere configuración de pack o fastfood: '+item.name)
   const half=item.portion==='medio'
   const label=item.portionDialog?(half?p.half:(String(p.whole??'').trim()||p.name)):p.name
   if(half&&!p.halfEnabled||item.portionDialog!==!!p.halfEnabled||!same(label,item.nativeLabel)||MONEY(half?p.halfPrice:p.price)!==MONEY(item.unitPrice))throw Error('Precio o proporción de BDP desactualizado: '+item.name)
@@ -83,7 +84,8 @@ function checkedNativeJob(j){
  let units=0
  const names=new Set()
  for(const [i,x] of j.items.entries()){
-  if(x.native!==2||'price' in x||!Number.isSafeInteger(x.plu)||x.plu<1||x.plu===136||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>20||!Number.isFinite(x.unitPrice)||x.unitPrice<=0||typeof x.name!=='string'||!x.name.trim()||typeof x.nativeLabel!=='string'||!x.nativeLabel.trim()||!['entero','medio'].includes(x.portion)||!Array.isArray(x.notes)||x.notes.length>10||x.notes.some(n=>!textOK(n,40))||!Array.isArray(x.extras)||x.extras.length>20)throw Error('Invalid native item')
+  if(x.native!==2||'price' in x||!Number.isSafeInteger(x.plu)||x.plu<1||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>20||!Number.isFinite(x.unitPrice)||x.unitPrice<=0||typeof x.name!=='string'||!x.name.trim()||typeof x.nativeLabel!=='string'||!x.nativeLabel.trim()||!['entero','medio'].includes(x.portion)||!Array.isArray(x.notes)||x.notes.length>10||x.notes.some(n=>!textOK(n,40))||!Array.isArray(x.extras)||x.extras.length>20)throw Error('Invalid native item')
+  if(x.plu===136){if(!Array.isArray(x.pack)||x.quantity!==1||x.portion!=='entero'||x.pack.length!==3||new Set(x.pack.map(p=>p.plu)).size!==3||x.pack.filter(p=>p.group===3).length!==1||x.pack.filter(p=>p.group===1).length<1||x.pack.filter(p=>p.group===2).length>1||x.pack.some(p=>![1,2,3].includes(p.group)||!Number.isSafeInteger(p.plu)||typeof p.name!=='string'||!p.name.trim()))throw Error('Invalid Marbella pack')}else if(x.pack!==undefined)throw Error('Unexpected pack')
   if(x.portion==='medio'&&!x.portionDialog)throw Error('Half without native proportion')
   if(x.generalNote!==undefined&&(i!==0||!textOK(x.generalNote,120)))throw Error('Invalid general note')
   const ids=new Set()
@@ -201,12 +203,29 @@ function makeExecutor(ctx){
   if(tableUi(ui,mesa)!==amount+delta)throw Error('Supplement total mismatch')
   return {ui,amount:amount+delta}
  }
+ function addPack(ui,item){
+  if(!same(id(ui,'tv_nombre_pack').text,'1 * '+item.nativeLabel))throw Error('Wrong native pack')
+  for(const group of [1,2,3]){
+   const button='RadioButton0'+group
+   if(id(ui,button).checked!=='true'){click(ui,button);ui=screen()}
+   if(id(ui,button).checked!=='true')throw Error('Wrong pack group')
+   const selected=item.pack.filter(e=>e.group===group)
+   if(uiRows(ui).length)throw Error('Pack group not empty')
+   for(const e of selected){const row=findExtra(ui,e.name);tap(row.node);ui=screen()}
+   const rows=uiRows(ui)
+   if(rows.length!==selected.length||selected.some(e=>rows.filter(r=>same(r.name,e.name)).reduce((q,r)=>q+r.qty,0)!==1))throw Error('Pack components mismatch')
+   const price=id(ui,'tv_platos_y_suplementos').text.split('€')[0].trim()
+   if(cents(price)!==MONEY(item.unitPrice))throw Error('Pack price mismatch')
+  }
+  click(ui,'btn_aceptar')
+  return screen()
+ }
  function addArticle(ui,item,mesa,amount){
   click(ui,'btn_comanda_plu');ui=screen()
   if(!has(ui,'LinearLayoutEntradaPLU'))throw Error('Missing native PLU keypad')
   if(id(ui,'textViewCalculadora').text.trim()!=='')click(ui,'ButtonBorrar')
   ui=digits(screen(),item.plu);click(ui,'btn_dialog_ok');ui=screen()
-  if(item.portionDialog){
+  if(item.pack){ui=addPack(ui,item)}else if(item.portionDialog){
    exact(ui,'Proporciones')
    tap(exact(ui,item.nativeLabel,n=>n['resource-id']==='android:id/text1'&&n.ancestors.includes(PKG+'contenedorVistasAnyadidasEnElAire')));ui=screen()
   }else if(ui.some(n=>same(n.text,'Proporciones')))throw Error('Unconfigured native proportions')
