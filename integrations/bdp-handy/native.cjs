@@ -157,7 +157,7 @@ function makeExecutor(ctx){
   // The actual Handy supplement screen opens with the supplement catalog.
   // Search only the right-hand article list, never click a similarly named order line.
   for(let i=0;i<7;i++){
-   const rows=ui.filter(n=>visible(n)&&n['resource-id']===PKG+'text1'&&n.ancestors.includes(PKG+'listViewArticulos')&&same(n.text,name))
+   const rows=ui.filter(n=>visible(n)&&n['resource-id']?.endsWith('/text1')&&n.ancestors.includes(PKG+'listViewArticulos')&&same(n.text,name))
    if(rows.length===1)return {ui,node:rows[0]}
    if(rows.length>1)throw Error('Ambiguous supplement')
    const b=id(ui,'listViewArticulos').bounds.match(/\d+/g).map(Number),x=Math.floor((b[0]+b[2])/2),y1=Math.floor(b[1]+(b[3]-b[1])*.82),y2=Math.floor(b[1]+(b[3]-b[1])*.24)
@@ -185,7 +185,7 @@ function makeExecutor(ctx){
   ui=digits(screen(),item.plu);click(ui,'btn_dialog_ok');ui=screen()
   if(item.portionDialog){
    exact(ui,'Proporciones')
-   tap(exact(ui,item.nativeLabel,n=>n['resource-id']===PKG+'text1'));ui=screen()
+   tap(exact(ui,item.nativeLabel,n=>n['resource-id']==='android:id/text1'&&n.ancestors.includes(PKG+'contenedorVistasAnyadidasEnElAire')));ui=screen()
   }else if(ui.some(n=>same(n.text,'Proporciones')))throw Error('Unconfigured native proportions')
   if(tableUi(ui,mesa)!==amount+MONEY(item.unitPrice))throw Error('Native product price mismatch')
   if(has(ui,'LinearLayoutEntradaPLU')){click(ui,'btn_comanda_plu');ui=screen()}
