@@ -74,7 +74,7 @@ function readiness(){
     if(find(ui,'textViewSalon').text!=='Terrassa')return {ready:false,detail:'Salón interno Handy inesperado'}
     const tcp=run('netstat.exe',['-ano','-p','tcp'])
     if(!tcp.split(/\r?\n/).some(l=>l.includes('192.168.1.100:50000')&&l.includes('LISTENING')))return {ready:false,detail:'BDP no escucha en el puerto 50000'}
-    return {ready:true,detail:fs.existsSync(path.join(__dirname,'native-snapshot.cjs'))?'Handy USB y menú BDP verificados [native-v2] [inline-note-v1] [pack-v1]':'Handy USB y menú BDP verificados'}
+    return {ready:true,detail:fs.existsSync(path.join(__dirname,'native-snapshot.cjs'))?'Handy USB y menú BDP verificados [native-v2] [inline-note-v1] [pack-v1] [manage-v1]':'Handy USB y menú BDP verificados'}
   }catch{return {ready:false,detail:'No se ha podido verificar Handy'}}
 }
 function snapshot(mesa){
@@ -125,7 +125,7 @@ function tableUi(ui,mesa){
 function normalize(s){return String(s).normalize('NFKC').toLocaleUpperCase('es-ES').replace(/\s+/g,' ').trim()}
 const executeNative=native.makeExecutor({adb,screen,click,tableUi,digits,readiness,focus,run,sleep,cents})
 async function execute(job){
-  if(job?.items?.some(x=>x.native===2))return executeNative(job)
+  if(job?.items?.some(x=>(x.native===2||x.native===3)))return executeNative(job)
   let opened=false
   let changed=false
   try{
