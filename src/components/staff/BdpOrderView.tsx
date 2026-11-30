@@ -19,6 +19,7 @@ type Extra={plu:number;quantity:number}
 type Line={plu:number;quantity:number;portion?:Portion;plateKey?:string;choices?:BdpMarbellaStoredChoices;lineId?:string;note?:string;extras?:Extra[]}
 const lineKey=(line:Line)=>line.lineId??line.plateKey??`${line.plu}-${line.portion??'entero'}`
 const modifiedLine=(line:Line)=>!!line.note?.trim()||!!line.extras?.length
+function toggleComment(note:string,option:string,max:number){const lines=note.split('\n').map(s=>s.trim()).filter(Boolean);const next=(lines.includes(option)?lines.filter(s=>s!==option):[...lines,option]).join('\n');return next.length<=max?next:note}
 const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrantes',principal:'Principales',guarnicion:'Guarniciones'}
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
 type Status={ready:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
@@ -48,7 +49,6 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const suppressOrderClickUntil=useRef(0)
   const [platePicker,setPlatePicker]=useState(false)
   const [plateChoices,setPlateChoices]=useState<BdpMarbellaChoices>(emptyBdpMarbellaChoices)
-  const [portionPicker,setPortionPicker]=useState<{product:Product;delta:1|-1}|null>(null)
   const [requestKey,setRequestKey]=useState<string|null>(null)
   const [status,setStatus]=useState<Status|null>(null)
   const [busy,setBusy]=useState(false)
@@ -165,6 +165,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     gridAutoRows:grid.rowHeight+'px',gap:grid.gap+'px',
     '--bdp-photo-height':grid.photoHeight+'px',
     '--bdp-controls-height':grid.controlsHeight+'px',
+    '--bdp-control-row-height':(grid.controlsHeight>20?(grid.controlsHeight-2)/2:grid.controlsHeight)+'px',
     '--bdp-controls-gap':grid.controlsGap+'px',
     '--bdp-info-height':grid.infoHeight+'px',
     '--bdp-name-size':grid.nameSize+'px',
@@ -235,8 +236,6 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   }
   const selectPortion=(product:Product,delta:1|-1)=>{
     if(requestKey||busy)return
-    if(portionPicker?.product.id===product.id&&portionPicker.delta===delta){setPortionPicker(null);return}
-    setPortionPicker(null)
     if(product.id===BDP_MARBELLA_PLU){
       if(delta<0){
         setItems(old=>{
@@ -252,12 +251,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
       return
     }
     if(delta>0&&extraIds.has(product.id)){setExtraPicker(product);return}
-    if(!(Number(product.medio_price)>0)){change(product.id,delta);return}
-    if(delta<0){
-      const entero=quantityOf(product.id,'entero'),medio=quantityOf(product.id,'medio')
-      if(!entero||!medio){if(entero||medio)change(product.id,-1,entero?'entero':'medio');return}
-    }
-    setPortionPicker({product,delta})
+    change(product.id,delta)
   }
   const confirmPlate=()=>{
     if(!plateComplete||!plateConfig||requestKey||busy||units>=20)return
@@ -270,7 +264,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     if(!canSend||submitting.current)return
     if(!requestKey&&!window.confirm('¿Enviar esta comanda real a BDP?'))return
     submitting.current=true
-    setPortionPicker(null);setBusy(true);setError('')
+    setBusy(true);setError('')
     try{
       const key=requestKey??crypto.randomUUID()
       localStorage.setItem(storageKey,JSON.stringify({requestKey:key,items,generalNote}))
@@ -285,7 +279,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const reset=()=>{
     if(!finished)return
     localStorage.removeItem(storageKey)
-    setRequestKey(null);setItems([]);setGeneralNote('');setError('');setOrderExpanded(false);setPortionPicker(null)
+    setRequestKey(null);setItems([]);setGeneralNote('');setError('');setOrderExpanded(false)
     setStatus(old=>old?{...old,job:null}:null)
   }
   const goBack=()=>{
@@ -336,7 +330,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
             <div className="flex h-[var(--espacio-8)] w-full min-w-0 items-center gap-2 rounded-full border border-white/15 bg-[var(--buscador-global-fondo)] px-3 text-white/60 focus-within:ring-1 focus-within:ring-white/50">
               <Search aria-hidden size={14} className="shrink-0"/>
               <input type="search" autoComplete="off" aria-label="Buscar producto" placeholder="Buscar producto..." value={search}
-                onChange={e=>{setPortionPicker(null);setSearch(e.target.value)}}
+                onChange={e=>{setSearch(e.target.value)}}
                 className="h-full w-full min-w-0 bg-transparent text-xs text-white outline-none placeholder:text-white/60"/>
             </div>
           </div>
@@ -355,14 +349,14 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           </div>
         )}
         {catalog&&<nav aria-label="Categorías" className={`${styles.categoryNav} custom-scrollbar`}>
-          {tabs.map(tab=><button key={tab.id} type="button" aria-pressed={active===tab.id&&!term} onClick={()=>{setPortionPicker(null);setCategory(tab.id);setChild(null);setSearch('')}} className={styles.categoryItem}>
+          {tabs.map(tab=><button key={tab.id} type="button" aria-pressed={active===tab.id&&!term} onClick={()=>{setCategory(tab.id);setChild(null);setSearch('')}} className={styles.categoryItem}>
             {categoryIcon(tab)}
             <span className={styles.categoryName}>{tab.name}</span>
           </button>)}
         </nav>}
         {children.length>0&&!term&&<nav aria-label="Subcategorías" className={`${styles.subcategoryNav} custom-scrollbar`}>
           <div className={styles.subcategoryTabs}>
-            {children.map(tab=><CartaSubcategoryPickerButton key={tab.id} variant="label" label={tab.name.replace(/^Bocadillos\s*[-–—]\s*(Calientes|Fríos|Especiales)\s*$/i, '$1').replace(/^Bebidas\s*[-–—]\s*/i, '')} isActive={activeChild===tab.id} onClick={()=>{setPortionPicker(null);setChild(tab.id)}}/>)}
+            {children.map(tab=><CartaSubcategoryPickerButton key={tab.id} variant="label" label={tab.name.replace(/^Bocadillos\s*[-–—]\s*(Calientes|Fríos|Especiales)\s*$/i, '$1').replace(/^Bebidas\s*[-–—]\s*/i, '')} isActive={activeChild===tab.id} onClick={()=>{setChild(tab.id)}}/>)}
           </div>
         </nav>}
         <div ref={productViewport} aria-busy={catalogLoading} className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
@@ -372,20 +366,26 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                 {filtered.map(p=>{
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
                   const unavailable=!(Number(p.precio_base)>0)
-                  const choosingPortion=portionPicker?.product.id===p.id&&!locked
-                  const portionDelta=choosingPortion?(portionPicker?.delta??1):1
+                  const dual=Number(p.medio_price)>0
                   return <div key={p.id} className={styles.saleCard}>
-                    {quantity===0&&<button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>}
+                    {quantity===0&&!dual&&<button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>}
                     <div className={styles.photo}>
                       <div className={styles.imageFrame}>
                         <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
                       </div>
-                      <div data-design-exception="tactil:controles secundarios compactos de 18 a 20 px; la ficha completa permite añadir la primera unidad" className={`${styles.controls} ${choosingPortion?styles.portionControls:quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={choosingPortion?(portionDelta<0?'Quitar ':'Añadir ')+'ración de '+p.nombre:'Unidades de '+p.nombre}>
-                        {choosingPortion?(['entero','medio'] as const).map(portion=>{
+                      <div data-design-exception="tactil:controles secundarios compactos y dos raciones independientes" className={`${styles.controls} ${dual?styles.dualControls:quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
+                        {dual?(['medio','entero'] as const).map(portion=>{
                           const selected=quantityOf(p.id,portion)
-                          return <button key={portion} type="button" data-action={portionDelta<0?'portion-remove':'portion-add'} disabled={locked||unavailable||(portionDelta<0&&selected===0)} aria-label={(portionDelta<0?'Quitar ':'Añadir ')+portion+' de '+displayName(p)} onClick={()=>{change(p.id,portionDelta,portion);setPortionPicker(null)}}>{portion==='entero'?'Entero':'Medio'}</button>
+                          const label=portion==='medio'?'½':'1'
+                          const name=portion==='medio'?'media ración':'ración entera'
+                          return <div key={portion} className={styles.dualRow}>
+                            <span className={styles.dualLabel} title={name}>{label}</span>
+                            <button type="button" data-action="remove" disabled={locked||unavailable||selected===0} aria-label={'Quitar '+name+' de '+displayName(p)} onClick={()=>change(p.id,-1,portion)}>−</button>
+                            <span className={styles.quantity} aria-label={selected+' '+name}>{selected}</span>
+                            <button type="button" data-action="increment" disabled={locked||unavailable} aria-label={'Añadir '+name+' de '+displayName(p)} onClick={()=>change(p.id,1,portion)}>+</button>
+                          </div>
                         }):quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>:<>
                           <button type="button" data-action="remove" disabled={locked||unavailable} onClick={()=>selectPortion(p,-1)} aria-label={'Quitar una unidad de '+p.nombre}>−</button>
                           <span className={styles.quantity} aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>
@@ -435,6 +435,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
         </footer>
       </div>
       <Modal open={editGeneral} onClose={()=>setEditGeneral(false)} title="Comentario general" variant="compact" instance="bdp-general-note" footer={<Button type="button" variant="primary" instance="bdp-save-general-note" disabled={locked} onClick={()=>{setGeneralNote(noteDraft.trim());setEditGeneral(false)}}>Guardar</Button>}>
+        <div className={styles.commentChips}>{catalog?.generalCommentOptions?.map(note=><button type="button" key={note} aria-pressed={noteDraft.split('\n').includes(note)} onClick={()=>setNoteDraft(old=>toggleComment(old,note,500))}>{note}</button>)}</div>
         <textarea className={styles.modifierInput} rows={4} maxLength={500} placeholder="Observaciones para barra y cocina…" value={noteDraft} onChange={event=>setNoteDraft(event.target.value)}/>
         <p className={styles.plateNotice}>La anotación queda en esta comanda. Envío a Handy pendiente de validación.</p>
       </Modal>
@@ -442,7 +443,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
         {editLine&&(()=>{const target=items.find(x=>lineKey(x)===editLine.key);if(!target)return null;return <div className={styles.modifierEditor}>
           <strong>{byId.get(target.plu)?displayName(byId.get(target.plu)!):'PLU '+target.plu}</strong>
           {target.quantity>1&&<label className={styles.modifierScope}><input type="checkbox" checked={editLine.applyAll} onChange={e=>setEditLine(old=>old?{...old,applyAll:e.target.checked}:old)}/> Aplicar a las {target.quantity} unidades (si no, solo a una)</label>}
-          <label>Comentario</label><textarea className={styles.modifierInput} rows={3} maxLength={250} value={editLine.note} placeholder="Observación de este producto…" onChange={e=>setEditLine(old=>old?{...old,note:e.target.value}:old)}/>
+          <label>Comentario</label><div className={styles.commentChips}>{byId.get(target.plu)?.commentOptions?.map(note=><button type="button" key={note} aria-pressed={editLine.note.split('\n').includes(note)} onClick={()=>setEditLine(old=>old?{...old,note:toggleComment(old.note,note,250)}:old)}>{note}</button>)}</div><textarea className={styles.modifierInput} rows={3} maxLength={250} value={editLine.note} placeholder="Observación de este producto…" onChange={e=>setEditLine(old=>old?{...old,note:e.target.value}:old)}/>
           <strong>Suplementos por unidad</strong>
           {extraProducts.filter(p=>p.id!==target.plu).map(p=>{const qty=editLine.extras.find(x=>x.plu===p.id)?.quantity??0;return <div key={p.id} className={styles.modifierExtra}><span>{displayName(p)} · {money(Number(p.precio_base))}</span><button type="button" disabled={qty===0} onClick={()=>setEditLine(old=>old?{...old,extras:old.extras.flatMap(x=>x.plu!==p.id?[x]:x.quantity>1?[{...x,quantity:x.quantity-1}]:[])}:old)}>−</button><span>{qty}</span><button type="button" disabled={qty>=20} onClick={()=>setEditLine(old=>old?{...old,extras:qty>0?old.extras.map(x=>x.plu===p.id?{...x,quantity:x.quantity+1}:x):[...old.extras,{plu:p.id,quantity:1}]}:old)}>+</button></div>})}
           <p className={styles.plateNotice}>Comentarios y suplementos asociados: envío a Handy pendiente de validación.</p>
