@@ -89,7 +89,7 @@ export async function GET(req:Request) {
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes(PACK_VERSION_MARKER),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
+    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes(PACK_VERSION_MARKER),manageReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[manage-v1]'),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -98,11 +98,36 @@ export async function GET(req:Request) {
   }
 }
 
+async function management(input:Record<string,unknown>,userId:string) {
+  const operation=input.operation
+  if(!['inspect','cancel-line','cancel-all'].includes(String(operation))||typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999)return response({error:'Operación de mesa inválida'},400)
+  const cancelling=operation!=='inspect'
+  if(cancelling&&(typeof input.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(input.fingerprint)||!['Error','Proba'].includes(String(input.reason))||(operation==='cancel-line'&&(typeof input.lineId!=='number'||!Number.isSafeInteger(input.lineId)||input.lineId<1))))return response({error:'Anulación inválida'},400)
+  const payload={native:3,operation,...(cancelling?{fingerprint:input.fingerprint,reason:input.reason}:{}),...(operation==='cancel-line'?{lineId:input.lineId}:{})}
+  const hash=createHash('sha256').update(JSON.stringify({table:input.tableNumber,payload})).digest('hex')
+  const database=db()
+  const lookup=()=>database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',input.requestKey).eq('created_by',userId).maybeSingle()
+  const existing=await lookup()
+  if(existing.error)throw existing.error
+  if(existing.data)return existing.data.table_number===input.tableNumber&&existing.data.items?.[0]?.requestHash===hash?response({job:existing.data}):response({error:'Identificador de operación ya utilizado'},409)
+  const state=await database.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle()
+  if(state.error)throw state.error
+  if(!isFresh(state.data)||!String(state.data?.detail??'').includes('[manage-v1]'))return response({error:'Agente de gestión de mesas no disponible'},503)
+  const {data,error}=await database.from('bdp_handy_jobs').insert({request_key:input.requestKey,created_by:userId,table_number:input.tableNumber,items:[{...payload,requestHash:hash}]}).select('id,status,table_number,result,items').single()
+  if(error?.code==='23505'){
+    const retry=await lookup()
+    if(retry.data?.table_number===input.tableNumber&&retry.data.items?.[0]?.requestHash===hash)return response({job:retry.data})
+    return response({error:'Otra operación ocupa el ejecutor. No se ha registrado esta petición.'},409)
+  }
+  if(error||!data)throw error??Error('Management queue unavailable')
+  return response({job:data},202)
+}
 export async function POST(req:Request) {
   try {
     const user=await master()
     if(!user)return response({error:'No autorizado'},401)
-    const input=await req.json() as {requestKey?:unknown;tableNumber?:unknown;items?:unknown;generalNote?:unknown}
+    const input=await req.json() as Record<string,unknown>
+    if(input.operation!==undefined)return await management(input,user.id)
     if(typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999||!Array.isArray(input.items)||!input.items.length||input.items.length>20)return response({error:'Comanda inválida'},400)
     let draft:ReturnType<typeof parseNativeDraft>
     try{draft=parseNativeDraft(input.items,input.generalNote)}catch(e){return response({error:e instanceof Error?e.message:'Comanda inválida'},400)}
