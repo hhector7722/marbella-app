@@ -1,0 +1,83 @@
+// Native BDP PVP1 and proportion labels, read from TPV1 Articulos on 2026-11-30.
+// The Handy executor independently rechecks prices and the persisted SQL lines.
+export const NATIVE_VERSION_MARKER='[native-v2]'
+export const BDP_NATIVE_PORTIONS:Readonly<Record<number,{whole:string;half:string;halfPrice:number}>>={
+ 79:{whole:'BACON FORMATGE',half:'1/2.BACON FORM',halfPrice:3.4},
+ 80:{whole:'BIKINI',half:'1/2.BIKINI',halfPrice:3.4},
+ 81:{whole:'LLOM PLANXA',half:'1/2.LLOM PLANXA',halfPrice:4.2},
+ 83:{whole:'TRUITA PATATES',half:'1/2.TRUITA PATATES',halfPrice:4},
+ 84:{whole:'BACON AMB TOMAQUET',half:'1/2.BACON TOMAQ',halfPrice:3.4},
+ 94:{whole:'PERNIL SERRÀ',half:'1/2.PERNIL SERRÀ',halfPrice:3.5},
+ 95:{whole:'PERNIL IBÈRIC',half:'1/2.PERNIL IBÈRIC',halfPrice:7.3},
+ 96:{whole:'XORIÇO',half:'1/2.XORIÇO',halfPrice:3.5},
+ 97:{whole:'LLONGANISSA',half:'1/2.LLONGANISSA',halfPrice:3.5},
+ 98:{whole:'MANXEC',half:'1/2.MANXEC',halfPrice:4.4},
+ 99:{whole:'HOLANDES',half:'1/2.HOLANDES',halfPrice:3.2},
+ 100:{whole:'PERNIL DOLÇ',half:'1/2.PERNIL DOLÇ',halfPrice:3.4},
+ 101:{whole:'MEDITERRANI',half:'1/2.MEDITERRANI',halfPrice:4.6},
+ 102:{whole:'BOTIFARRA BLANCA',half:'1/2.BOTIFARRA BLANCA',halfPrice:3.4},
+ 103:{whole:'BIKINI SALAT',half:'1/2.BIKINI SALAT',halfPrice:4},
+ 104:{whole:'XORIÇO FORM',half:'1/2.XORIÇO FORM',halfPrice:4},
+ 215:{whole:'GUACAMOLE',half:'1/2 GUACAMOLE',halfPrice:4.2},
+}
+// The live BDP PVP1 differs from the older mirrored base price for some extras.
+export const BDP_NATIVE_EXTRA_PRICES:Readonly<Record<number,number>>={115:1.2,116:1.2,118:1.8,119:5,120:1.9,216:.2}
+export const nativeBasePrice=(plu:number,base:number)=>BDP_NATIVE_EXTRA_PRICES[plu]??base
+export type NativeDraftExtra={plu:number;quantity:number}
+export type NativeDraftLine={plu:number;quantity:number;portion:'entero'|'medio';notes:string[];extras:NativeDraftExtra[]}
+export type NativeDraft={lines:NativeDraftLine[];generalNote:string}
+export function normalizeHandyText(raw:string):string{
+ return raw.normalize('NFD').replace(/\p{M}/gu,'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/\s+/g,' ').trim()
+}
+function supported(s:string){return /^[\x20-\x7e]*$/.test(s)&&!s.includes('%')}
+export function splitHandyNotes(raw:string):string[]{
+ const out:string[]=[]
+ for(const line of raw.split(/\r?\n/)){
+  let text=normalizeHandyText(line)
+  if(!supported(text))throw Error('Handy solo admite texto compatible sin símbolos especiales ni %.')
+  while(text.length>40){
+   const last=text.lastIndexOf(' ',40),cut=last>0?last:40
+   out.push(text.slice(0,cut));text=text.slice(cut).trim()
+  }
+  if(text)out.push(text)
+ }
+ if(out.length>10)throw Error('Demasiados comentarios de línea (máximo 10 fragmentos de 40 caracteres).')
+ return out
+}
+export function parseNativeDraft(items:unknown[],general:unknown):NativeDraft {
+ if(general!==undefined&&(typeof general!=='string'||general.length>500))throw Error('Comentario general inválido')
+ const generalNote=normalizeHandyText(typeof general==='string'?general.replace(/\r?\n/g,' / '):'')
+ if(generalNote.length>120||!supported(generalNote))throw Error('Comentario general: máximo 120 caracteres compatibles con Handy.')
+ let units=0
+ const modified=new Set<string>()
+ const lines=items.map((raw):NativeDraftLine=>{
+  if(!raw||typeof raw!=='object')throw Error('Producto inválido')
+  const row=raw as Record<string,unknown>
+  const plu=row.plu,quantity=row.quantity
+  if(typeof plu!=='number'||!Number.isSafeInteger(plu)||plu<1||typeof quantity!=='number'||!Number.isSafeInteger(quantity)||quantity<1||quantity>20)throw Error('Producto o cantidad inválidos')
+  if(plu===136||row.choices!==undefined)throw Error('Plato Marbella: el menú nativo de BDP todavía no está asociado al PLU 136.')
+  const portion=row.portion??'entero'
+  if(portion!=='entero'&&portion!=='medio')throw Error('Ración inválida')
+  if(portion==='medio'&&!BDP_NATIVE_PORTIONS[plu])throw Error('Media ración no disponible')
+  if(row.note!==undefined&&(typeof row.note!=='string'||row.note.length>250))throw Error('Comentario de producto inválido')
+  const notes=splitHandyNotes(typeof row.note==='string'?row.note:'')
+  if(row.extras!==undefined&&(!Array.isArray(row.extras)||row.extras.length>20))throw Error('Suplementos inválidos')
+  const seen=new Set<number>()
+  const extras=(Array.isArray(row.extras)?row.extras:[]).map((value:unknown):NativeDraftExtra=>{
+   if(!value||typeof value!=='object')throw Error('Suplemento inválido')
+   const e=value as Record<string,unknown>
+   if(typeof e.plu!=='number'||!Number.isSafeInteger(e.plu)||!BDP_NATIVE_EXTRA_PRICES[e.plu]||e.plu===plu||seen.has(e.plu)||typeof e.quantity!=='number'||!Number.isSafeInteger(e.quantity)||e.quantity<1||e.quantity>20)throw Error('Suplemento inválido')
+   seen.add(e.plu);return {plu:e.plu,quantity:e.quantity}
+  }).sort((a,b)=>a.plu-b.plu)
+  if(notes.length||extras.length){
+   const key=plu+':'+portion
+   if(quantity!==1||modified.has(key))throw Error('Handy: envía como máximo una unidad modificada por artículo y ración en cada comanda.')
+   modified.add(key)
+  }
+  units+=quantity*(1+extras.reduce((n,e)=>n+e.quantity,0))
+  return {plu,quantity,portion,notes,extras}
+ })
+ if(units>20)throw Error('Máximo 20 unidades por comanda durante la fase inicial')
+ return {lines,generalNote}
+}
+export const requiresNativeDraft=(draft:NativeDraft)=>!!draft.generalNote||draft.lines.some(x=>!!BDP_NATIVE_PORTIONS[x.plu]||x.portion==='medio'||x.notes.length>0||x.extras.length>0||BDP_NATIVE_EXTRA_PRICES[x.plu]!==undefined)
