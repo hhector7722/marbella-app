@@ -284,6 +284,9 @@ button.orderHeading:focus-visible {
   line-height: 1.1;
 }
 .orderHalfWarning {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: #fde68a;
   font-size: 10px;
   font-weight: 500;
@@ -327,7 +330,7 @@ button.orderHeading:focus-visible {
 .orderLine {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 25px minmax(0, 1fr) auto;
+  grid-template-columns: 22px minmax(0, 1fr) 52px 58px;
   align-items: baseline;
   gap: 5px;
   flex: 0 0 auto;
@@ -361,7 +364,9 @@ button.orderHeading:focus-visible {
 .orderLinePrice {
   color: rgb(255 255 255 / .68);
 }
+.orderUnitPrice,
 .orderLinePrice {
+  text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -402,3 +407,17 @@ button.orderHeading:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .orderChevron { transition: none; }
 }
+
+.handyWarning { font-size: 12px; font-weight: 800; line-height: 1; }
+.orderUnitPrice { color: rgb(255 255 255 / .58); }
+.plateBuilder { display: flex; flex-direction: column; gap: 10px; }
+.plateSteps { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
+.plateStep { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #173a50; font-size: 11px; text-align: center; overflow-wrap: anywhere; }
+.plateStep[aria-pressed='true'] { border-color: #3682ae; background: #e1f1fa; }
+.plateStep > span { font-size: 10px; }
+.plateSectionTitle { font-size: 12px; font-weight: 650; margin: 0; }
+.plateOptions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.plateOption { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px; border: 1px solid #cbd5e1; border-radius: 8px; background: white; color: #173a50; font-size: 11px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.plateOption[aria-pressed='true'] { border-color: #22824d; background: #e9f7ee; }
+.plateOptionImage { display: grid; place-items: center; position: relative; overflow: hidden; width: 100%; aspect-ratio: 1; border-radius: 5px; background: white; }
+.plateNotice { font-size: 11px; color: #855a10; margin: 0; }

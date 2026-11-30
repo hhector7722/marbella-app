@@ -3,7 +3,8 @@ import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { isMasterDashboardUser } from '@/lib/master-dashboard'
 import { loadEventCartaMenu } from '@/lib/load-event-carta-menu'
-import type { MobileCategory } from '@/lib/staff/bdp-mobile-catalog'
+import { BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaConfig, type MobileCategory } from '@/lib/staff/bdp-mobile-catalog'
+import { groupPlatoMarbellaItems, isPlatoMarbellaAffiliatedRow, resolvePlatoMarbellaCategoryId } from '@/lib/carta-plato-marbella'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -27,7 +28,7 @@ function isFresh(state: {ready?:boolean;checked_at?:string}|null) {
   const age=Date.now()-Date.parse(state?.checked_at??'')
   return state?.ready===true && Number.isFinite(age) && age>=-5000 && age<15000
 }
-type InputLine={plu:number;quantity:number;portion?:'entero'|'medio'}
+type InputLine={plu:number;quantity:number;portion?:'entero'|'medio';choices?:unknown}
 // Verified against BDP Articulos.PVP1_Proporcion_2 on 2026-11-28.
 // Preview-only snapshot: half-portion submission stays disabled until the
 // official Handy proportion selection and live price reconciliation are verified.
@@ -57,7 +58,19 @@ async function catalog(database:ReturnType<typeof db>) {
     return {...category,coverPhotoUrl:(category.sourceId?menu?.categoryCoverById[category.sourceId]:null)??ownPhoto??null,
       coverPhotoScale:category.sourceId?menu?.categoryCoverScaleById[category.sourceId]??'m':'m'}
   })
-  return {products,categories,revision:config.data.revision}
+  const pmCategoryId=menu?resolvePlatoMarbellaCategoryId(menu.menuCategories,rows):null
+  const pmRows=rows.filter(row=>isPlatoMarbellaAffiliatedRow(row,pmCategoryId))
+  const grouped=groupPlatoMarbellaItems(pmRows)
+  const available=new Set(products.map(p=>p.id))
+  const options={
+    entrante:grouped.sections.entrante.map(r=>r.articulo_id).filter(id=>available.has(id)),
+    principal:grouped.sections.principal.map(r=>r.articulo_id).filter(id=>available.has(id)),
+    guarnicion:grouped.sections.guarnicion.map(r=>r.articulo_id).filter(id=>available.has(id)),
+  }
+  const platoMarbella:BdpMarbellaConfig|null=grouped.menuPriceArticuloId===BDP_MARBELLA_PLU&&available.has(BDP_MARBELLA_PLU)&&BDP_MARBELLA_SLOTS.every(slot=>options[slot].length>0)
+    ?{launcherId:BDP_MARBELLA_PLU,options,componentIds:[...new Set(pmRows.filter(row=>row.articulo_id!==BDP_MARBELLA_PLU&&Number(row.precio)===0).map(row=>row.articulo_id))]}
+    :null
+  return {products,categories,revision:config.data.revision,platoMarbella}
 }
 export async function GET(req:Request) {
   try {
@@ -92,6 +105,7 @@ export async function POST(req:Request) {
     const lines=new Map<number,number>()
     for(const row of input.items as InputLine[]) {
       if(!row||typeof row.plu!=='number'||!Number.isSafeInteger(row.plu)||row.plu<1||typeof row.quantity!=='number'||!Number.isSafeInteger(row.quantity)||row.quantity<1||row.quantity>20)return response({error:'Producto o cantidad inválidos'},400)
+      if(row.plu===BDP_MARBELLA_PLU||row.choices!==undefined)return response({error:'El envío de Plato Marbella con sus tres componentes aún no está validado en Handy. No se ha enviado la comanda.'},400)
       if(row.portion!==undefined&&row.portion!=='entero')return response({error:'El envío de medias raciones aún no está validado en Handy. No se ha enviado la comanda.'},400)
       lines.set(row.plu,(lines.get(row.plu)??0)+row.quantity)
     }
