@@ -97,9 +97,10 @@ function makeExecutor(ctx){
   if(tableUi(ui,mesa)!==amount)throw Error('Native table total differs from baseline')
   return ui
  }
- function finish(mesa,amount){
+ async function finish(mesa,amount){
   const ui=screen();if(tableUi(ui,mesa)!==amount||has(ui,'LinearLayoutEntradaPLU'))throw Error('Final native preview mismatch')
   adb('shell','input','keyevent','KEYCODE_BACK')
+  await sleep(600)
   if(!focus('PpalActivity'))throw Error('Native acceptance not acknowledged')
  }
  function typeFree(ui,title,note){
@@ -179,7 +180,7 @@ function makeExecutor(ctx){
   if(tableUi(ui,mesa)!==amount+MONEY(item.unitPrice)||!uiRows(ui).some(r=>same(r.name,item.nativeLabel)))throw Error('Native product not visible')
   return ui
  }
- function generalAlert(mesa,note,amount){
+ async function generalAlert(mesa,note,amount){
   let ui=open(mesa,amount);click(ui,'btn_comanda_aviso_cocina');ui=screen();exact(ui,'DESTINOS AVISO')
   for(const dest of ['Barra 1','IMPRESORA 6']){
    let row=exact(ui,dest)
@@ -195,7 +196,7 @@ function makeExecutor(ctx){
   tap(exact(ui,'ACEPTAR',n=>n['resource-id']?.endsWith('/button1')))
   ui=typeFree(screen(),'*COMENTARIO LIBRE*',note)
   if(tableUi(ui,mesa)!==amount)throw Error('General alert changed total')
-  finish(mesa,amount)
+  await finish(mesa,amount)
  }
  async function executeNative(job){
   let opened=false,accepted=false
@@ -216,12 +217,12 @@ function makeExecutor(ctx){
     // Plain units may not merge into a modified unit previously added by this job.
     for(const x of items.filter(modified))if(uiRows(ui).some(r=>same(r.name,x.nativeLabel)&&r.qty>1))throw Error('Native merge would misassociate modifiers')
    }
-   finish(mesa,amount);accepted=true
+   await finish(mesa,amount);accepted=true
    const after=snap(mesa)
    if(!verifyNativeDelta(before,after,items))throw Error('Native BDP reconciliation mismatch')
    const general=job.items[0].generalNote
    if(general){
-    generalAlert(mesa,general,amount)
+    await generalAlert(mesa,general,amount)
     const final=snap(mesa)
     if(!verifyNativeDelta(before,final,items))throw Error('Order changed after general alert')
    }
