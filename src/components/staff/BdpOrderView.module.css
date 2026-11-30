@@ -587,3 +587,5 @@ button.orderHeading:focus-visible {
 .dualRow.flavorRow .dualLabel{font-size:8px}
 
 .draftDelete{color:#ffb7bd}.removeDraftLine{display:flex;align-items:center;gap:6px;color:#a52a35;background:#fbe9eb;border:0;border-radius:6px;padding:8px;font-size:12px;cursor:pointer}
+
+.manageError{color:#a52a35;white-space:pre-wrap}.manageLines{display:flex;flex-direction:column;gap:4px;max-height:45dvh;overflow-y:auto}.manageLine{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid #d5dee5}.manageLine strong{font-size:12px}.manageDetail{color:#64748b;font-size:10px;margin-top:3px}.manageTrash{display:grid;place-items:center;background:#fbe9eb;border:0;border-radius:6px;color:#a52a35;height:28px}.manageTrash:disabled,.removeDraftLine:disabled{opacity:.5}.manageReason{display:flex;align-items:center;justify-content:space-between;gap:8px}.manageReason select{border:1px solid #d5dee5;border-radius:6px;padding:5px;color:#173a50;background:#fff}
