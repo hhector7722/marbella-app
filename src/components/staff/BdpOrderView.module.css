@@ -556,3 +556,19 @@ button.orderHeading:focus-visible {
   color: #9f2935;
   background: #f3d3d5;
 }
+
+/* Comanda: edición de notas y suplementos, sin alterar la altura plegada. */
+.orderHeaderRow{display:flex;align-items:center;gap:5px;height:22px;min-height:22px;flex:0 0 22px;min-width:0}
+.orderHeaderRow .orderHeading{flex:1 1 auto;width:auto}
+.orderNoteButton{flex:0 0 22px;height:22px;display:grid;place-items:center;background:transparent;color:inherit;border:0;padding:0;cursor:pointer}
+.orderNoteButton:disabled{opacity:.45}
+.orderEditLine{display:flex;gap:4px;align-items:center;width:100%;text-align:left;background:transparent;border:0;color:inherit;padding:5px 0;font:inherit;cursor:pointer;overflow-wrap:anywhere;flex-wrap:wrap}
+.orderModifier{display:block;color:#b7d8fc;font-size:10px;padding-bottom:3px}
+.generalNote{font-size:11px;color:#b7d8fc;padding:5px 0;white-space:pre-wrap}
+.modifierEditor{display:flex;flex-direction:column;gap:10px;color:#173a50;font-size:13px}
+.modifierInput{box-sizing:border-box;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;color:#173a50;background:#fff;resize:vertical;font-size:14px}
+.modifierScope{display:flex;align-items:center;gap:6px}
+.modifierExtra{display:grid;grid-template-columns:1fr 30px 22px 30px;gap:5px;align-items:center;text-align:center}
+.modifierExtra>span:first-child{text-align:left}
+.modifierExtra>button{height:30px;border:0;border-radius:6px;background:#dcefe1;color:#215c3d;font-weight:700}
+.modifierExtra>button:disabled{opacity:.4}
