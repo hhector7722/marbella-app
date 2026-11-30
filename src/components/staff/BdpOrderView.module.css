@@ -24,14 +24,15 @@
 }
 .imageFrame {
   position: relative;
-  flex: 0 0 var(--bdp-photo-height);
-  height: var(--bdp-photo-height);
+  /* Reallocate 3 px of existing lower image padding to the bottom of the card. */
+  flex: 0 0 calc(var(--bdp-photo-height) - 3px);
+  height: calc(var(--bdp-photo-height) - 3px);
   min-height: 0;
   overflow: hidden;
 }
 .imageInner {
   position: absolute;
-  inset: 1px 3px 6px;
+  inset: 1px 3px 3px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -50,7 +51,7 @@
   flex: 0 0 var(--bdp-controls-height);
   height: var(--bdp-controls-height);
   min-height: var(--bdp-controls-height);
-  margin: calc(var(--bdp-controls-gap) / 2) 3px calc(var(--bdp-controls-gap) / 2);
+  margin: calc(var(--bdp-controls-gap) / 2) 3px calc(var(--bdp-controls-gap) / 2 + 3px);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -196,6 +197,14 @@
   overflow: hidden;
   background: #fff;
   color: #365573;
+}
+/* Ignore the shared carta cover zoom only in BDP category thumbnails. */
+.categoryIcon img {
+  transform: none !important;
+  object-fit: contain;
+  object-position: center;
+  box-sizing: border-box;
+  padding: 2px;
 }
 .categoryName {
   display: -webkit-box;
