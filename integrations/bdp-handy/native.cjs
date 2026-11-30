@@ -316,10 +316,11 @@ function makeExecutor(ctx){
   }
  }
  async function executeManagement(job){
-  let opened=false,changed=false
+  let opened=false,changed=false,baseline=null,amount=0
   try{
    const action=checkedManagementJob(job),mesa=job.table_number
    const before=snap(mesa),view=inspection(before)
+   baseline=view
    if(action.operation==='inspect')return {status:'confirmed',detail:'Mesa consultada en BDP',inspection:view}
    if(!readiness().ready)throw Error('Handy no disponible')
    if(action.fingerprint!==view.fingerprint)throw Error('La mesa ha cambiado. Consulta nuevamente antes de anular.')
@@ -327,7 +328,7 @@ function makeExecutor(ctx){
    if(!targets.length||targets.length>20)throw Error('No hay líneas anulables o hay más de 20 líneas')
    if(targets.some(l=>before.lines.filter(x=>same(x.name,l.name)).length!==1))throw Error('Hay líneas idénticas que Handy no permite identificar de forma inequívoca. Utiliza el TPV para anularlas.')
    if(targets.some(l=>!Number.isFinite(Number(l.total))||Number(l.total)<0))throw Error('Importe de línea no compatible')
-   let amount=total(before)
+   amount=total(before)
    opened=true
    let ui=open(mesa,amount)
    // Require the persisted snapshot to remain identical immediately before the first write.
@@ -354,6 +355,7 @@ function makeExecutor(ctx){
    if(!verifyRemoval(before,after,targets.map(x=>x.line)))throw Error('Cancellation reconciliation mismatch')
    return {status:'confirmed',detail:'Anulación conciliada en BDP con motivo '+action.reason,inspection:inspection(after)}
   }catch(e){
+   if(opened&&!changed&&baseline){try{if(focus('ComandaActivity'))await finish(job.table_number,amount);if(focus('PpalActivity')&&inspection(snap(job.table_number)).fingerprint===baseline.fingerprint)opened=false}catch{}}
    return {status:opened||changed?'uncertain':'rejected',detail:opened?'Revisar Handy y BDP antes de repetir: '+String(e.message).slice(0,200):String(e.message).slice(0,300)}
   }
  }
