@@ -364,8 +364,15 @@ function makeExecutor(ctx){
     let ui=open(mesa,amount)
     if(inspection(snap(mesa)).fingerprint!==view.fingerprint)throw Error('La mesa ha cambiado al abrirla')
     if(action.operation==='print-account'){
-      // Native print action is only enabled after the exact dialog is verified.
-      throw Error('Impresión de cuenta no validada')
+      click(ui,'btn_comanda_ticket');ui=screen()
+      const title=ui.filter(n=>n['resource-id']===PKG+'tituloAlertDialog'&&n.text.startsWith('TOTAL: '))
+      if(title.length!==1||cents(title[0].text.slice(7))!==amount)throw Error('Total de comprobante inesperado')
+      const option=exact(ui,'Comprobante',n=>n['resource-id']?.endsWith('/text1'))
+      changed=true;tap(option);await sleep(600)
+      if(!focus('PpalActivity'))throw Error('Comprobante no aceptado por Handy')
+      const after=snap(mesa)
+      if(!equivalent(bag(before),bag(after))||total(after)!==amount||after.headers.length!==1||before.headers[0].reference!==after.headers[0].reference||before.headers[0].terminal!==after.headers[0].terminal)throw Error('La cuenta cambió al solicitar comprobante')
+      return {status:'confirmed',detail:'Comprobante solicitado a BDP; impresión física no comprobada',inspection:inspection(after)}
     }
     const rows=uiRows(ui).filter(r=>same(r.name,target.name)&&r.qty===Number(target.qty))
     if(rows.length!==lineMatches(before,target).length)throw Error('No se pueden identificar todas las líneas equivalentes en Handy')
@@ -400,7 +407,7 @@ function makeExecutor(ctx){
    }
    const targets=action.operation==='cancel-all'?[...before.lines]:before.lines.filter(l=>l.line===action.lineId)
    if(!targets.length||targets.length>20)throw Error('No hay líneas anulables o hay más de 20 líneas')
-   if(targets.some(l=>before.lines.filter(x=>same(x.name,l.name)).length!==1))throw Error('Hay líneas idénticas que Handy no permite identificar de forma inequívoca. Utiliza el TPV para anularlas.')
+   if(targets.some(l=>!safeEquivalentRows(before,l)))throw Error('Hay líneas indistinguibles con distintas modificaciones. Utiliza el TPV para anularlas.')
    if(targets.some(l=>!Number.isFinite(Number(l.total))||Number(l.total)<0))throw Error('Importe de línea no compatible')
    amount=total(before)
    opened=true
@@ -409,11 +416,13 @@ function makeExecutor(ctx){
    if(inspection(snap(mesa)).fingerprint!==view.fingerprint)throw Error('La mesa ha cambiado al abrirla')
    // Preflight visibility of every target before the first cancellation. Do not scroll
    // and guess rows after partial writes; larger tables are handled in the native TPV.
-   if(targets.some(l=>uiRows(ui).filter(r=>same(r.name,l.name)&&r.qty===Number(l.qty)).length!==1))throw Error('No se pueden identificar todas las líneas en Handy')
+   if(targets.some(l=>uiRows(ui).filter(r=>same(r.name,l.name)&&r.qty===Number(l.qty)).length!==lineMatches(before,l).length))throw Error('No se pueden identificar todas las líneas en Handy')
+   const remaining=[...before.lines]
    for(const target of targets){
     if(tableUi(ui,mesa)!==amount)throw Error('Unexpected amount before cancellation')
     const rows=uiRows(ui).filter(r=>same(r.name,target.name)&&r.qty===Number(target.qty))
-    if(rows.length!==1)throw Error('Cancellation target not unique')
+    const expectedCount=remaining.filter(l=>same(l.name,target.name)&&Number(l.qty)===Number(target.qty)).length
+    if(rows.length!==expectedCount||!rows.length)throw Error('Cancellation target not unique')
     tap(rows[0].node);ui=screen()
     click(ui,'btn_lincomanda_cancelar');ui=screen()
     exact(ui,'SELECCIÓN MOTIVOS')
@@ -422,7 +431,8 @@ function makeExecutor(ctx){
     tap(reason);ui=screen()
     amount-=MONEY(target.total)
     if(amount===0&&focus('PpalActivity'))break
-    if(tableUi(ui,mesa)!==amount||uiRows(ui).some(r=>same(r.name,target.name)))throw Error('Native cancellation mismatch')
+    remaining.splice(remaining.findIndex(l=>l.line===target.line),1)
+    if(tableUi(ui,mesa)!==amount||uiRows(ui).filter(r=>same(r.name,target.name)&&r.qty===Number(target.qty)).length!==expectedCount-1)throw Error('Native cancellation mismatch')
    }
    if(!focus('PpalActivity'))await finish(mesa,amount)
    const after=snap(mesa)
