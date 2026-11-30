@@ -1,6 +1,7 @@
 'use strict'
 // Native operations verified against BDP Android Handy 38.05 on TPV1.
 const path=require('node:path')
+const {createHash}=require('node:crypto')
 const PKG='ibernyx.bdp.androidhandy:id/'
 const MONEY=n=>Math.round(Number(n)*100)
 const norm=s=>String(s??'').normalize('NFC').trim().replace(/\s+/g,' ')
@@ -112,6 +113,31 @@ function uiRows(ui){
   if(!Number.isFinite(qty)||qty<=0)throw Error('Invalid UI quantity')
   return {node:n,name:n.text,qty}
  })
+}
+// A read-only view with a fingerprint of all persisted lines and associations.
+// Changes made on any other terminal invalidate destructive operations.
+function inspection(s){
+ const fingerprint=createHash('sha256').update(JSON.stringify([s.headers,s.lines,s.notes,s.extras,s.menus,s.packs??[]])).digest('hex')
+ const lines=s.lines.map(l=>({id:l.line,plu:l.plu,name:l.name,quantity:Number(l.qty),total:Number(l.total),printed:Number(l.printed)>0,
+  details:[...s.notes.filter(n=>n.parent===l.line).map(n=>n.name),...s.extras.filter(n=>n.parent===l.line).map(n=>n.qty+'× '+n.name),...(s.packs??[]).filter(n=>n.parent===l.line).map(n=>n.name)]}))
+ const view={fingerprint,total:total(s)/100,lines}
+ if(lines.length>30||JSON.stringify(view).length>6000)throw Error('Mesa demasiado grande para esta versión de Handy')
+ return view
+}
+function checkedManagementJob(job){
+ if(!job||typeof job.id!=='string'||!Number.isSafeInteger(job.table_number)||job.table_number<1||job.table_number>9999||!Array.isArray(job.items)||job.items.length!==1)throw Error('Invalid management job')
+ const x=job.items[0]
+ if(x.native!==3||!['inspect','cancel-line','cancel-all'].includes(x.operation))throw Error('Invalid management action')
+ if(x.operation!=='inspect'&&(!/^[a-f0-9]{64}$/.test(x.fingerprint)||!['Error','Proba'].includes(x.reason)||(x.operation==='cancel-line'&&(!Number.isSafeInteger(x.lineId)||x.lineId<1))))throw Error('Invalid cancellation request')
+ return x
+}
+function verifyRemoval(before,after,ids){
+ try{
+  const kept=before.lines.filter(l=>!ids.includes(l.line))
+  const reduced={...before,lines:kept,notes:before.notes.filter(x=>!ids.includes(x.parent)),extras:before.extras.filter(x=>!ids.includes(x.parent)),menus:before.menus.filter(x=>!ids.includes(x.parent)),packs:(before.packs??[]).filter(x=>!ids.includes(x.parent))}
+  const amount=total(before)-before.lines.filter(l=>ids.includes(l.line)).reduce((n,l)=>n+MONEY(l.total),0)
+  return equivalent(bag(reduced),bag(after))&&total(after)===amount&&(!kept.length||after.headers.length===1&&before.headers[0].reference===after.headers[0].reference&&before.headers[0].terminal===after.headers[0].terminal)
+ }catch{return false}
 }
 function makeExecutor(ctx){
  const {adb,screen,click,tableUi,digits,readiness,focus,run,sleep,cents}=ctx
@@ -289,6 +315,48 @@ function makeExecutor(ctx){
    return {status:opened?'uncertain':'rejected',detail:opened?(accepted?'Comanda posiblemente aceptada; revisar BDP y avisos. No reenviar.':'Revisar Handy y BDP antes de reenviar. '+String(e.message).slice(0,200)):String(e.message).slice(0,300)}
   }
  }
- return executeNative
+ async function executeManagement(job){
+  let opened=false,changed=false
+  try{
+   const action=checkedManagementJob(job),mesa=job.table_number
+   const before=snap(mesa),view=inspection(before)
+   if(action.operation==='inspect')return {status:'confirmed',detail:'Mesa consultada en BDP',inspection:view}
+   if(!readiness().ready)throw Error('Handy no disponible')
+   if(action.fingerprint!==view.fingerprint)throw Error('La mesa ha cambiado. Consulta nuevamente antes de anular.')
+   const targets=action.operation==='cancel-all'?[...before.lines]:before.lines.filter(l=>l.line===action.lineId)
+   if(!targets.length||targets.length>20)throw Error('No hay líneas anulables o hay más de 20 líneas')
+   if(targets.some(l=>before.lines.filter(x=>same(x.name,l.name)).length!==1))throw Error('Hay líneas idénticas que Handy no permite identificar de forma inequívoca. Utiliza el TPV para anularlas.')
+   if(targets.some(l=>!Number.isFinite(Number(l.total))||Number(l.total)<0))throw Error('Importe de línea no compatible')
+   let amount=total(before)
+   opened=true
+   let ui=open(mesa,amount)
+   // Require the persisted snapshot to remain identical immediately before the first write.
+   if(inspection(snap(mesa)).fingerprint!==view.fingerprint)throw Error('La mesa ha cambiado al abrirla')
+   // Preflight visibility of every target before the first cancellation. Do not scroll
+   // and guess rows after partial writes; larger tables are handled in the native TPV.
+   if(targets.some(l=>uiRows(ui).filter(r=>same(r.name,l.name)&&r.qty===Number(l.qty)).length!==1))throw Error('No se pueden identificar todas las líneas en Handy')
+   for(const target of targets){
+    if(tableUi(ui,mesa)!==amount)throw Error('Unexpected amount before cancellation')
+    const rows=uiRows(ui).filter(r=>same(r.name,target.name)&&r.qty===Number(target.qty))
+    if(rows.length!==1)throw Error('Cancellation target not unique')
+    tap(rows[0].node);ui=screen()
+    click(ui,'btn_lincomanda_cancelar');ui=screen()
+    exact(ui,'SELECCIÓN MOTIVOS')
+    const reason=exact(ui,action.reason,n=>n['resource-id']?.endsWith('/text1'))
+    changed=true
+    tap(reason);ui=screen()
+    amount-=MONEY(target.total)
+    if(amount===0&&focus('PpalActivity'))break
+    if(tableUi(ui,mesa)!==amount||uiRows(ui).some(r=>same(r.name,target.name)))throw Error('Native cancellation mismatch')
+   }
+   if(!focus('PpalActivity'))await finish(mesa,amount)
+   const after=snap(mesa)
+   if(!verifyRemoval(before,after,targets.map(x=>x.line)))throw Error('Cancellation reconciliation mismatch')
+   return {status:'confirmed',detail:'Anulación conciliada en BDP con motivo '+action.reason,inspection:inspection(after)}
+  }catch(e){
+   return {status:opened||changed?'uncertain':'rejected',detail:opened?'Revisar Handy y BDP antes de repetir: '+String(e.message).slice(0,200):String(e.message).slice(0,300)}
+  }
+ }
+ return job=>job?.items?.[0]?.native===3?executeManagement(job):executeNative(job)
 }
-module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,uiRows,makeExecutor}
+module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,inspection,checkedManagementJob,verifyRemoval,uiRows,makeExecutor}
