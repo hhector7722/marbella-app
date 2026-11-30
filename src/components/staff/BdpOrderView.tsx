@@ -31,7 +31,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const [child,setChild]=useState<string|null>(null)
   const [items,setItems]=useState<Line[]>([])
   const [orderExpanded,setOrderExpanded]=useState(false)
-  const orderPreviewCount=2
+  const orderPreviewCount=3
   const canExpandOrder=items.length>orderPreviewCount||items.some(line=>line.choices!==undefined)
   const expandedOrder=canExpandOrder&&orderExpanded
   const [platePicker,setPlatePicker]=useState(false)
