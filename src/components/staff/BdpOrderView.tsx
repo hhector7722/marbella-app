@@ -264,7 +264,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
         </nav>}
         {children.length>0&&!term&&<nav aria-label="Subcategorías" className={`${styles.subcategoryNav} custom-scrollbar`}>
           <div className={styles.subcategoryTabs}>
-            {children.map(tab=><CartaSubcategoryPickerButton key={tab.id} variant="label" label={tab.name} isActive={activeChild===tab.id} onClick={()=>{setPortionPicker(null);setChild(tab.id)}}/>)}
+            {children.map(tab=><CartaSubcategoryPickerButton key={tab.id} variant="label" label={tab.name.replace(/^Bocadillos\s*[-–—]\s*(Calientes|Fríos|Especiales)\s*$/i, '$1')} isActive={activeChild===tab.id} onClick={()=>{setPortionPicker(null);setChild(tab.id)}}/>)}
           </div>
         </nav>}
         <div ref={productViewport} aria-busy={catalogLoading} className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
