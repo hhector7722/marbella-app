@@ -13,6 +13,10 @@ supersede: PROJECT_STATUS.md (función de historial)
 
 # CHANGELOG
 
+## 2026-11-30
+
+- **Compras de caja con importe neto.** Staff, Master y Admin registran el mismo desglose neto que Movements (efectivo entregado menos vuelto), sin asiento independiente de cambio. Se conserva un apunte por caja afectada y la conciliación diferida de TPV2. El inventario incorpora también las denominaciones recibidas que no existían previamente. El histórico no se reescribe.
+
 ## 2026-11-26
 
 - **Calculadora lateral completa sin scroll.** El panel de escritorio ajusta su altura al visor y a las cuatro filas de teclas; en ventanas de altura reducida, las teclas se ajustan al espacio disponible. Se conserva el desplazamiento únicamente dentro de la lista de historial y no cambia el diseño móvil ni Desglose.
