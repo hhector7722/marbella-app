@@ -114,7 +114,7 @@
   flex-direction: column;
   align-items: center;
   min-width: 0;
-  padding: 2px 0 0;
+  padding: 5px 0 0;
   gap: 1px;
   text-align: center;
   overflow: hidden;
@@ -128,7 +128,7 @@
   min-width: 0;
   max-width: 100%;
   flex: 0 1 auto;
-  font-size: calc(var(--bdp-name-size) - 1px);
+  font-size: calc(var(--bdp-name-size) - 2px);
   font-weight: 600;
   line-height: 1.15;
   margin: 0;
@@ -263,7 +263,7 @@
   flex-direction: column;
   min-width: 0;
   gap: 1px;
-  padding: 2px 8px 2px;
+  padding: 2px 8px 1px;
   border: 1px solid rgb(255 255 255 / .14);
   border-radius: 12px;
   background: #102d49;
@@ -301,11 +301,15 @@ button.orderHeading:focus-visible {
 .orderHeadingTitle {
   display: flex;
   flex: 1 1 auto;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
+  white-space: nowrap;
   line-height: 1.1;
 }
 .orderHalfWarning {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -374,6 +378,8 @@ button.orderHeading:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .orderLineName {
+  font-size: 9px;
+  line-height: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -408,8 +414,23 @@ button.orderHeading:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 1px;
+  padding-block: 0;
   border-top: 1px solid rgb(255 255 255 / .14);
+}
+/* Local compact footer action: preserve the shared Button states and behavior. */
+.orderSummary > :global([data-component='Button']) {
+  flex-shrink: 0;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  padding-block: 0;
+  font-size: 11px;
+}
+.orderSummary > :global([data-component='Button'])::before {
+  top: 2px;
+  bottom: 2px;
+  height: auto;
+  transform: none;
 }
 .orderTotal {
   display: flex;
