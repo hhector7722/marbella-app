@@ -12,7 +12,13 @@ export type MobileCatalogProduct = {
   photo_url?:string|null;carta_photo_scale?:string|null;category_parent_name?:string|null
   sort_order?:number|null;medio_price?:number|null
 }
-export type MobileCatalog = {revision:number;categories:MobileCategoryDisplay[];products:MobileCatalogProduct[]}
+// Verified BDP price article. The official Handy executor does not yet support its modifiers.
+export const BDP_MARBELLA_PLU=136
+export const BDP_MARBELLA_SLOTS=['entrante','principal','guarnicion'] as const
+export type BdpMarbellaSlot=typeof BDP_MARBELLA_SLOTS[number]
+export type BdpMarbellaChoices=Record<BdpMarbellaSlot,number>
+export type BdpMarbellaConfig={launcherId:number;options:Record<BdpMarbellaSlot,number[]>;componentIds:number[]}
+export type MobileCatalog = {revision:number;categories:MobileCategoryDisplay[];products:MobileCatalogProduct[];platoMarbella?:BdpMarbellaConfig|null}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const UNASSIGNED='unassigned'
 export function validateMobileCategories(value:unknown,known:ReadonlySet<number>):MobileCategory[] {
