@@ -1,6 +1,22 @@
 // Native BDP PVP1 and proportion labels, read from TPV1 Articulos on 2026-11-30.
 // The Handy executor independently rechecks prices and the persisted SQL lines.
 export const NATIVE_VERSION_MARKER='[native-v2] [inline-note-v1]'
+export const PACK_VERSION_MARKER='[pack-v1]'
+// Verified DefinicionPacks_Lineas (pack 1) and native UI. Excludes seasonally unavailable or price-applying options and cooking modifiers from the three-food count.
+export const BDP_PACK_OPTIONS={entrante:[141,142,204,207,139,191,138],principal:[145,147,146,189,144,211],guarnicion:[203,197]} as const
+export type NativePackComponent={plu:number;group:1|2|3}
+export function parsePackChoices(value:unknown):NativePackComponent[]{
+ if(!value||typeof value!=='object')throw Error('Selecciona los componentes del Plato Marbella')
+ const row=value as Record<string,unknown>
+ const out:NativePackComponent[]=[]
+ for(const [slot,group] of [['entrante',1],['principal',2],['guarnicion',3]] as const){
+  const raw=row[slot],ids=Array.isArray(raw)?raw:typeof raw==='number'?[raw]:null
+  if(!ids||ids.some(id=>typeof id!=='number'||!(BDP_PACK_OPTIONS[slot] as readonly number[]).includes(id))||new Set(ids).size!==ids.length||ids.length>(slot==='entrante'?2:1))throw Error('Composición de Plato Marbella no válida')
+  for(const plu of ids)out.push({plu,group})
+ }
+ if(out.length!==3||!out.some(x=>x.group===1)||out.filter(x=>x.group===3).length!==1)throw Error('Selecciona un entrante y un principal o dos entrantes, siempre con guarnición')
+ return out
+}
 export const BDP_NATIVE_PORTIONS:Readonly<Record<number,{whole:string;half:string;halfPrice:number}>>={
  21:{whole:'TORRADES OLI',half:'TORRADES TOMÀQ',halfPrice:2.6},
  79:{whole:'BACON FORMATGE',half:'1/2.BACON FORM',halfPrice:3.4},
@@ -27,7 +43,7 @@ export const bdpPortionLabel=(plu:number,portion:'entero'|'medio')=>plu===21?(po
 export const BDP_NATIVE_EXTRA_PRICES:Readonly<Record<number,number>>={115:1.2,116:1.2,118:1.8,119:5,120:1.9,216:.2}
 export const nativeBasePrice=(plu:number,base:number)=>BDP_NATIVE_EXTRA_PRICES[plu]??base
 export type NativeDraftExtra={plu:number;quantity:number}
-export type NativeDraftLine={plu:number;quantity:number;portion:'entero'|'medio';notes:string[];extras:NativeDraftExtra[]}
+export type NativeDraftLine={plu:number;quantity:number;portion:'entero'|'medio';notes:string[];extras:NativeDraftExtra[];pack?:NativePackComponent[]}
 export type NativeDraft={lines:NativeDraftLine[];generalNote:string}
 export function normalizeHandyText(raw:string):string{
  return raw.normalize('NFD').replace(/\p{M}/gu,'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/\s+/g,' ').trim()
@@ -58,7 +74,8 @@ export function parseNativeDraft(items:unknown[],general:unknown):NativeDraft {
   const row=raw as Record<string,unknown>
   const plu=row.plu,quantity=row.quantity
   if(typeof plu!=='number'||!Number.isSafeInteger(plu)||plu<1||typeof quantity!=='number'||!Number.isSafeInteger(quantity)||quantity<1||quantity>20)throw Error('Producto o cantidad inválidos')
-  if(plu===136||row.choices!==undefined)throw Error('Plato Marbella: el menú nativo de BDP todavía no está asociado al PLU 136.')
+  const pack=plu===136?parsePackChoices(row.choices):undefined
+  if(pack&&quantity!==1||!pack&&row.choices!==undefined)throw Error('Composición o cantidad de pack inválida')
   const portion=row.portion??'entero'
   if(portion!=='entero'&&portion!=='medio')throw Error('Ración inválida')
   if(portion==='medio'&&!BDP_NATIVE_PORTIONS[plu])throw Error('Media ración no disponible')
@@ -78,10 +95,11 @@ export function parseNativeDraft(items:unknown[],general:unknown):NativeDraft {
    modified.add(key)
   }
   units+=quantity*(1+extras.reduce((n,e)=>n+e.quantity,0))
-  return {plu,quantity,portion,notes,extras}
+  if(pack&&portion!=='entero')throw Error('El Plato Marbella no admite media ración')
+  return {plu,quantity,portion,notes,extras,...(pack?{pack}:{})}
  })
  for(const line of lines){if(modified.has(line.plu+':'+line.portion)&&lines.filter(x=>x.plu===line.plu&&x.portion===line.portion).reduce((n,x)=>n+x.quantity,0)>1)throw Error('Handy: no mezcles unidades idénticas con y sin modificaciones en el mismo envío. Envíalas por separado.')}
  if(units>20)throw Error('Máximo 20 unidades por comanda durante la fase inicial')
  return {lines,generalNote}
 }
-export const requiresNativeDraft=(draft:NativeDraft)=>!!draft.generalNote||draft.lines.some(x=>!!BDP_NATIVE_PORTIONS[x.plu]||x.portion==='medio'||x.notes.length>0||x.extras.length>0||BDP_NATIVE_EXTRA_PRICES[x.plu]!==undefined)
+export const requiresNativeDraft=(draft:NativeDraft)=>!!draft.generalNote||draft.lines.some(x=>!!x.pack||!!BDP_NATIVE_PORTIONS[x.plu]||x.portion==='medio'||x.notes.length>0||x.extras.length>0||BDP_NATIVE_EXTRA_PRICES[x.plu]!==undefined)
