@@ -56,3 +56,13 @@ test('general note appears once per destination in native line comments without 
  assert.equal(long.inline,true)
  assert.ok(long.items[0].notes.every(x=>x.length<=40))
 })
+
+test('native pack keeps each child in its correct group, including two starters',()=>{
+ const pack={native:2,plu:136,quantity:1,name:'PLAT MARBELLA',nativeLabel:'PLAT MARBELLA',portion:'entero',portionDialog:false,unitPrice:12.9,notes:[],extras:[],pack:[{plu:141,group:1,name:'PASTA PESTO'},{plu:142,group:1,name:'PASTA CARBONARA'},{plu:203,group:3,name:'PANADERA'}]}
+ const base={...before,packs:[]}
+ const result={...base,headers:[{reference:10,terminal:1,total:12.9}],lines:[{line:5,plu:136,qty:1,price:12.9,portion:1}],packs:pack.pack.map(p=>({parent:5,plu:p.plu,groupIndex:p.group,qty:1,price:0,supplement:0,addPrice:false}))}
+ assert.doesNotThrow(()=>checkedNativeJob({id:'pack',table_number:10,items:[pack]}))
+ assert.ok(verifyNativeDelta(base,result,[pack]))
+ assert.equal(verifyNativeDelta(base,{...result,packs:result.packs.slice(1)},[pack]),false)
+ assert.equal(verifyNativeDelta(base,{...result,packs:result.packs.map(p=>({...p,groupIndex:2}))},[pack]),false)
+})
