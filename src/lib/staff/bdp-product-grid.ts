@@ -21,7 +21,7 @@ export function calculateBdpGrid(count:number,width:number,height:number,hasDual
     const cellWidth=Math.floor((w-(columns-1)*gap)/columns)
     if(cellWidth<82&&columns>1)continue
     const dense=cellWidth<108
-    const controlsHeight=dense?18:20
+    const controlsHeight=hasDual?(dense?38:42):(dense?18:20)
     const controlsGap=2
     const controlsSlot=controlsHeight+controlsGap
     const nameSize=clamp(11,Math.floor(cellWidth/9),14)
@@ -44,5 +44,5 @@ export function calculateBdpGrid(count:number,width:number,height:number,hasDual
       best=next;bestArea=area
     }
   }
-  return best??{columns:1,gap:8,rowHeight:126,photoHeight:68,controlsHeight:20,controlsGap:2,infoHeight:36,nameSize:11,priceSize:11,dualPriceSize:11,nameLines:2,visibleCount:0,fits:false}
+  return best??{columns:1,gap:8,rowHeight:hasDual?148:126,photoHeight:68,controlsHeight:hasDual?42:20,controlsGap:2,infoHeight:36,nameSize:11,priceSize:11,dualPriceSize:11,nameLines:2,visibleCount:0,fits:false}
 }
