@@ -284,6 +284,9 @@ button.orderHeading:focus-visible {
   line-height: 1.1;
 }
 .orderHalfWarning {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: #fde68a;
   font-size: 10px;
   font-weight: 500;
@@ -327,7 +330,7 @@ button.orderHeading:focus-visible {
 .orderLine {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) minmax(48px, auto) minmax(54px, auto);
+  grid-template-columns: 22px minmax(0, 1fr) 52px 58px;
   align-items: baseline;
   gap: 5px;
   flex: 0 0 auto;
