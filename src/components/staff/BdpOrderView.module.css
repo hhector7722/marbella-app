@@ -585,3 +585,5 @@ button.orderHeading:focus-visible {
 
 .dualRow.flavorRow{grid-template-columns:24px minmax(12px,1fr) minmax(10px,1fr) minmax(12px,1fr)}
 .dualRow.flavorRow .dualLabel{font-size:8px}
+
+.draftDelete{color:#ffb7bd}.removeDraftLine{display:flex;align-items:center;gap:6px;color:#a52a35;background:#fbe9eb;border:0;border-radius:6px;padding:8px;font-size:12px;cursor:pointer}
