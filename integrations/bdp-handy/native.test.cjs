@@ -1,0 +1,40 @@
+'use strict'
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,uiRows}=require('./native.cjs')
+const item={native:2,plu:79,quantity:1,name:'ENT. BACON FORMATGE',portion:'medio',nativeLabel:'1/2.BACON FORM',portionDialog:true,unitPrice:3.4,notes:['PROVA NO PREPARAR'],extras:[{plu:115,name:'SUP.FORMATGE',unitPrice:1.2,quantity:1}]}
+const before={mesa:10,headers:[],lines:[],notes:[],extras:[],menus:[]}
+const after={mesa:10,headers:[{reference:10,terminal:1,total:4.6}],lines:[{line:1,plu:79,qty:1,price:3.4,portion:2,name:'1/2.BACON FORM',total:4.6}],notes:[{parent:1,line:1,code:0,name:'PROVA NO PREPARAR',qty:1,kind:0,subline:0}],extras:[{parent:1,line:1,plu:115,qty:1,price:1.2,kind:0,subline:0,total:1.2}],menus:[]}
+test('real BDP fixture: half, associated comment and supplement reconcile',()=>{
+ assert.equal(verifyNativeDelta(before,after,[item]),true)
+ assert.equal(verifyNativeDelta(before,{...after,notes:[]},[item]),false)
+ assert.equal(verifyNativeDelta(before,{...after,extras:[]},[item]),false)
+ assert.equal(verifyNativeDelta(before,{...after,lines:[{...after.lines[0],portion:1}]},[item]),false)
+ assert.equal(verifyNativeDelta(before,{...after,headers:[{...after.headers[0],total:3.4}]},[item]),false)
+ assert.throws(()=>validateSnapshot({...after,notes:[{...after.notes[0],parent:2}]},10))
+})
+test('native order format refuses legacy price, unknown extra and ambiguous variants',()=>{
+ const job={id:'test',table_number:10,items:[item]}
+ assert.doesNotThrow(()=>checkedNativeJob(job))
+ assert.throws(()=>checkedNativeJob({...job,items:[{...item,price:3.4}]}))
+ assert.throws(()=>checkedNativeJob({...job,items:[{...item,quantity:2}]}))
+ assert.throws(()=>checkedNativeJob({...job,items:[item,item]}))
+ assert.throws(()=>checkedNativeJob({...job,items:[{...item,extras:[{...item.extras[0],plu:100}]}]}))
+ assert.throws(()=>checkedNativeJob({...job,items:[{...item,notes:['a'.repeat(41)]}]}))
+})
+test('live catalog preflight rejects stale price before opening a table',()=>{
+ const snap={catalog:[{plu:79,name:'ENT. BACON FORMATGE',price:4.8,whole:'BACON FORMATGE',half:'1/2.BACON FORM',halfPrice:3.4,halfEnabled:true,menu:0},{plu:115,name:'SUP.FORMATGE',price:1.2,halfEnabled:false,menu:0}]}
+ assert.doesNotThrow(()=>validateCatalog(snap,[item]))
+ assert.throws(()=>validateCatalog(snap,[{...item,unitPrice:3.5}]))
+ assert.throws(()=>validateCatalog(snap,[{...item,extras:[{...item.extras[0],unitPrice:1.3}]}]))
+})
+test('preserves old modified line on append and detects wrong association',()=>{
+ const plain={native:2,plu:25,quantity:1,portion:'entero',unitPrice:1.5,notes:[],extras:[]}
+ const next={...after,headers:[{...after.headers[0],total:6.1}],lines:[...after.lines,{line:2,plu:25,qty:1,price:1.5,portion:0}]}
+ assert.equal(verifyNativeDelta(after,next,[plain]),true)
+ assert.equal(verifyNativeDelta(after,{...next,notes:[{...next.notes[0],parent:2}]},[plain]),false)
+})
+test('native UI rows isolate the order pane',()=>{
+ const base={ancestors:['ibernyx.bdp.androidhandy:id/listViewComanda'],bounds:'[0,369][146,450]'}
+ assert.equal(uiRows([{...base,'resource-id':'ibernyx.bdp.androidhandy:id/uds',text:' 1,00'},{...base,'resource-id':'ibernyx.bdp.androidhandy:id/descripcion',text:'1/2.BACON FORM',bounds:'[146,369][534,450]'}])[0].qty,1)
+})
