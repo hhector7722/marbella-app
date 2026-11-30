@@ -1,7 +1,7 @@
 'use strict'
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const {checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,inspection,checkedManagementJob,verifyRemoval,uiRows}=require('./native.cjs')
+const {checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,inspection,checkedManagementJob,verifyRemoval,verifyQuantity,verifyTransfer,safeEquivalentRows,uiRows}=require('./native.cjs')
 const item={native:2,plu:79,quantity:1,name:'ENT. BACON FORMATGE',portion:'medio',nativeLabel:'1/2.BACON FORM',portionDialog:true,unitPrice:3.4,notes:['PROVA NO PREPARAR'],extras:[{plu:115,name:'SUP.FORMATGE',unitPrice:1.2,quantity:1}]}
 const before={mesa:10,headers:[],lines:[],notes:[],extras:[],menus:[]}
 const after={mesa:10,headers:[{reference:10,terminal:1,total:4.6}],lines:[{line:1,plu:79,qty:1,price:3.4,portion:2,name:'1/2.BACON FORM',total:4.6}],notes:[{parent:1,line:1,code:0,name:'PROVA NO PREPARAR',qty:1,kind:0,subline:0}],extras:[{parent:1,line:1,plu:115,qty:1,price:1.2,kind:0,subline:0,total:1.2}],menus:[]}
@@ -81,4 +81,25 @@ test('inspection fingerprint changes for quantity, modifiers or identity; cancel
  const larger={...s,headers:[{...s.headers[0],total:6.1}],lines:[...s.lines,{line:2,plu:25,name:'AIGUA',qty:1,price:1.5,total:1.5,portion:0}]}
  assert.equal(verifyRemoval(larger,s,[2]),true)
  assert.equal(verifyRemoval(larger,{...s,notes:[]},[2]),false)
+})
+
+test('quantity changes preserve other lines and exact cents',()=>{
+ const line={line:1,plu:25,name:'AIGUA 50CL.',qty:1,price:1.5,total:1.5,portion:1,printed:1}
+ const source={...before,headers:[{reference:10,terminal:1,total:3}],lines:[line,{...line,line:2}],packs:[]}
+ const updated={...source,headers:[{...source.headers[0],total:4.5}],lines:[{...line,qty:2,total:3,printed:2},{...line,line:2}]}
+ assert.ok(safeEquivalentRows(source,line))
+ assert.ok(verifyQuantity(source,updated,line,1))
+ assert.ok(verifyQuantity(updated,source,updated.lines[0],-1))
+ assert.equal(verifyQuantity(source,source,line,1),false)
+ assert.equal(safeEquivalentRows({...source,notes:[{parent:2,code:0,name:'Different',qty:1,kind:0,subline:0}]},line),false)
+})
+test('transfer verifies both accounts, modifiers and exact total',()=>{
+ const dest={...before,mesa:11,packs:[]}
+ const source={...after,packs:[]}
+ const moved={...source,mesa:11,headers:[{reference:11,terminal:1,total:4.6}],lines:[{...source.lines[0],line:7}],notes:source.notes.map(n=>({...n,parent:7})),extras:source.extras.map(n=>({...n,parent:7}))}
+ assert.ok(verifyTransfer(source,{...before,packs:[]},dest,moved,source.lines[0]))
+ assert.equal(verifyTransfer(source,{...before,packs:[]},dest,{...moved,notes:[]},source.lines[0]),false)
+ const fp=inspection(source).fingerprint
+ assert.doesNotThrow(()=>checkedManagementJob({id:'job',table_number:10,items:[{native:3,operation:'transfer-line',lineId:1,fingerprint:fp,destination:11,destinationFingerprint:inspection(dest).fingerprint}]}))
+ assert.throws(()=>checkedManagementJob({id:'job',table_number:10,items:[{native:3,operation:'change-quantity',lineId:1,fingerprint:fp,delta:0,printChange:true}]}))
 })
