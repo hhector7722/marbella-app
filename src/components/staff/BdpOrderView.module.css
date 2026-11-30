@@ -37,10 +37,17 @@
   align-items: center;
   justify-content: center;
 }
-/* Drinks get slightly more breathing room, without changing the photo slot. */
-.drinkImage {
-  transform: scale(.88);
-  transform-origin: center;
+/* Keep the card and photo slot fixed; shrink the actual image content only. */
+.imageInner.drinkImage {
+  inset: 1px 3px 3px;
+}
+.imageInner.drinkImage img {
+  width: 76%;
+  height: 76%;
+  max-width: 76%;
+  max-height: 76%;
+  object-fit: contain;
+  object-position: center;
 }
 .imageInner img {
   display: block;
