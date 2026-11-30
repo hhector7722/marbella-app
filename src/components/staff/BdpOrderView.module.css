@@ -480,17 +480,20 @@ button.orderHeading:focus-visible {
 
 .handyWarning { font-size: 12px; font-weight: 800; line-height: 1; }
 .orderUnitPrice { color: rgb(255 255 255 / .58); }
-.plateBuilder { display: flex; flex-direction: column; gap: 10px; }
-.plateSteps { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
-.plateStep { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #173a50; font-size: 11px; text-align: center; overflow-wrap: anywhere; }
-.plateStep[aria-pressed='true'] { border-color: #3682ae; background: #e1f1fa; }
-.plateStep > span { font-size: 10px; }
-.plateSectionTitle { font-size: 12px; font-weight: 650; margin: 0; }
-.plateOptions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
-.plateOption { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px; border: 1px solid #cbd5e1; border-radius: 8px; background: white; color: #173a50; font-size: 11px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
-.plateOption[aria-pressed='true'] { border-color: #22824d; background: #e9f7ee; }
-.plateOptionImage { display: grid; place-items: center; position: relative; overflow: hidden; width: 100%; aspect-ratio: 1; border-radius: 5px; background: white; }
-.plateNotice { font-size: 11px; color: #855a10; margin: 0; }
+.plateBuilder { display: flex; flex-direction: column; gap: 8px; }
+.plateProgress { display:flex; align-items:center; justify-content:space-between; color:#526778; font-size:11px; }
+.plateSection { display:flex; flex-direction:column; gap:3px; }
+.plateSectionTitle { display:flex; align-items:center; justify-content:space-between; color:#173a50; font-size:12px; font-weight:650; margin:0; }
+.plateSectionTitle > span { font-size:10px; font-weight:500; color:#526778; }
+.plateOptions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.plateOption { min-width:0; display:flex; flex-direction:column; align-items:center; gap:2px; padding:2px; border:0; background:transparent; color:#173a50; font-size:10px; line-height:1.15; text-align:center; overflow-wrap:anywhere; touch-action:manipulation; }
+.plateOption[aria-pressed='true'] { color:#17633b; font-weight:700; }
+.plateOption:disabled { opacity:.45; }
+.plateOption:focus-visible { outline:2px solid #22824d; outline-offset:2px; }
+.plateOptionImage { display:grid; place-items:center; position:relative; overflow:hidden; width:100%; height:clamp(48px, 8dvh, 76px); background:transparent; }
+.plateOptionImage img { width:100%; height:100%; object-fit:contain; mix-blend-mode:multiply; }
+.plateSelected { position:absolute; top:2px; right:3px; display:grid; place-items:center; width:19px; height:19px; border-radius:50%; background:#22824d; color:#fff; }
+.plateNotice { font-size:10px; color:#855a10; margin:0; }
 
 /* Same label variant and selected treatment as the open public carta. */
 .subcategoryNav {
