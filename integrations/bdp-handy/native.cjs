@@ -399,6 +399,12 @@ function makeExecutor(ctx){
     ui=digits(ui,action.destination)
     if(inspection(snap(action.destination)).fingerprint!==action.destinationFingerprint)throw Error('La mesa de destino ha cambiado')
     changed=true;click(ui,'btn_dialog_ok');ui=screen()
+    const whole=ui.find(n=>n['resource-id']===PKG+'textoAlertDialog'&&n.text.includes('TRASPASAR TODA LA COMANDA'))
+    if(whole){
+      if(before.lines.length!==1||!same(whole.text,'¿DESEA TRASPASAR TODA LA COMANDA A LA MESA '+action.destination+' DEL SALÓN 1?'))throw Error('Confirmación de traspaso completo inesperada')
+      if(inspection(snap(action.destination)).fingerprint!==action.destinationFingerprint)throw Error('La mesa de destino ha cambiado')
+      click(ui,'btn_yes');ui=screen()
+    }
     amount-=MONEY(target.total)
     if(!focus('PpalActivity')){if(tableUi(ui,mesa)!==amount)throw Error('Importe de traspaso inesperado');await finish(mesa,amount)}
     const after=snap(mesa),destAfter=snap(action.destination)
