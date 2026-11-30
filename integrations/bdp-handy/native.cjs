@@ -390,10 +390,10 @@ function makeExecutor(ctx){
       return {status:'confirmed',detail:'Cantidad actualizada en BDP',inspection:inspection(after)}
     }
     const button=id(ui,'btn_lincomanda_traspaso')
-    const bounds=button.bounds.match(/\\d+/g).map(Number),y=String(Math.floor((bounds[1]+bounds[3])/2))
-    const scroll=ui.filter(n=>n['resource-id']===PKG+'HorizontalScrollView1'&&n.bounds.match(/\\d+/g)?.map(Number)[1]<=Number(y)&&n.bounds.match(/\\d+/g)?.map(Number)[3]>=Number(y))
+    const bounds=button.bounds.match(/\d+/g).map(Number),y=String(Math.floor((bounds[1]+bounds[3])/2))
+    const scroll=ui.filter(n=>n['resource-id']===PKG+'HorizontalScrollView1'&&n.bounds.match(/\d+/g)?.map(Number)[1]<=Number(y)&&n.bounds.match(/\d+/g)?.map(Number)[3]>=Number(y))
     if(scroll.length!==1)throw Error('No se puede identificar el menú de traspaso')
-    const b=scroll[0].bounds.match(/\\d+/g).map(Number)
+    const b=scroll[0].bounds.match(/\d+/g).map(Number)
     adb('shell','input','swipe',String(b[2]-40),y,String(b[0]+40),y,'300');ui=screen()
     click(ui,'btn_lincomanda_traspaso');ui=screen();exact(ui,'Traspasar a mesa:')
     ui=digits(ui,action.destination)
