@@ -32,7 +32,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const [items,setItems]=useState<Line[]>([])
   const [orderExpanded,setOrderExpanded]=useState(false)
   const orderPreviewCount=2
-  const canExpandOrder=items.length>orderPreviewCount
+  const canExpandOrder=items.length>orderPreviewCount||items.some(line=>line.choices!==undefined)
   const expandedOrder=canExpandOrder&&orderExpanded
   const [platePicker,setPlatePicker]=useState(false)
   const [plateSlot,setPlateSlot]=useState<BdpMarbellaSlot>('entrante')
@@ -152,7 +152,8 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     if(product.id===BDP_MARBELLA_PLU){
       if(delta<0){
         setItems(old=>{
-          const index=old.findLastIndex(line=>line.plu===product.id)
+          let index=old.length-1
+          while(index>=0&&old[index].plu!==product.id)index--
           return index<0?old:old.flatMap((line,i)=>i!==index?[line]:line.quantity>1?[{...line,quantity:line.quantity-1}]:[])
         })
       }else{
@@ -283,7 +284,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
         <footer className={styles.orderPanel} data-expanded={expandedOrder} aria-label="Comanda actual">
           {canExpandOrder?<button type="button" className={styles.orderHeading} aria-expanded={expandedOrder} aria-controls={`bdp-order-lines-${tableNumber}`} onClick={()=>setOrderExpanded(open=>!open)}>
             {orderHeadingContent}
-            <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':`Ver ${items.length-orderPreviewCount} más`}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
+            <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':items.length>orderPreviewCount?`Ver ${items.length-orderPreviewCount} más`:'Ver detalle'}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
           </button>:<div className={styles.orderHeading}>{orderHeadingContent}</div>}
           <ul id={`bdp-order-lines-${tableNumber}`} className={styles.orderLines} aria-label="Productos de la comanda">
             {(expandedOrder?items:items.slice(0,orderPreviewCount)).map(line=>{
