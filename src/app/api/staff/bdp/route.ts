@@ -28,7 +28,7 @@ function isFresh(state: {ready?:boolean;checked_at?:string}|null) {
   const age=Date.now()-Date.parse(state?.checked_at??'')
   return state?.ready===true && Number.isFinite(age) && age>=-5000 && age<15000
 }
-type InputLine={plu:number;quantity:number;portion?:'entero'|'medio';choices?:unknown}
+type InputLine={plu:number;quantity:number;portion?:'entero'|'medio';choices?:unknown;note?:unknown;extras?:unknown}
 // Verified against BDP Articulos.PVP1_Proporcion_2 on 2026-11-28.
 // Preview-only snapshot: half-portion submission stays disabled until the
 // official Handy proportion selection and live price reconciliation are verified.
@@ -100,11 +100,13 @@ export async function POST(req:Request) {
   try {
     const user=await master()
     if(!user)return response({error:'No autorizado'},401)
-    const input=await req.json() as {requestKey?:unknown;tableNumber?:unknown;items?:unknown}
+    const input=await req.json() as {requestKey?:unknown;tableNumber?:unknown;items?:unknown;generalNote?:unknown}
     if(typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999||!Array.isArray(input.items)||!input.items.length||input.items.length>20)return response({error:'Comanda inválida'},400)
+    if(input.generalNote!==undefined&&(typeof input.generalNote!=='string'||input.generalNote.trim()))return response({error:'Los comentarios generales aún no se pueden enviar a Handy.'},400)
     const lines=new Map<number,number>()
     for(const row of input.items as InputLine[]) {
       if(!row||typeof row.plu!=='number'||!Number.isSafeInteger(row.plu)||row.plu<1||typeof row.quantity!=='number'||!Number.isSafeInteger(row.quantity)||row.quantity<1||row.quantity>20)return response({error:'Producto o cantidad inválidos'},400)
+      if((row.note!==undefined&&(typeof row.note!=='string'||row.note.trim()))||(row.extras!==undefined&&(!Array.isArray(row.extras)||row.extras.length>0)))return response({error:'Los comentarios y suplementos asociados aún no se pueden enviar a Handy. No se ha enviado la comanda.'},400)
       if(row.plu===BDP_MARBELLA_PLU||row.choices!==undefined)return response({error:'El envío de Plato Marbella con sus tres componentes aún no está validado en Handy. No se ha enviado la comanda.'},400)
       if(row.portion!==undefined&&row.portion!=='entero')return response({error:'El envío de medias raciones aún no está validado en Handy. No se ha enviado la comanda.'},400)
       lines.set(row.plu,(lines.get(row.plu)??0)+row.quantity)
