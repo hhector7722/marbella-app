@@ -5,7 +5,7 @@ import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, ChevronUp, LayoutGrid, Search, X } from 'lucide-react'
 import { CartaMenuCoverPhoto } from '@/components/carta/CartaMenuCoverPhoto'
-import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
+import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, resolveMobileChild, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -98,7 +98,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const tabs=unassigned.length?[...roots,{id:UNASSIGNED,parentId:null,sourceId:null,name:'Sin clasificar',hidden:false,products:unassigned,coverPhotoUrl:null,coverPhotoScale:null}]:roots
   const active= tabs.find(c=>c.id===category)?.id??tabs[0]?.id??null
   const children=categories.filter(c=>c.parentId===active&&!c.hidden)
-  const activeChild=children.some(c=>c.id===child)?child:null
+  const activeChild=resolveMobileChild(children,child)
   const categoryIcon=(tab:{name:string;coverPhotoUrl?:string|null;coverPhotoScale?:string|null})=>(
     <span className={styles.categoryIcon} aria-hidden="true">
       {tab.coverPhotoUrl?<CartaMenuCoverPhoto src={tab.coverPhotoUrl} scale={tab.coverPhotoScale}/>:<LayoutGrid size={20} strokeWidth={1.6}/>}
@@ -175,6 +175,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   }
   const handyLabel=status?.ready?'Handy conectado':'Handy no disponible'
   const locked=!!requestKey||busy
+  const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{hasHalf&&<span role="status" title="Envío de medias raciones pendiente de validar en Handy. No se enviará como entero." className={styles.orderHalfWarning}>Medias no enviables a Handy</span>}</span>
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
       <div className="flex h-full min-h-0 w-full flex-col gap-1.5">
@@ -212,7 +213,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           </button>)}
         </nav>}
         {children.length>0&&!term&&<nav aria-label="Subcategorías" className={`${styles.categoryNav} custom-scrollbar`}>
-          {[{id:null,name:'Todos',coverPhotoUrl:null,coverPhotoScale:null},...children].map(tab=><button type="button" key={tab.id??'all'} aria-pressed={activeChild===tab.id} onClick={()=>setChild(tab.id)} className={styles.categoryItem}>
+          {children.map(tab=><button type="button" key={tab.id} aria-pressed={activeChild===tab.id} onClick={()=>setChild(tab.id)} className={styles.categoryItem}>
             {categoryIcon(tab)}
             <span className={styles.categoryName}>{tab.name}</span>
           </button>)}
@@ -251,13 +252,12 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
               {catalogError&&<div className="flex items-center justify-center gap-2 py-2 text-xs text-rose-200" role="alert"><span>No se pudo actualizar el catálogo.</span><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>}
           </div>}
         </div>
-        {hasHalf&&<p role="status" className="shrink-0 text-center text-xs text-amber-200">Envío de medias raciones pendiente de validar en Handy. No se enviará como entero.</p>}
         <footer className={styles.orderPanel} data-expanded={expandedOrder} aria-label="Comanda actual">
           {canExpandOrder?<button type="button" className={styles.orderHeading} aria-expanded={expandedOrder} aria-controls={`bdp-order-lines-${tableNumber}`} onClick={()=>setOrderExpanded(open=>!open)}>
-            <span>Comanda</span>
+            {orderHeadingContent}
             <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':`Ver ${items.length-orderPreviewCount} más`}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
-          </button>:<div className={styles.orderHeading}><span>Comanda</span></div>}
-          {items.length>0?<ul id={`bdp-order-lines-${tableNumber}`} className={styles.orderLines} aria-label="Productos de la comanda">
+          </button>:<div className={styles.orderHeading}>{orderHeadingContent}</div>}
+          <ul id={`bdp-order-lines-${tableNumber}`} className={styles.orderLines} aria-label="Productos de la comanda">
             {(expandedOrder?items:items.slice(0,orderPreviewCount)).map(line=>{
               const product=byId.get(line.plu)
               const price=product?Number(line.portion==='medio'?product.medio_price:product.precio_base):NaN
@@ -269,7 +269,8 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                 <span className={styles.orderLinePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
               </li>
             })}
-          </ul>:<p className={styles.orderEmpty}>Sin productos</p>}
+            {items.length===0&&<li className={styles.orderEmpty}>Sin productos</li>}
+          </ul>
           <div className={styles.orderSummary}>
             <div className={styles.orderTotal}><span>{units} uds.</span><strong>{money(total)}</strong></div>
             {finished?<Button type="button" variant="primary" instance="bdp-order-reset" onClick={reset}>Nueva comanda</Button>:<Button type="button" variant="primary" instance="bdp-order-send" disabled={!canSend} loading={busy} onClick={()=>void send()}>{current?labels[current.status]:requestKey?'Consultar y reenviar':'Enviar a BDP'}</Button>}
