@@ -179,7 +179,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
-    localStorage.removeItem(storageKey)
+    try{localStorage.removeItem(storageKey)}catch{}
     toast.success('Comanda confirmada en BDP')
     onBack()
   },[requestKey,status?.job?.status,status?.job?.table_number,storageKey,tableNumber,onBack])
@@ -263,7 +263,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     if(!plateComplete||!plateConfig||requestKey||busy||units>=20)return
     const choices: BdpMarbellaChoices={entrante:[...plateChoices.entrante],principal:[...plateChoices.principal],guarnicion:[...plateChoices.guarnicion]}
     const plateKey=crypto.randomUUID()
-    setItems(old=>old.reduce((sum,line)=>sum+line.quantity,0)>=20?old:[...old,{plu:plateConfig.launcherId,quantity:1,portion:'entero',plateKey,choices}])
+    setItems(old=>old.reduce((sum,line)=>sum+line.quantity*(1+(line.extras??[]).reduce((n,e)=>n+e.quantity,0)),0)>=20?old:[...old,{plu:plateConfig.launcherId,quantity:1,portion:'entero',plateKey,choices}])
     setPlatePicker(false)
   }
   const send=async()=>{
@@ -451,7 +451,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
       <Modal open={extraPicker!==null} onClose={()=>setExtraPicker(null)} title={extraPicker?displayName(extraPicker):'Suplemento'} variant="compact" instance="bdp-extra-target">
         {extraPicker&&<div className={styles.modifierEditor}>
           <Button type="button" variant="secondary" instance="bdp-extra-general" disabled={locked} onClick={()=>{change(extraPicker.id,1);setExtraPicker(null)}}>A la cuenta general</Button>
-          {items.filter(line=>!extraIds.has(line.plu)).map(line=><Button key={lineKey(line)} type="button" variant="secondary" instance="bdp-extra-line" disabled={locked} onClick={()=>addExtraToLine(extraPicker,line)}>{line.quantity>1?'Una unidad de ':''}{byId.get(line.plu)?displayName(byId.get(line.plu)!):'PLU '+line.plu}</Button>)}
+          {items.filter(line=>!extraIds.has(line.plu)).map(line=><Button key={lineKey(line)} type="button" variant="secondary" instance="bdp-extra-line" disabled={locked} onClick={()=>addExtraToLine(extraPicker,line)}>{line.quantity>1?'Una unidad de ':''}{byId.get(line.plu)?displayName(byId.get(line.plu)!):'PLU '+line.plu}{line.portion==='medio'?' · Medio':''}{line.note?' · '+line.note:''}{line.extras?.length?' · '+line.extras.map(e=>byId.get(e.plu)?displayName(byId.get(e.plu)!):'PLU '+e.plu).join(', '):''}</Button>)}
           <p className={styles.plateNotice}>Los suplementos asociados todavía no se pueden enviar a Handy.</p>
         </div>}
       </Modal>
