@@ -1,0 +1,25 @@
+'use strict'
+// Independent SELECT-only reconciliation of native line modifiers in production BDP.
+const fs=require('node:fs'),vm=require('node:vm'),sql=require('mssql')
+const source=fs.readFileSync('C:/Users/Pos/Desktop/AgenteBDP/index.js','utf8')
+const match=source.match(/const config\s*=\s*(\{[\s\S]*?\n\});/)
+if(!match)throw Error('SQL config absent')
+const cfg=vm.runInNewContext('('+match[1]+')',Object.create(null),{timeout:200})
+const mesa=Number(process.argv[2])
+if(!Number.isSafeInteger(mesa)||mesa<1||mesa>9999)throw Error('Invalid table')
+const join=' JOIN dbo.Comandas_Cabecera C ON C.Tipo=L.Tipo AND C.Salon_Barra=L.Salon_Barra AND C.Numero_Referencia=L.Numero_Referencia AND C.Terminal=L.Terminal WHERE C.Mesa=@mesa AND C.Salon_Barra=1 AND C.Tipo=1'
+async function main(){
+ const pool=await new sql.ConnectionPool({...cfg,requestTimeout:10000,connectionTimeout:7000}).connect()
+ try{
+  const q=(query)=>pool.request().input('mesa',sql.Int,mesa).query('SET LOCK_TIMEOUT 1500; '+query)
+  const headers=(await q('SELECT Numero_Referencia AS reference,Terminal AS terminal,Total_Comanda AS total,Num_Comanda_Cocina AS kitchen FROM dbo.Comandas_Cabecera WHERE Mesa=@mesa AND Salon_Barra=1 AND Tipo=1')).recordset
+  if(headers.length>1)throw Error('Ambiguous BDP table')
+  const lines=(await q('SELECT L.Linea AS line,L.PLU AS plu,L.Descripcion AS name,L.Unidades AS qty,L.Precio AS price,L.Total_Linea AS total,L.Numero_Proporcion AS portion,L.Es_Proporcion AS isPortion,L.Uds_Impre_Cocina AS printed FROM dbo.Comandas_Lineas L'+join+' ORDER BY L.Linea')).recordset
+  const notes=(await q('SELECT L.Linea_Comandas AS parent,L.Linea AS line,L.Codigo AS code,L.Descripcion AS name,L.Unidades AS qty,L.Tipo_Desglose AS kind,L.Linea_Desglose AS subline FROM dbo.Comandas_Comentarios L'+join)).recordset
+  const extras=(await q('SELECT L.Linea_Comandas AS parent,L.Linea AS line,L.PLU AS plu,L.Descripcion AS name,L.Unidades AS qty,L.Precio AS price,L.Total_Linea AS total,L.Tipo_Desglose AS kind,L.Linea_Desglose AS subline FROM dbo.Comandas_Suplementos L'+join)).recordset
+  const menus=(await q('SELECT L.Linea_Comanda AS parent,L.Linea AS line,L.PLU AS plu,L.Unidades AS qty,L.IndexGrupo AS groupIndex,L.Suplemento AS price FROM dbo.Comandas_Menus L'+join)).recordset
+  const catalog=(await q('SELECT Codigo AS plu,Descripcion AS name,PVP1 AS price,Descripcion_Proporcion_1 AS whole,Descripcion_Proporcion_2 AS half,PVP1_Proporcion_2 AS halfPrice,Es_Activar_Proporcion_2 AS halfEnabled,CodigoAsocMenu AS menu FROM dbo.Articulos WHERE Codigo>0')).recordset
+  console.log(JSON.stringify({mesa,headers,lines,notes,extras,menus,catalog}))
+ }finally{await pool.close()}
+}
+main().catch(e=>{console.error('NATIVE_SNAPSHOT_FAILED',e.message);process.exitCode=1})

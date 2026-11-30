@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type TouchEvent, type MouseEvent } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
+import { normalizeHandyText, parseNativeDraft, requiresNativeDraft, splitHandyNotes } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, ChevronUp, LayoutGrid, Search, Pencil, MessageSquarePlus } from 'lucide-react'
 import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
@@ -22,7 +23,7 @@ const modifiedLine=(line:Line)=>!!line.note?.trim()||!!line.extras?.length
 function toggleComment(note:string,option:string,max:number){const lines=note.split('\n').map(s=>s.trim()).filter(Boolean);const next=(lines.includes(option)?lines.filter(s=>s!==option):[...lines,option]).join('\n');return next.length<=max?next:note}
 const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrantes',principal:'Principales',guarnicion:'Guarniciones'}
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
-type Status={ready:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
+type Status={ready:boolean;nativeReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
 type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en Handy',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
@@ -126,10 +127,11 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const plateConfig=catalog?.platoMarbella
   const hasPlate=items.some(x=>x.plu===BDP_MARBELLA_PLU||x.choices)
   const plateComplete=!!plateConfig&&isBdpMarbellaComplete(plateChoices,plateConfig)
-  const hasHalf=items.some(x=>x.portion==='medio')
   const extraUnitPrice=(line:Line)=>(line.extras??[]).reduce((sum,x)=>sum+(Number(byId.get(x.plu)?.precio_base)||0)*x.quantity,0)
   const total=items.reduce((sum,x)=>sum+((Number(x.portion==='medio'?byId.get(x.plu)?.medio_price:byId.get(x.plu)?.precio_base)||0)+extraUnitPrice(x))*x.quantity,0)
-  const hasModifiers=!!generalNote.trim()||items.some(modifiedLine)
+  let nativeIssue=''
+  let needsNative=false
+  if(!hasPlate){try{needsNative=requiresNativeDraft(parseNativeDraft(items,generalNote))}catch(e){nativeIssue=e instanceof Error?e.message:'Comanda inválida'}}
   const extrasRootIds=new Set(categories.filter(c=>c.parentId===null&&c.name.trim().toLocaleLowerCase('es')==='extras').map(c=>c.id))
   const extraIds=new Set(categories.filter(c=>extrasRootIds.has(c.id)||(c.parentId!==null&&extrasRootIds.has(c.parentId))).flatMap(c=>c.products))
   const extraProducts=products.filter(p=>extraIds.has(p.id)&&Number(p.precio_base)>0)
@@ -176,7 +178,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const displayName=(p:Product)=>p.id===BDP_MARBELLA_PLU?'Plato Marbella':p.display_name??p.nombre
   const current=status?.job
   const finished=current&&['confirmed','rejected','expired'].includes(current.status)
-  const canSend=!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&!hasHalf&&!hasPlate&&!hasModifiers
+  const canSend=!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&!hasPlate&&!nativeIssue&&(!needsNative||!!status?.nativeReady)
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
@@ -212,7 +214,9 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     const additional=editLine.extras.reduce((n,x)=>n+x.quantity,0)
     const previous=(target.extras??[]).reduce((n,x)=>n+x.quantity,0)
     if(units+(additional-previous)*count>20){toast.error('Máximo 20 unidades en el piloto');return}
-    const note=editLine.note.trim()
+    const note=editLine.note.split(/\r?\n/).map(normalizeHandyText).filter(Boolean).join('\n')
+    try{splitHandyNotes(note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}
+    if(note!==editLine.note.trim())toast.message('Comentario adaptado a los caracteres compatibles con Handy')
     const extras=editLine.extras.filter(x=>x.quantity>0)
     setItems(old=>old.flatMap(line=>{
       if(lineKey(line)!==editLine.key)return [line]
@@ -317,7 +321,8 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     const target=event.target instanceof Element?event.target:null
     if(!target?.closest('button'))setOrderExpanded(true)
   }
-  const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{(hasHalf||hasPlate||hasModifiers)&&<span role="status" title="El envío de estas opciones está pendiente de validar en Handy. No se enviará una comanda incompleta." className={styles.orderHalfWarning}>{hasModifiers?'Notas/extras asociados: envío pendiente':hasPlate?'Plato Marbella: envío pendiente de validar':'Medias no enviables a Handy'}</span>}</span>
+  const nativeWarning=hasPlate?'Plato Marbella: falta asociar menú BDP':nativeIssue||((needsNative&&!status?.nativeReady)?'Agente nativo no disponible':'')
+  const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{nativeWarning&&<span role="status" title={nativeWarning} className={styles.orderHalfWarning}>{nativeWarning}</span>}</span>
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
       <div className={`${styles.orderHost} flex h-full min-h-0 w-full flex-col gap-1.5`}>
@@ -434,10 +439,10 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           </div>
         </footer>
       </div>
-      <Modal open={editGeneral} onClose={()=>setEditGeneral(false)} title="Comentario general" variant="compact" instance="bdp-general-note" footer={<Button type="button" variant="primary" instance="bdp-save-general-note" disabled={locked} onClick={()=>{setGeneralNote(noteDraft.trim());setEditGeneral(false)}}>Guardar</Button>}>
+      <Modal open={editGeneral} onClose={()=>setEditGeneral(false)} title="Comentario general" variant="compact" instance="bdp-general-note" footer={<Button type="button" variant="primary" instance="bdp-save-general-note" disabled={locked} onClick={()=>{const note=normalizeHandyText(noteDraft.replace(/\r?\n/g,' / '));try{parseNativeDraft([],note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}if(note!==noteDraft.trim())toast.message('Comentario adaptado a Handy');setGeneralNote(note);setEditGeneral(false)}}>Guardar</Button>}>
         <div className={styles.commentChips}>{catalog?.generalCommentOptions?.map(note=><button type="button" key={note} aria-pressed={noteDraft.split('\n').includes(note)} onClick={()=>setNoteDraft(old=>toggleComment(old,note,500))}>{note}</button>)}</div>
-        <textarea className={styles.modifierInput} rows={4} maxLength={500} placeholder="Observaciones para barra y cocina…" value={noteDraft} onChange={event=>setNoteDraft(event.target.value)}/>
-        <p className={styles.plateNotice}>La anotación queda en esta comanda. Envío a Handy pendiente de validación.</p>
+        <textarea className={styles.modifierInput} rows={4} maxLength={120} placeholder="Observaciones para barra y cocina…" value={noteDraft} onChange={event=>setNoteDraft(event.target.value)}/>
+        <p className={styles.plateNotice}>Aviso nativo para barra y cocina después de confirmar la comanda. El texto se adapta a los caracteres compatibles con Handy.</p>
       </Modal>
       <Modal open={editLine!==null} onClose={()=>setEditLine(null)} title="Editar producto" variant="compact" instance="bdp-line-editor" footer={<Button type="button" variant="primary" instance="bdp-save-line" disabled={locked} onClick={saveLineEditor}>Guardar</Button>}>
         {editLine&&(()=>{const target=items.find(x=>lineKey(x)===editLine.key);if(!target)return null;return <div className={styles.modifierEditor}>
@@ -446,14 +451,14 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           <label>Comentario</label><div className={styles.commentChips}>{byId.get(target.plu)?.commentOptions?.map(note=><button type="button" key={note} aria-pressed={editLine.note.split('\n').includes(note)} onClick={()=>setEditLine(old=>old?{...old,note:toggleComment(old.note,note,250)}:old)}>{note}</button>)}</div><textarea className={styles.modifierInput} rows={3} maxLength={250} value={editLine.note} placeholder="Observación de este producto…" onChange={e=>setEditLine(old=>old?{...old,note:e.target.value}:old)}/>
           <strong>Suplementos por unidad</strong>
           {extraProducts.filter(p=>p.id!==target.plu).map(p=>{const qty=editLine.extras.find(x=>x.plu===p.id)?.quantity??0;return <div key={p.id} className={styles.modifierExtra}><span>{displayName(p)} · {money(Number(p.precio_base))}</span><button type="button" disabled={qty===0} onClick={()=>setEditLine(old=>old?{...old,extras:old.extras.flatMap(x=>x.plu!==p.id?[x]:x.quantity>1?[{...x,quantity:x.quantity-1}]:[])}:old)}>−</button><span>{qty}</span><button type="button" disabled={qty>=20} onClick={()=>setEditLine(old=>old?{...old,extras:qty>0?old.extras.map(x=>x.plu===p.id?{...x,quantity:x.quantity+1}:x):[...old.extras,{plu:p.id,quantity:1}]}:old)}>+</button></div>})}
-          <p className={styles.plateNotice}>Comentarios y suplementos asociados: envío a Handy pendiente de validación.</p>
+          <p className={styles.plateNotice}>Los comentarios de más de 40 caracteres se dividen en varias líneas. En el piloto, una unidad modificada por artículo y ración en cada envío.</p>
         </div>})()}
       </Modal>
       <Modal open={extraPicker!==null} onClose={()=>setExtraPicker(null)} title={extraPicker?displayName(extraPicker):'Suplemento'} variant="compact" instance="bdp-extra-target">
         {extraPicker&&<div className={styles.modifierEditor}>
           <Button type="button" variant="secondary" instance="bdp-extra-general" disabled={locked} onClick={()=>{change(extraPicker.id,1);setExtraPicker(null)}}>A la cuenta general</Button>
           {items.filter(line=>!extraIds.has(line.plu)).map(line=><Button key={lineKey(line)} type="button" variant="secondary" instance="bdp-extra-line" disabled={locked} onClick={()=>addExtraToLine(extraPicker,line)}>{line.quantity>1?'Una unidad de ':''}{byId.get(line.plu)?displayName(byId.get(line.plu)!):'PLU '+line.plu}{line.portion==='medio'?' · Medio':''}{line.note?' · '+line.note:''}{line.extras?.length?' · '+line.extras.map(e=>byId.get(e.plu)?displayName(byId.get(e.plu)!):'PLU '+e.plu).join(', '):''}</Button>)}
-          <p className={styles.plateNotice}>Los suplementos asociados todavía no se pueden enviar a Handy.</p>
+          <p className={styles.plateNotice}>El suplemento se registra como artículo asociado y su importe se suma a la línea.</p>
         </div>}
       </Modal>
       <Modal open={platePicker} onClose={()=>setPlatePicker(false)} title="Plato Marbella" variant="compact" instance="bdp-plato-marbella" footer={<Button type="button" variant="primary" instance="bdp-plato-confirm" disabled={!plateComplete||locked} onClick={confirmPlate}>Añadir</Button>}>

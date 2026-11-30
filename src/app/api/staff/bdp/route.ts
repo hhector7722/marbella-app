@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
+import { BDP_NATIVE_PORTIONS, NATIVE_VERSION_MARKER, nativeBasePrice, parseNativeDraft, requiresNativeDraft } from '@/lib/staff/bdp-native-order'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { isMasterDashboardUser } from '@/lib/master-dashboard'
@@ -28,11 +30,7 @@ function isFresh(state: {ready?:boolean;checked_at?:string}|null) {
   const age=Date.now()-Date.parse(state?.checked_at??'')
   return state?.ready===true && Number.isFinite(age) && age>=-5000 && age<15000
 }
-type InputLine={plu:number;quantity:number;portion?:'entero'|'medio';choices?:unknown;note?:unknown;extras?:unknown}
-// Verified against BDP Articulos.PVP1_Proporcion_2 on 2026-11-28.
-// Preview-only snapshot: half-portion submission stays disabled until the
-// official Handy proportion selection and live price reconciliation are verified.
-const verifiedHalfPrices:Readonly<Record<number,number>>={79:3.4,80:3.4,81:4.2,83:4,84:3.4,94:3.5,95:7.3,96:3.5,97:3.5,98:4.4,99:3.2,100:3.4,101:4.6,102:3.4,103:4,104:4,215:4.2}
+type InputLine={plu:number;quantity:number;requestHash?:string;native?:number}
 // Read-only snapshot of Tpv_ComentariosPerfil and Articulos.Codigo_Perfil_Comentario, 2026-11-30.
 // These suggestions are drafts; they are not yet sent to Handy.
 const commentProfile1=["Sense tomaquet","Sense formatge","Sense pebrot","Sense olives","Sense salsa","Para llevar","x emportar","Salsa a part","Amb tomaquet","Extra Salsa brava","Per emportar","Sense gel","Amb gel","Calent","Descafeinat","En got","Curt","Llarg","Sense got / copa","No fer","Amb llimona","Avena","Amg got","Natural","Fred","Poc fet","Punt menys","Punt mes","Molt fet","Sense llimona","Per compartir","Formatge rallat","Sense sal","Sense amanir","Dos gots","Compte taula"]
@@ -55,9 +53,9 @@ async function catalog(database:ReturnType<typeof db>) {
   const byPlu=new Map(rows.map(row=>[row.articulo_id,row]))
   const products=((a.data??[]) as CatalogLine[]).map(p=>{
     const row=byPlu.get(p.id)
-    return {...p,display_name:row?.carta_nombre_es?.trim()||row?.carta_nombre||p.nombre,photo_url:row?.photo_url??null,carta_photo_scale:row?.carta_photo_scale??null,
+    return {...p,precio_base:nativeBasePrice(p.id,Number(p.precio_base)),display_name:row?.carta_nombre_es?.trim()||row?.carta_nombre||p.nombre,photo_url:row?.photo_url??null,carta_photo_scale:row?.carta_photo_scale??null,
       category_parent_name:row?.category_parent_name??null,sort_order:row?.sort_order??null,
-      medio_price:verifiedHalfPrices[p.id]??null,commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
+      medio_price:BDP_NATIVE_PORTIONS[p.id]?.halfPrice??null,commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
   })
   const categories=(config.data.categories as MobileCategory[]).map(category=>{
     const ids=[...category.products,...(config.data.categories as MobileCategory[]).filter(x=>x.parentId===category.id).flatMap(x=>x.products)]
@@ -94,7 +92,7 @@ export async function GET(req:Request) {
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={ready:isFresh(state.data),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
+    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -109,49 +107,58 @@ export async function POST(req:Request) {
     if(!user)return response({error:'No autorizado'},401)
     const input=await req.json() as {requestKey?:unknown;tableNumber?:unknown;items?:unknown;generalNote?:unknown}
     if(typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999||!Array.isArray(input.items)||!input.items.length||input.items.length>20)return response({error:'Comanda inválida'},400)
-    if(input.generalNote!==undefined&&(typeof input.generalNote!=='string'||input.generalNote.trim()))return response({error:'Los comentarios generales aún no se pueden enviar a Handy.'},400)
+    let draft:ReturnType<typeof parseNativeDraft>
+    try{draft=parseNativeDraft(input.items,input.generalNote)}catch(e){return response({error:e instanceof Error?e.message:'Comanda inválida'},400)}
+    const native=requiresNativeDraft(draft)
+    const requestHash=createHash('sha256').update(JSON.stringify({table:input.tableNumber,draft})).digest('hex')
     const lines=new Map<number,number>()
-    for(const row of input.items as InputLine[]) {
-      if(!row||typeof row.plu!=='number'||!Number.isSafeInteger(row.plu)||row.plu<1||typeof row.quantity!=='number'||!Number.isSafeInteger(row.quantity)||row.quantity<1||row.quantity>20)return response({error:'Producto o cantidad inválidos'},400)
-      if((row.note!==undefined&&(typeof row.note!=='string'||row.note.trim()))||(row.extras!==undefined&&(!Array.isArray(row.extras)||row.extras.length>0)))return response({error:'Los comentarios y suplementos asociados aún no se pueden enviar a Handy. No se ha enviado la comanda.'},400)
-      if(row.plu===BDP_MARBELLA_PLU||row.choices!==undefined)return response({error:'El envío de Plato Marbella con sus tres componentes aún no está validado en Handy. No se ha enviado la comanda.'},400)
-      if(row.portion!==undefined&&row.portion!=='entero')return response({error:'El envío de medias raciones aún no está validado en Handy. No se ha enviado la comanda.'},400)
-      lines.set(row.plu,(lines.get(row.plu)??0)+row.quantity)
+    for(const row of draft.lines)lines.set(row.plu,(lines.get(row.plu)??0)+row.quantity)
+    const sameRequest=(old:unknown,table:unknown)=>{
+      if(table!==input.tableNumber||!Array.isArray(old))return false
+      if(native)return old.length>0&&old[0]?.native===2&&old[0]?.requestHash===requestHash
+      return old.length===lines.size&&old.every((x:InputLine)=>!x.native&&lines.get(x.plu)===x.quantity)
     }
-    if([...lines.values()].reduce((a,b)=>a+b,0)>20)return response({error:'Máximo 20 unidades por comanda durante la fase inicial'},400)
     const database=db()
     const existing=await database.from('bdp_handy_jobs').select('id,status,table_number,items,result').eq('request_key',input.requestKey).eq('created_by',user.id).maybeSingle()
     if(existing.error)throw existing.error
     if(existing.data) {
-      const old=existing.data.items as InputLine[]
-      if(existing.data.table_number!==input.tableNumber||old.length!==lines.size||old.some(x=>lines.get(x.plu)!==x.quantity))return response({error:'Esta petición ya está asociada a otra comanda'},409)
+      if(!sameRequest(existing.data.items,existing.data.table_number))return response({error:'Esta petición ya está asociada a otra comanda'},409)
       return response({job:existing.data})
     }
+    const ids=[...new Set([...lines.keys(),...draft.lines.flatMap(x=>x.extras.map(e=>e.plu))])]
     const [plan,state,products]=await Promise.all([
       database.from('staff_floorplans').select('published').eq('id','principal').maybeSingle(),
-      database.from('bdp_handy_agent_state').select('ready,checked_at').eq('id',true).maybeSingle(),
-      database.from('bdp_articulos').select('id,nombre,precio_base').in('id',[...lines.keys()]).gt('precio_base',0),
+      database.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle(),
+      database.from('bdp_articulos').select('id,nombre,precio_base').in('id',ids).gt('precio_base',0),
     ])
     if(plan.error||state.error||products.error)throw new Error('BDP preflight unavailable')
     const published=plan.data?.published as {tables?:{number?:number}[]}|null
-    // The published plan enables the pilot; it is not a registry of every BDP table.
-    // Manual numbers use the same authenticated, bounded and reconciled Handy flow.
     if(!Array.isArray(published?.tables))return response({error:'Plano no publicado'},400)
     if(!published.tables.some(t=>t.number===input.tableNumber)&&input.tableNumber>999)return response({error:'Número fuera del rango configurado en BDP'},400)
     if(!isFresh(state.data))return response({error:'El agente Handy no está disponible. No se ha enviado la comanda.'},503)
+    if(native&&!String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER))return response({error:'El agente Handy aún no anuncia compatibilidad con raciones y modificadores.'},503)
     const byId=new Map((products.data??[]).map(p=>[p.id,p]))
-    if([...lines.keys()].some(id=>!byId.has(id)))return response({error:'Uno de los productos no está disponible'},400)
-    const items=[...lines].sort(([a],[b])=>a-b).map(([plu,quantity])=>{
-      const product=byId.get(plu)!
-      return {plu,quantity,name:product.nombre,price:Number(product.precio_base)}
-    })
-    if(items.some(x=>!Number.isFinite(x.price)||x.price<=0))return response({error:'Precio BDP inválido'},400)
+    if(ids.some(id=>!byId.has(id)))return response({error:'Uno de los productos no está disponible'},400)
+    const validPrice=(p:number)=>Number.isFinite(p)&&p>0
+    const basePrice=(plu:number)=>nativeBasePrice(plu,Number(byId.get(plu)?.precio_base))
+    if(ids.some(id=>!validPrice(basePrice(id))))return response({error:'Precio BDP inválido'},400)
+    // v2 deliberately omits the legacy 'price' field: an old agent will
+    // reject before touching Handy, not silently lose modifiers.
+    const items=native?draft.lines.map((line,i)=>{
+      const p=byId.get(line.plu)!
+      const proportions=BDP_NATIVE_PORTIONS[line.plu]
+      const unitPrice=line.portion==='medio'?proportions.halfPrice:basePrice(line.plu)
+      return {native:2,plu:line.plu,quantity:line.quantity,name:p.nombre,portion:line.portion,portionDialog:!!proportions,
+        nativeLabel:proportions?(line.portion==='medio'?proportions.half:proportions.whole):p.nombre.trim(),unitPrice,
+        notes:line.notes,extras:line.extras.map(e=>({plu:e.plu,quantity:e.quantity,name:byId.get(e.plu)!.nombre.trim(),unitPrice:basePrice(e.plu)})),
+        ...(i===0?{requestHash,...(draft.generalNote?{generalNote:draft.generalNote}:{})}:{})}
+    }):[...lines].sort(([a],[b])=>a-b).map(([plu,quantity])=>({plu,quantity,name:byId.get(plu)!.nombre,price:basePrice(plu)}))
     const {data,error}=await database.from('bdp_handy_jobs').insert({
       request_key:input.requestKey,created_by:user.id,table_number:input.tableNumber,items
     }).select('id,status,table_number,items,result').single()
     if(error?.code==='23505') {
       const retry=await database.from('bdp_handy_jobs').select('id,status,table_number,items,result').eq('request_key',input.requestKey).eq('created_by',user.id).maybeSingle()
-      if(retry.data&&retry.data.table_number===input.tableNumber&&Array.isArray(retry.data.items)&&retry.data.items.length===lines.size&&retry.data.items.every((x:InputLine)=>lines.get(x.plu)===x.quantity))return response({job:retry.data})
+      if(retry.data&&sameRequest(retry.data.items,retry.data.table_number))return response({job:retry.data})
       return response({error:'Hay otra comanda pendiente o con resultado incierto. No se ha enviado una nueva.'},409)
     }
     if(error||!data)throw error??new Error('Queue insert failed')
