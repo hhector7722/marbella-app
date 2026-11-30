@@ -25,6 +25,18 @@ function validateSnapshot(s,mesa){
  return s
 }
 const total=s=>MONEY(s.headers[0]?.total??0)
+function validateCatalog(s,items){
+ if(!Array.isArray(s.catalog))throw Error('Missing live BDP catalog')
+ const byId=new Map(s.catalog.map(p=>[Number(p.plu),p]))
+ for(const item of items){
+  const p=byId.get(item.plu)
+  if(!p||!same(p.name,item.name)||Number(p.menu)>0)throw Error('Artículo BDP distinto del catálogo: '+item.name)
+  const half=item.portion==='medio'
+  const label=item.portionDialog?(half?p.half:(String(p.whole??'').trim()||p.name)):p.name
+  if(half&&!p.halfEnabled||item.portionDialog!==!!p.halfEnabled||!same(label,item.nativeLabel)||MONEY(half?p.halfPrice:p.price)!==MONEY(item.unitPrice))throw Error('Precio o proporción de BDP desactualizado: '+item.name)
+  for(const e of item.extras){const x=byId.get(e.plu);if(!x||!same(x.name,e.name)||MONEY(x.price)!==MONEY(e.unitPrice))throw Error('Precio de suplemento BDP desactualizado: '+e.name)}
+ }
+}
 function bag(s){
  const m=new Map()
  for(const l of s.lines){const key=actualKey(l,s);m.set(key,(m.get(key)||0)+Number(l.qty))}
@@ -204,6 +216,7 @@ function makeExecutor(ctx){
    checkedNativeJob(job)
    if(!readiness().ready)return {status:'rejected',detail:'Handy no disponible antes de iniciar'}
    const mesa=job.table_number,before=snap(mesa),items=[...job.items].sort((a,b)=>Number(modified(b))-Number(modified(a)))
+   validateCatalog(before,items)
    // Reject before opening if there is already an indistinguishable product.
    for(const x of items.filter(modified))if(before.lines.some(l=>same(l.name,x.nativeLabel)))throw Error('Ya existe una línea indistinguible: '+x.nativeLabel)
    let amount=total(before)
@@ -234,4 +247,4 @@ function makeExecutor(ctx){
  }
  return executeNative
 }
-module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,uiRows,makeExecutor}
+module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,uiRows,makeExecutor}
