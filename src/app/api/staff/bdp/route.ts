@@ -33,6 +33,13 @@ type InputLine={plu:number;quantity:number;portion?:'entero'|'medio';choices?:un
 // Preview-only snapshot: half-portion submission stays disabled until the
 // official Handy proportion selection and live price reconciliation are verified.
 const verifiedHalfPrices:Readonly<Record<number,number>>={79:3.4,80:3.4,81:4.2,83:4,84:3.4,94:3.5,95:7.3,96:3.5,97:3.5,98:4.4,99:3.2,100:3.4,101:4.6,102:3.4,103:4,104:4,215:4.2}
+// Read-only snapshot of Tpv_ComentariosPerfil and Articulos.Codigo_Perfil_Comentario, 2026-11-30.
+// These suggestions are drafts; they are not yet sent to Handy.
+const commentProfile1=["Sense tomaquet","Sense formatge","Sense pebrot","Sense olives","Sense salsa","Para llevar","x emportar","Salsa a part","Amb tomaquet","Extra Salsa brava","Per emportar","Sense gel","Amb gel","Calent","Descafeinat","En got","Curt","Llarg","Sense got / copa","No fer","Amb llimona","Avena","Amg got","Natural","Fred","Poc fet","Punt menys","Punt mes","Molt fet","Sense llimona","Per compartir","Formatge rallat","Sense sal","Sense amanir","Dos gots","Compte taula"]
+const commentProfile3=["Amb tomaquet","Extra Salsa brava","Formatge rallat","Molt fet","Punt mes","Punt menys","Poc fet","Salsa a part","Sense amanir","Sense formatge","Sense olives","Sense pebrot","Sense sal","Sense salsa","Para llevar","Sense tomaquet"]
+const commentProfile1Ids=new Set([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,92,94,95,96,97,98,99,100,101,102,103,104,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,132,133,134,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,184,185,186,187,189,190,191,199,200,201,202,203,204])
+const commentProfile3Ids=new Set([207,208,210,215])
+const generalCommentOptions=['Per Emportar','Salsa a part','Sense salsa']
 type CatalogLine={id:number;nombre:string;precio_base:number;departamento_id:number|null}
 async function catalog(database:ReturnType<typeof db>) {
   // The visual catalogue and the BDP articles are independent reads.
@@ -50,7 +57,7 @@ async function catalog(database:ReturnType<typeof db>) {
     const row=byPlu.get(p.id)
     return {...p,display_name:row?.carta_nombre_es?.trim()||row?.carta_nombre||p.nombre,photo_url:row?.photo_url??null,carta_photo_scale:row?.carta_photo_scale??null,
       category_parent_name:row?.category_parent_name??null,sort_order:row?.sort_order??null,
-      medio_price:verifiedHalfPrices[p.id]??null}
+      medio_price:verifiedHalfPrices[p.id]??null,commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
   })
   const categories=(config.data.categories as MobileCategory[]).map(category=>{
     const ids=[...category.products,...(config.data.categories as MobileCategory[]).filter(x=>x.parentId===category.id).flatMap(x=>x.products)]
@@ -70,7 +77,7 @@ async function catalog(database:ReturnType<typeof db>) {
   const platoMarbella:BdpMarbellaConfig|null=grouped.menuPriceArticuloId===BDP_MARBELLA_PLU&&available.has(BDP_MARBELLA_PLU)&&BDP_MARBELLA_SLOTS.every(slot=>options[slot].length>0)
     ?{launcherId:BDP_MARBELLA_PLU,options,componentIds:[...new Set(pmRows.filter(row=>row.articulo_id!==BDP_MARBELLA_PLU&&Number(row.precio)===0).map(row=>row.articulo_id))]}
     :null
-  return {products,categories,revision:config.data.revision,platoMarbella}
+  return {products,categories,revision:config.data.revision,platoMarbella,generalCommentOptions}
 }
 export async function GET(req:Request) {
   try {

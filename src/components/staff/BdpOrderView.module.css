@@ -74,7 +74,7 @@
 }
 .quantityControls {
   display: grid;
-  grid-template-columns: minmax(var(--bdp-controls-height), 1fr) minmax(0, 1fr) minmax(var(--bdp-controls-height), 1fr);
+  grid-template-columns: minmax(var(--bdp-control-row-height), 1fr) minmax(0, 1fr) minmax(var(--bdp-control-row-height), 1fr);
   height: var(--bdp-controls-height);
   background: rgb(255 255 255 / .96);
   border-radius: 7px;
@@ -82,8 +82,8 @@
 .controls > button {
   display: grid;
   place-items: center;
-  min-width: var(--bdp-controls-height);
-  height: var(--bdp-controls-height);
+  min-width: var(--bdp-control-row-height);
+  height: var(--bdp-control-row-height);
   padding: 0 4px;
   border: 0;
   border-radius: 6px;
@@ -572,3 +572,13 @@ button.orderHeading:focus-visible {
 .modifierExtra>span:first-child{text-align:left}
 .modifierExtra>button{height:30px;border:0;border-radius:6px;background:#dcefe1;color:#215c3d;font-weight:700}
 .modifierExtra>button:disabled{opacity:.4}
+
+/* Raciones independientes: ½ y 1 con sus propios contadores. */
+.dualControls{display:grid;grid-template-rows:repeat(2,minmax(0,1fr));gap:2px;align-items:stretch}
+.dualRow{display:grid;grid-template-columns:12px minmax(14px,1fr) minmax(12px,1fr) minmax(14px,1fr);gap:2px;align-items:center;min-width:0}
+.dualLabel{font-size:10px;font-weight:700;color:#15324e;text-align:center}
+.dualRow>button{height:var(--bdp-control-row-height);min-width:0;display:grid;place-items:center;border:0;border-radius:4px;padding:0;line-height:1;font-size:12px;font-weight:700;background:#c7e7d2;color:#215c3d;pointer-events:auto;touch-action:manipulation}
+.dualRow>button[data-action='remove']{background:#f3d3d5;color:#9f2935}
+.dualRow>button:disabled{opacity:.35}
+
+.commentChips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}.commentChips>button{border:1px solid #d5dee5;border-radius:12px;background:transparent;color:#173a50;padding:4px 7px;font-size:11px;line-height:1.2}.commentChips>button[aria-pressed='true']{background:#dcefe1;border-color:#22824d;color:#215c3d}
