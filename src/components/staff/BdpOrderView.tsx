@@ -44,6 +44,24 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const [error,setError]=useState('')
   const submitting=useRef(false)
   const productViewport=useRef<HTMLDivElement>(null)
+  const orderPanel=useRef<HTMLElement>(null)
+  // Reserve scroll clearance, not layout space. Keep product sizing stable on expansion.
+  const [orderSpace,setOrderSpace]=useState({current:112,collapsed:112})
+  useLayoutEffect(()=>{
+    const panel=orderPanel.current
+    if(!panel)return
+    const measure=()=>{
+      const clearance=panel.offsetHeight+12
+      setOrderSpace(old=>{
+        const collapsed=expandedOrder?old.collapsed:clearance
+        return old.current===clearance&&old.collapsed===collapsed?old:{current:clearance,collapsed}
+      })
+    }
+    measure()
+    const observer=new ResizeObserver(measure)
+    observer.observe(panel)
+    return()=>observer.disconnect()
+  },[expandedOrder])
   const [viewport,setViewport]=useState({width:0,height:0})
   useLayoutEffect(()=>{
     const element=productViewport.current
@@ -121,7 +139,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     return !term||normalize(name).includes(term)||normalize(p.nombre).includes(term)||String(p.id)===term?[p]:[]
   })
   useEffect(()=>{productViewport.current?.scrollTo({top:0,behavior:'auto'})},[active,activeChild,term])
-  const grid=calculateBdpGrid(filtered.length,viewport.width||360,viewport.height||540,filtered.some(p=>Number(p.medio_price)>0))
+  const grid=calculateBdpGrid(filtered.length,viewport.width||360,Math.max(1,(viewport.height||540)-orderSpace.collapsed),filtered.some(p=>Number(p.medio_price)>0))
   const gridStyle:CSSProperties={
     gridTemplateColumns:'repeat('+grid.columns+',minmax(0,1fr))',
     gridAutoRows:grid.rowHeight+'px',gap:grid.gap+'px',
@@ -210,7 +228,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{(hasHalf||hasPlate)&&<span role="status" title="El envío de estas opciones está pendiente de validar en Handy. No se enviará una comanda incompleta." className={styles.orderHalfWarning}>{hasPlate?'Plato Marbella: envío pendiente de validar':'Medias no enviables a Handy'}</span>}</span>
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
-      <div className="flex h-full min-h-0 w-full flex-col gap-1.5">
+      <div className={`${styles.orderHost} flex h-full min-h-0 w-full flex-col gap-1.5`}>
         <header className="relative z-40 grid w-full shrink-0 grid-cols-[minmax(68px,1fr)_minmax(0,2fr)_minmax(68px,1fr)] items-center gap-1">
           <div className="flex min-w-0 items-center justify-start">
             <button type="button" onClick={goBack} className="flex h-11 w-8 shrink-0 items-center justify-center text-white" aria-label="Volver"><ArrowLeft size={22}/></button>
@@ -251,7 +269,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
         </nav>}
         <div ref={productViewport} aria-busy={catalogLoading} className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
           {!catalog&&catalogLoading?<div className="flex h-full items-center justify-center text-white" role="status" aria-label="Cargando productos"><LoadingSpinner size="lg"/></div>:!catalog?<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-white/80" role="alert"><p className="text-sm">{catalogError||'No se pudo cargar el catálogo'}</p><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>:
-          <div>
+          <div style={{paddingBottom:orderSpace.current}}>
               <div className={styles.grid} style={gridStyle} data-design-exception="product-grid:densidad adaptativa del comandero según productos y viewport">
                 {filtered.map(p=>{
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
@@ -288,7 +306,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
               {catalogError&&<div className="flex items-center justify-center gap-2 py-2 text-xs text-rose-200" role="alert"><span>No se pudo actualizar el catálogo.</span><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>}
           </div>}
         </div>
-        <footer className={styles.orderPanel} data-expanded={expandedOrder} aria-label="Comanda actual">
+        <footer ref={orderPanel} className={styles.orderPanel} data-expanded={expandedOrder} aria-label="Comanda actual">
           {canExpandOrder?<button type="button" className={styles.orderHeading} aria-expanded={expandedOrder} aria-controls={`bdp-order-lines-${tableNumber}`} onClick={()=>setOrderExpanded(open=>!open)}>
             {orderHeadingContent}
             <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':items.length>orderPreviewCount?`Ver ${items.length-orderPreviewCount} más`:'Ver detalle'}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
@@ -302,7 +320,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
               return <li key={line.plateKey??`${line.plu}-${line.portion??'entero'}`} className={styles.orderLine}>
                 <span className={styles.orderLineQuantity}>{line.quantity}×</span>
                 <span className={styles.orderLineName} title={name+portion}>{name}<span className={styles.orderPortion}>{portion}</span></span>
-                <span className={styles.orderUnitPrice} aria-label={Number.isFinite(price)&&price>0?'Precio unitario '+money(price):'Precio unitario no disponible'}>{Number.isFinite(price)&&price>0?money(price):'—'}</span>
+                {line.quantity>1&&Number.isFinite(price)&&price>0&&money(price)!==money(price*line.quantity)&&<span className={styles.orderUnitPrice} aria-label={'Precio unitario '+money(price)}>{money(price)}</span>}
                 <span className={styles.orderLinePrice} aria-label={Number.isFinite(price)&&price>0?'Total de línea '+money(price*line.quantity):'Total no disponible'}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
               </li>
             })}
