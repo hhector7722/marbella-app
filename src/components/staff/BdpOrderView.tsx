@@ -277,14 +277,14 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                   const choosingPortion=portionPicker?.product.id===p.id&&!locked
                   const portionDelta=choosingPortion?(portionPicker?.delta??1):1
                   return <div key={p.id} className={styles.saleCard}>
-                    <button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa es el objetivo principal de selección"/>
+                    {quantity===0&&<button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>}
                     <div className={styles.photo}>
                       <div className={styles.imageFrame}>
                         <div className={styles.imageInner}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
                       </div>
-                      <div data-design-exception="tactil:controles secundarios compactos de 18 a 20 px; la ficha completa permite añadir" className={`${styles.controls} ${choosingPortion?styles.portionControls:quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={choosingPortion?(portionDelta<0?'Quitar ':'Añadir ')+'ración de '+p.nombre:'Unidades de '+p.nombre}>
+                      <div data-design-exception="tactil:controles secundarios compactos de 18 a 20 px; la ficha completa permite añadir la primera unidad" className={`${styles.controls} ${choosingPortion?styles.portionControls:quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={choosingPortion?(portionDelta<0?'Quitar ':'Añadir ')+'ración de '+p.nombre:'Unidades de '+p.nombre}>
                         {choosingPortion?(['entero','medio'] as const).map(portion=>{
                           const selected=quantityOf(p.id,portion)
                           return <button key={portion} type="button" data-action={portionDelta<0?'portion-remove':'portion-add'} disabled={locked||unavailable||(portionDelta<0&&selected===0)} aria-label={(portionDelta<0?'Quitar ':'Añadir ')+portion+' de '+displayName(p)} onClick={()=>{change(p.id,portionDelta,portion);setPortionPicker(null)}}>{portion==='entero'?'Entero':'Medio'}</button>
