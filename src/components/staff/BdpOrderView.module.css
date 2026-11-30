@@ -37,6 +37,11 @@
   align-items: center;
   justify-content: center;
 }
+/* Drinks get slightly more breathing room, without changing the photo slot. */
+.drinkImage {
+  transform: scale(.88);
+  transform-origin: center;
+}
 .imageInner img {
   display: block;
   width: 100%;
