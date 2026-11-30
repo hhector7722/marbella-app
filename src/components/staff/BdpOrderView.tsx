@@ -370,7 +370,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
       </div>
       <Modal open={platePicker} onClose={()=>setPlatePicker(false)} title="Plato Marbella" variant="compact" instance="bdp-plato-marbella" footer={<Button type="button" variant="primary" instance="bdp-plato-confirm" disabled={!plateComplete||locked} onClick={confirmPlate}>Añadir</Button>}>
         {platePicker&&plateConfig&&<div className={styles.plateBuilder}>
-          <div className={styles.plateProgress} aria-live="polite"><span>Selecciona 3 componentes</span><strong>{bdpMarbellaSelectionCount(plateChoices)}/3</strong></div>
+          <div className={styles.plateProgress} aria-live="polite"><span>Dos platos y una guarnición</span><strong>{bdpMarbellaSelectionCount(plateChoices)}/3</strong></div>
           {BDP_MARBELLA_SLOTS.map(slot=><section key={slot} className={styles.plateSection} aria-label={plateLabels[slot]}>
             <p className={styles.plateSectionTitle}>{plateLabels[slot]} <span>{plateChoices[slot].length}/{slot==='entrante'?2:1}</span></p>
             <div className={styles.plateOptions}>
@@ -378,7 +378,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                 const option=byId.get(id)
                 if(!option)return null
                 const selected=plateChoices[slot].includes(id)
-                const unavailable=!selected&&((slot==='entrante'&&plateChoices[slot].length>=2)||(bdpMarbellaSelectionCount(plateChoices)>=3&&(slot==='entrante'||plateChoices[slot].length===0)))
+                const unavailable=!selected&&toggleBdpMarbellaChoice(plateChoices,slot,id)===plateChoices
                 return <button type="button" key={id} aria-pressed={selected} disabled={unavailable} className={styles.plateOption} onClick={()=>setPlateChoices(old=>toggleBdpMarbellaChoice(old,slot,id))}>
                   <span className={styles.plateOptionImage}>{option.photo_url&&<CartaMenuProductPhoto src={option.photo_url} alt="" scale={option.carta_photo_scale} articuloId={id} squareLayout/>}{selected&&<span className={styles.plateSelected}><Check size={12}/></span>}</span>
                   <span>{displayName(option)}</span>
