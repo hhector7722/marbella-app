@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { BDP_NATIVE_PORTIONS, NATIVE_VERSION_MARKER, nativeBasePrice, parseNativeDraft, requiresNativeDraft } from '@/lib/staff/bdp-native-order'
+import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, PACK_VERSION_MARKER, NATIVE_VERSION_MARKER, nativeBasePrice, parseNativeDraft, requiresNativeDraft } from '@/lib/staff/bdp-native-order'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { isMasterDashboardUser } from '@/lib/master-dashboard'
 import { loadEventCartaMenu } from '@/lib/load-event-carta-menu'
 import { BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaConfig, type MobileCategory } from '@/lib/staff/bdp-mobile-catalog'
-import { groupPlatoMarbellaItems, isPlatoMarbellaAffiliatedRow, resolvePlatoMarbellaCategoryId } from '@/lib/carta-plato-marbella'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -63,17 +62,15 @@ async function catalog(database:ReturnType<typeof db>) {
     return {...category,coverPhotoUrl:(category.sourceId?menu?.categoryCoverById[category.sourceId]:null)??ownPhoto??null,
       coverPhotoScale:category.sourceId?menu?.categoryCoverScaleById[category.sourceId]??'m':'m'}
   })
-  const pmCategoryId=menu?resolvePlatoMarbellaCategoryId(menu.menuCategories,rows):null
-  const pmRows=rows.filter(row=>isPlatoMarbellaAffiliatedRow(row,pmCategoryId))
-  const grouped=groupPlatoMarbellaItems(pmRows)
+  // Pack 1 is the real BDP definition. The online menu only supplies images and names.
   const available=new Set(products.map(p=>p.id))
   const options={
-    entrante:grouped.sections.entrante.map(r=>r.articulo_id).filter(id=>available.has(id)),
-    principal:grouped.sections.principal.map(r=>r.articulo_id).filter(id=>available.has(id)),
-    guarnicion:grouped.sections.guarnicion.map(r=>r.articulo_id).filter(id=>available.has(id)),
+    entrante:BDP_PACK_OPTIONS.entrante.filter(id=>available.has(id)),
+    principal:BDP_PACK_OPTIONS.principal.filter(id=>available.has(id)),
+    guarnicion:BDP_PACK_OPTIONS.guarnicion.filter(id=>available.has(id)),
   }
-  const platoMarbella:BdpMarbellaConfig|null=grouped.menuPriceArticuloId===BDP_MARBELLA_PLU&&available.has(BDP_MARBELLA_PLU)&&BDP_MARBELLA_SLOTS.every(slot=>options[slot].length>0)
-    ?{launcherId:BDP_MARBELLA_PLU,options,componentIds:[...new Set(pmRows.filter(row=>row.articulo_id!==BDP_MARBELLA_PLU&&Number(row.precio)===0).map(row=>row.articulo_id))]}
+  const platoMarbella:BdpMarbellaConfig|null=available.has(BDP_MARBELLA_PLU)&&BDP_MARBELLA_SLOTS.every(slot=>options[slot].length>0)
+    ?{launcherId:BDP_MARBELLA_PLU,options,componentIds:[...new Set(Object.values(options).flat().filter(id=>Number(products.find(p=>p.id===id)?.precio_base)===0))]}
     :null
   return {products,categories,revision:config.data.revision,platoMarbella,generalCommentOptions}
 }
@@ -92,7 +89,7 @@ export async function GET(req:Request) {
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
+    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes(PACK_VERSION_MARKER),manageReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[manage-v1]'),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -101,11 +98,36 @@ export async function GET(req:Request) {
   }
 }
 
+async function management(input:Record<string,unknown>,userId:string) {
+  const operation=input.operation
+  if(!['inspect','cancel-line','cancel-all'].includes(String(operation))||typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999)return response({error:'Operación de mesa inválida'},400)
+  const cancelling=operation!=='inspect'
+  if(cancelling&&(typeof input.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(input.fingerprint)||!['Error','Proba'].includes(String(input.reason))||(operation==='cancel-line'&&(typeof input.lineId!=='number'||!Number.isSafeInteger(input.lineId)||input.lineId<1))))return response({error:'Anulación inválida'},400)
+  const payload={native:3,operation,...(cancelling?{fingerprint:input.fingerprint,reason:input.reason}:{}),...(operation==='cancel-line'?{lineId:input.lineId}:{})}
+  const hash=createHash('sha256').update(JSON.stringify({table:input.tableNumber,payload})).digest('hex')
+  const database=db()
+  const lookup=()=>database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',input.requestKey).eq('created_by',userId).maybeSingle()
+  const existing=await lookup()
+  if(existing.error)throw existing.error
+  if(existing.data)return existing.data.table_number===input.tableNumber&&existing.data.items?.[0]?.requestHash===hash?response({job:existing.data}):response({error:'Identificador de operación ya utilizado'},409)
+  const state=await database.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle()
+  if(state.error)throw state.error
+  if(!isFresh(state.data)||!String(state.data?.detail??'').includes('[manage-v1]'))return response({error:'Agente de gestión de mesas no disponible'},503)
+  const {data,error}=await database.from('bdp_handy_jobs').insert({request_key:input.requestKey,created_by:userId,table_number:input.tableNumber,items:[{...payload,requestHash:hash}]}).select('id,status,table_number,result,items').single()
+  if(error?.code==='23505'){
+    const retry=await lookup()
+    if(retry.data?.table_number===input.tableNumber&&retry.data.items?.[0]?.requestHash===hash)return response({job:retry.data})
+    return response({error:'Otra operación ocupa el ejecutor. No se ha registrado esta petición.'},409)
+  }
+  if(error||!data)throw error??Error('Management queue unavailable')
+  return response({job:data},202)
+}
 export async function POST(req:Request) {
   try {
     const user=await master()
     if(!user)return response({error:'No autorizado'},401)
-    const input=await req.json() as {requestKey?:unknown;tableNumber?:unknown;items?:unknown;generalNote?:unknown}
+    const input=await req.json() as Record<string,unknown>
+    if(input.operation!==undefined)return await management(input,user.id)
     if(typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999||!Array.isArray(input.items)||!input.items.length||input.items.length>20)return response({error:'Comanda inválida'},400)
     let draft:ReturnType<typeof parseNativeDraft>
     try{draft=parseNativeDraft(input.items,input.generalNote)}catch(e){return response({error:e instanceof Error?e.message:'Comanda inválida'},400)}
@@ -137,6 +159,12 @@ export async function POST(req:Request) {
     if(!published.tables.some(t=>t.number===input.tableNumber)&&input.tableNumber>999)return response({error:'Número fuera del rango configurado en BDP'},400)
     if(!isFresh(state.data))return response({error:'El agente Handy no está disponible. No se ha enviado la comanda.'},503)
     if(native&&!String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER))return response({error:'El agente Handy aún no anuncia compatibilidad con raciones y modificadores.'},503)
+    if(draft.lines.some(x=>x.pack)&&!String(state.data?.detail??'').includes(PACK_VERSION_MARKER))return response({error:'El agente Handy no admite todavía el pack nativo.'},503)
+    const componentIds=[...new Set(draft.lines.flatMap(x=>(x.pack??[]).map(e=>e.plu)))]
+    const components=componentIds.length?await database.from('bdp_articulos').select('id,nombre').in('id',componentIds):{data:[],error:null}
+    if(components.error)throw components.error
+    const byComponent=new Map((components.data??[]).map(p=>[p.id,p.nombre]))
+    if(componentIds.some(id=>!byComponent.has(id)))return response({error:'Componente del pack no disponible'},400)
     const byId=new Map((products.data??[]).map(p=>[p.id,p]))
     if(ids.some(id=>!byId.has(id)))return response({error:'Uno de los productos no está disponible'},400)
     const validPrice=(p:number)=>Number.isFinite(p)&&p>0
@@ -150,7 +178,7 @@ export async function POST(req:Request) {
       const unitPrice=line.portion==='medio'?proportions.halfPrice:basePrice(line.plu)
       return {native:2,plu:line.plu,quantity:line.quantity,name:p.nombre,portion:line.portion,portionDialog:!!proportions,
         nativeLabel:proportions?(line.portion==='medio'?proportions.half:proportions.whole):p.nombre.trim(),unitPrice,
-        notes:line.notes,extras:line.extras.map(e=>({plu:e.plu,quantity:e.quantity,name:byId.get(e.plu)!.nombre.trim(),unitPrice:basePrice(e.plu)})),
+        ...(line.pack?{pack:line.pack.map(e=>({...e,name:byComponent.get(e.plu)!}))}:{}),notes:line.notes,extras:line.extras.map(e=>({plu:e.plu,quantity:e.quantity,name:byId.get(e.plu)!.nombre.trim(),unitPrice:basePrice(e.plu)})),
         ...(i===0?{requestHash,...(draft.generalNote?{generalNote:draft.generalNote}:{})}:{})}
     }):[...lines].sort(([a],[b])=>a-b).map(([plu,quantity])=>({plu,quantity,name:byId.get(plu)!.nombre,price:basePrice(plu)}))
     const {data,error}=await database.from('bdp_handy_jobs').insert({

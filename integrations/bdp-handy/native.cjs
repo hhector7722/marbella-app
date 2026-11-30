@@ -1,6 +1,7 @@
 'use strict'
 // Native operations verified against BDP Android Handy 38.05 on TPV1.
 const path=require('node:path')
+const {createHash}=require('node:crypto')
 const PKG='ibernyx.bdp.androidhandy:id/'
 const MONEY=n=>Math.round(Number(n)*100)
 const norm=s=>String(s??'').normalize('NFC').trim().replace(/\s+/g,' ')
@@ -8,20 +9,20 @@ const same=(a,b)=>norm(a).toLocaleUpperCase('es-ES')===norm(b).toLocaleUpperCase
 const portionNumber=p=>Number(p)===0?1:Number(p)
 const textOK=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&/^[\x20-\x7e]+$/.test(s)&&!s.includes('%')
 const sortRows=a=>a.sort((x,y)=>JSON.stringify(x).localeCompare(JSON.stringify(y)))
-const expectedKey=(x)=>JSON.stringify([x.plu,x.portion==='medio'?2:1,MONEY(x.unitPrice),sortRows((x.notes??[]).map(n=>[0,n,1,0,0])),sortRows((x.extras??[]).map(e=>[e.plu,MONEY(e.unitPrice),e.quantity,0,0])),[]])
+const expectedKey=(x)=>JSON.stringify([x.plu,x.portion==='medio'?2:1,MONEY(x.unitPrice),sortRows((x.notes??[]).map(n=>[0,n,1,0,0])),sortRows((x.extras??[]).map(e=>[e.plu,MONEY(e.unitPrice),e.quantity,0,0])),[],sortRows((x.pack??[]).map(p=>[p.plu,p.group,0,0,false,1]))])
 function actualKey(l,s){
  const q=Number(l.qty)
  if(!Number.isFinite(q)||q<=0)throw Error('Invalid BDP quantity')
  return JSON.stringify([Number(l.plu),portionNumber(l.portion),MONEY(l.price),
   sortRows(s.notes.filter(n=>n.parent===l.line).map(n=>[Number(n.code),norm(n.name),Number(n.qty)/q,Number(n.kind)||0,Number(n.subline)||0])),
   sortRows(s.extras.filter(e=>e.parent===l.line).map(e=>[Number(e.plu),MONEY(e.price),Number(e.qty)/q,Number(e.kind)||0,Number(e.subline)||0])),
-  sortRows(s.menus.filter(e=>e.parent===l.line).map(e=>[Number(e.plu),Number(e.groupIndex),MONEY(e.price),Number(e.qty)/q]))])
+  sortRows(s.menus.filter(e=>e.parent===l.line).map(e=>[Number(e.plu),Number(e.groupIndex),MONEY(e.price),Number(e.qty)/q])),sortRows((s.packs??[]).filter(e=>e.parent===l.line).map(e=>[Number(e.plu),Number(e.groupIndex),MONEY(e.price),MONEY(e.supplement),!!e.addPrice,Number(e.qty)/q]))])
 }
 function validateSnapshot(s,mesa){
  if(s.mesa!==mesa||!Array.isArray(s.headers)||s.headers.length>1||!['lines','notes','extras','menus'].every(k=>Array.isArray(s[k])))throw Error('Invalid native snapshot')
  if(!s.headers.length&&s.lines.length)throw Error('Orphan table lines')
  const ids=new Set(s.lines.map(l=>l.line))
- if(ids.size!==s.lines.length||[...s.notes,...s.extras,...s.menus].some(n=>!ids.has(n.parent)))throw Error('Ambiguous native line linkage')
+ if(ids.size!==s.lines.length||[...s.notes,...s.extras,...s.menus,...(s.packs??[])].some(n=>!ids.has(n.parent)))throw Error('Ambiguous native line linkage')
  return s
 }
 const total=s=>MONEY(s.headers[0]?.total??0)
@@ -31,6 +32,7 @@ function validateCatalog(s,items){
  for(const item of items){
   const p=byId.get(item.plu)
   if(!p||!same(p.name,item.name)||Number(p.menu)>0)throw Error('Artículo BDP distinto del catálogo: '+item.name)
+  if(item.pack){if(Number(p.packCode)!==1||item.plu!==136||!Array.isArray(s.packOptions))throw Error('Pack BDP desactualizado');for(const e of item.pack){const a=byId.get(e.plu);if(!a||!same(a.name,e.name)||!s.packOptions.some(r=>r.packCode===1&&r.groupIndex===e.group&&r.plu===e.plu&&!r.addPrice))throw Error('Componente de pack BDP desactualizado: '+e.name)}}else if(Number(p.packCode)>0||Number(p.fastfoodCode)>0)throw Error('Artículo requiere configuración de pack o fastfood: '+item.name)
   const half=item.portion==='medio'
   const label=item.portionDialog?(half?p.half:(String(p.whole??'').trim()||p.name)):p.name
   if(half&&!p.halfEnabled||item.portionDialog!==!!p.halfEnabled||!same(label,item.nativeLabel)||MONEY(half?p.halfPrice:p.price)!==MONEY(item.unitPrice))throw Error('Precio o proporción de BDP desactualizado: '+item.name)
@@ -83,7 +85,8 @@ function checkedNativeJob(j){
  let units=0
  const names=new Set()
  for(const [i,x] of j.items.entries()){
-  if(x.native!==2||'price' in x||!Number.isSafeInteger(x.plu)||x.plu<1||x.plu===136||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>20||!Number.isFinite(x.unitPrice)||x.unitPrice<=0||typeof x.name!=='string'||!x.name.trim()||typeof x.nativeLabel!=='string'||!x.nativeLabel.trim()||!['entero','medio'].includes(x.portion)||!Array.isArray(x.notes)||x.notes.length>10||x.notes.some(n=>!textOK(n,40))||!Array.isArray(x.extras)||x.extras.length>20)throw Error('Invalid native item')
+  if(x.native!==2||'price' in x||!Number.isSafeInteger(x.plu)||x.plu<1||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>20||!Number.isFinite(x.unitPrice)||x.unitPrice<=0||typeof x.name!=='string'||!x.name.trim()||typeof x.nativeLabel!=='string'||!x.nativeLabel.trim()||!['entero','medio'].includes(x.portion)||!Array.isArray(x.notes)||x.notes.length>10||x.notes.some(n=>!textOK(n,40))||!Array.isArray(x.extras)||x.extras.length>20)throw Error('Invalid native item')
+  if(x.plu===136){if(!Array.isArray(x.pack)||x.quantity!==1||x.portion!=='entero'||x.pack.length!==3||new Set(x.pack.map(p=>p.plu)).size!==3||x.pack.filter(p=>p.group===3).length!==1||x.pack.filter(p=>p.group===1).length<1||x.pack.filter(p=>p.group===2).length>1||x.pack.some(p=>![1,2,3].includes(p.group)||!Number.isSafeInteger(p.plu)||typeof p.name!=='string'||!p.name.trim()))throw Error('Invalid Marbella pack')}else if(x.pack!==undefined)throw Error('Unexpected pack')
   if(x.portion==='medio'&&!x.portionDialog)throw Error('Half without native proportion')
   if(x.generalNote!==undefined&&(i!==0||!textOK(x.generalNote,120)))throw Error('Invalid general note')
   const ids=new Set()
@@ -110,6 +113,31 @@ function uiRows(ui){
   if(!Number.isFinite(qty)||qty<=0)throw Error('Invalid UI quantity')
   return {node:n,name:n.text,qty}
  })
+}
+// A read-only view with a fingerprint of all persisted lines and associations.
+// Changes made on any other terminal invalidate destructive operations.
+function inspection(s){
+ const fingerprint=createHash('sha256').update(JSON.stringify([s.headers,s.lines,s.notes,s.extras,s.menus,s.packs??[]])).digest('hex')
+ const lines=s.lines.map(l=>({id:l.line,plu:l.plu,name:l.name,quantity:Number(l.qty),total:Number(l.total),printed:Number(l.printed)>0,
+  details:[...s.notes.filter(n=>n.parent===l.line).map(n=>n.name),...s.extras.filter(n=>n.parent===l.line).map(n=>n.qty+'× '+n.name),...(s.packs??[]).filter(n=>n.parent===l.line).map(n=>n.name)]}))
+ const view={fingerprint,total:total(s)/100,lines}
+ if(lines.length>30||JSON.stringify(view).length>6000)throw Error('Mesa demasiado grande para esta versión de Handy')
+ return view
+}
+function checkedManagementJob(job){
+ if(!job||typeof job.id!=='string'||!Number.isSafeInteger(job.table_number)||job.table_number<1||job.table_number>9999||!Array.isArray(job.items)||job.items.length!==1)throw Error('Invalid management job')
+ const x=job.items[0]
+ if(x.native!==3||!['inspect','cancel-line','cancel-all'].includes(x.operation))throw Error('Invalid management action')
+ if(x.operation!=='inspect'&&(!/^[a-f0-9]{64}$/.test(x.fingerprint)||!['Error','Proba'].includes(x.reason)||(x.operation==='cancel-line'&&(!Number.isSafeInteger(x.lineId)||x.lineId<1))))throw Error('Invalid cancellation request')
+ return x
+}
+function verifyRemoval(before,after,ids){
+ try{
+  const kept=before.lines.filter(l=>!ids.includes(l.line))
+  const reduced={...before,lines:kept,notes:before.notes.filter(x=>!ids.includes(x.parent)),extras:before.extras.filter(x=>!ids.includes(x.parent)),menus:before.menus.filter(x=>!ids.includes(x.parent)),packs:(before.packs??[]).filter(x=>!ids.includes(x.parent))}
+  const amount=total(before)-before.lines.filter(l=>ids.includes(l.line)).reduce((n,l)=>n+MONEY(l.total),0)
+  return equivalent(bag(reduced),bag(after))&&total(after)===amount&&(!kept.length||after.headers.length===1&&before.headers[0].reference===after.headers[0].reference&&before.headers[0].terminal===after.headers[0].terminal)
+ }catch{return false}
 }
 function makeExecutor(ctx){
  const {adb,screen,click,tableUi,digits,readiness,focus,run,sleep,cents}=ctx
@@ -201,12 +229,29 @@ function makeExecutor(ctx){
   if(tableUi(ui,mesa)!==amount+delta)throw Error('Supplement total mismatch')
   return {ui,amount:amount+delta}
  }
+ function addPack(ui,item){
+  if(!same(id(ui,'tv_nombre_pack').text,'1 * '+item.nativeLabel))throw Error('Wrong native pack')
+  for(const group of [1,2,3]){
+   const button='RadioButton0'+group
+   if(id(ui,button).checked!=='true'){click(ui,button);ui=screen()}
+   if(id(ui,button).checked!=='true')throw Error('Wrong pack group')
+   const selected=item.pack.filter(e=>e.group===group)
+   if(uiRows(ui).length)throw Error('Pack group not empty')
+   for(const e of selected){const row=findExtra(ui,e.name);tap(row.node);ui=screen()}
+   const rows=uiRows(ui)
+   if(rows.length!==selected.length||selected.some(e=>rows.filter(r=>same(r.name,e.name)).reduce((q,r)=>q+r.qty,0)!==1))throw Error('Pack components mismatch')
+   const price=id(ui,'tv_platos_y_suplementos').text.split('€')[0].trim()
+   if(cents(price)!==MONEY(item.unitPrice))throw Error('Pack price mismatch')
+  }
+  click(ui,'btn_aceptar')
+  return screen()
+ }
  function addArticle(ui,item,mesa,amount){
   click(ui,'btn_comanda_plu');ui=screen()
   if(!has(ui,'LinearLayoutEntradaPLU'))throw Error('Missing native PLU keypad')
   if(id(ui,'textViewCalculadora').text.trim()!=='')click(ui,'ButtonBorrar')
   ui=digits(screen(),item.plu);click(ui,'btn_dialog_ok');ui=screen()
-  if(item.portionDialog){
+  if(item.pack){ui=addPack(ui,item)}else if(item.portionDialog){
    exact(ui,'Proporciones')
    tap(exact(ui,item.nativeLabel,n=>n['resource-id']==='android:id/text1'&&n.ancestors.includes(PKG+'contenedorVistasAnyadidasEnElAire')));ui=screen()
   }else if(ui.some(n=>same(n.text,'Proporciones')))throw Error('Unconfigured native proportions')
@@ -270,6 +315,50 @@ function makeExecutor(ctx){
    return {status:opened?'uncertain':'rejected',detail:opened?(accepted?'Comanda posiblemente aceptada; revisar BDP y avisos. No reenviar.':'Revisar Handy y BDP antes de reenviar. '+String(e.message).slice(0,200)):String(e.message).slice(0,300)}
   }
  }
- return executeNative
+ async function executeManagement(job){
+  let opened=false,changed=false,baseline=null,amount=0
+  try{
+   const action=checkedManagementJob(job),mesa=job.table_number
+   const before=snap(mesa),view=inspection(before)
+   baseline=view
+   if(action.operation==='inspect')return {status:'confirmed',detail:'Mesa consultada en BDP',inspection:view}
+   if(!readiness().ready)throw Error('Handy no disponible')
+   if(action.fingerprint!==view.fingerprint)throw Error('La mesa ha cambiado. Consulta nuevamente antes de anular.')
+   const targets=action.operation==='cancel-all'?[...before.lines]:before.lines.filter(l=>l.line===action.lineId)
+   if(!targets.length||targets.length>20)throw Error('No hay líneas anulables o hay más de 20 líneas')
+   if(targets.some(l=>before.lines.filter(x=>same(x.name,l.name)).length!==1))throw Error('Hay líneas idénticas que Handy no permite identificar de forma inequívoca. Utiliza el TPV para anularlas.')
+   if(targets.some(l=>!Number.isFinite(Number(l.total))||Number(l.total)<0))throw Error('Importe de línea no compatible')
+   amount=total(before)
+   opened=true
+   let ui=open(mesa,amount)
+   // Require the persisted snapshot to remain identical immediately before the first write.
+   if(inspection(snap(mesa)).fingerprint!==view.fingerprint)throw Error('La mesa ha cambiado al abrirla')
+   // Preflight visibility of every target before the first cancellation. Do not scroll
+   // and guess rows after partial writes; larger tables are handled in the native TPV.
+   if(targets.some(l=>uiRows(ui).filter(r=>same(r.name,l.name)&&r.qty===Number(l.qty)).length!==1))throw Error('No se pueden identificar todas las líneas en Handy')
+   for(const target of targets){
+    if(tableUi(ui,mesa)!==amount)throw Error('Unexpected amount before cancellation')
+    const rows=uiRows(ui).filter(r=>same(r.name,target.name)&&r.qty===Number(target.qty))
+    if(rows.length!==1)throw Error('Cancellation target not unique')
+    tap(rows[0].node);ui=screen()
+    click(ui,'btn_lincomanda_cancelar');ui=screen()
+    exact(ui,'SELECCIÓN MOTIVOS')
+    const reason=exact(ui,action.reason,n=>n['resource-id']?.endsWith('/text1'))
+    changed=true
+    tap(reason);ui=screen()
+    amount-=MONEY(target.total)
+    if(amount===0&&focus('PpalActivity'))break
+    if(tableUi(ui,mesa)!==amount||uiRows(ui).some(r=>same(r.name,target.name)))throw Error('Native cancellation mismatch')
+   }
+   if(!focus('PpalActivity'))await finish(mesa,amount)
+   const after=snap(mesa)
+   if(!verifyRemoval(before,after,targets.map(x=>x.line)))throw Error('Cancellation reconciliation mismatch')
+   return {status:'confirmed',detail:'Anulación conciliada en BDP con motivo '+action.reason,inspection:inspection(after)}
+  }catch(e){
+   if(opened&&!changed&&baseline){try{if(focus('ComandaActivity'))await finish(job.table_number,amount);if(focus('PpalActivity')&&inspection(snap(job.table_number)).fingerprint===baseline.fingerprint)opened=false}catch{}}
+   return {status:opened||changed?'uncertain':'rejected',detail:opened?'Revisar Handy y BDP antes de repetir: '+String(e.message).slice(0,200):String(e.message).slice(0,300)}
+  }
+ }
+ return job=>job?.items?.[0]?.native===3?executeManagement(job):executeNative(job)
 }
-module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,uiRows,makeExecutor}
+module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,inspection,checkedManagementJob,verifyRemoval,uiRows,makeExecutor}

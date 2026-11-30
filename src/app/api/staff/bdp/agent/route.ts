@@ -32,8 +32,10 @@ export async function POST(req:Request){
     }
     if(body.action==='result'){
       if(!UUID.test(String(body.id??''))||!['confirmed','rejected','uncertain'].includes(body.status))return respond({error:'Resultado inválido'},400)
+      const inspection=body.inspection
+      if(inspection!==undefined&&(body.status!=='confirmed'||!inspection||typeof inspection!=='object'||!(/^[a-f0-9]{64}$/).test(inspection.fingerprint)||!Number.isFinite(inspection.total)||!Array.isArray(inspection.lines)||inspection.lines.length>30||JSON.stringify(inspection).length>6000||inspection.lines.some((x:Record<string,unknown>)=>!x||!Number.isSafeInteger(x.id)||!Number.isSafeInteger(x.plu)||typeof x.name!=='string'||!Number.isFinite(x.quantity)||!Number.isFinite(x.total)||typeof x.printed!=='boolean'||!Array.isArray(x.details)||x.details.some(y=>typeof y!=='string'))))return respond({error:'Inspección inválida'},400)
       const {data,error}=await db.from('bdp_handy_jobs').update({
-        status:body.status,finished_at:new Date().toISOString(),result:{detail:String(body.detail??'').slice(0,500)}
+        status:body.status,finished_at:new Date().toISOString(),result:{detail:String(body.detail??'').slice(0,500),...(inspection?{inspection}:{})}
       }).eq('id',body.id).eq('status','executing').select('id,status').maybeSingle()
       if(error)throw error
       if(data)return respond({ok:true})
