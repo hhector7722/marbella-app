@@ -61,6 +61,8 @@ El productor de ventas, tarjeta, pendiente y cobros es `get_closing_sales_breakd
 - Los TPV no son tarjeta: el efectivo que entra y sale de una caja Tpv es efectivo contado, nunca `Tarjeta` ni `Pendiente`.
 - En una compra con vuelto, el destino del cambio debe ser una caja real que haya aportado dinero a esa misma compra. Si solo una caja real ha aportado dinero, esa caja es el destino automático. Si varias lo han aportado, se elige entre ellas al guardar el desglose del cambio. Los identificadores TPV temporales sin caja real no pueden recibir un movimiento de entrada.
 
+- Una compra con vuelto se registra por el importe neto en cada caja afectada, sin asiento independiente de vuelto. El desglose es la diferencia de denominaciones entregadas y recibidas, con cantidades negativas cuando corresponda. Si se emplean varias cajas, cada una conserva su efecto neto; si el vuelto supera lo entregado por una caja ordinaria, su efecto neto es una entrada. TPV2 conserva su conciliación diferida y requiere una aportación neta positiva; si el vuelto la agota o supera, debe elegirse otra caja aportante como destino.
+
 ---
 
 ## 4. Cuando falta un dato
@@ -84,3 +86,4 @@ El productor de ventas, tarjeta, pendiente y cobros es `get_closing_sales_breakd
 | INV-T07 | Un cobro de deuda no tiene tope de antigüedad: entra el día en que se cobra |
 | INV-T08 | Sin cierre previo ese día, el dinero de Tpv 2 gastado en compras se suma al Efectivo del cierre con el mismo desglose |
 | INV-T09 | El vuelto de una compra solo entra en una caja real que aportó dinero a esa compra; con una sola caja elegible, el destino es automático |
+| INV-T10 | Cada caja afectada por una compra registra su efecto neto (entregado menos vuelto) y su desglose neto, sin asiento separado de vuelto |
