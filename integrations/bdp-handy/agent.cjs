@@ -74,7 +74,7 @@ function readiness(){
     if(find(ui,'textViewSalon').text!=='Terrassa')return {ready:false,detail:'Salón interno Handy inesperado'}
     const tcp=run('netstat.exe',['-ano','-p','tcp'])
     if(!tcp.split(/\r?\n/).some(l=>l.includes('192.168.1.100:50000')&&l.includes('LISTENING')))return {ready:false,detail:'BDP no escucha en el puerto 50000'}
-    return {ready:true,detail:fs.existsSync(path.join(__dirname,'native-snapshot.cjs'))?'Handy USB y menú BDP verificados [native-v2] [inline-note-v1]':'Handy USB y menú BDP verificados'}
+    return {ready:true,detail:fs.existsSync(path.join(__dirname,'native-snapshot.cjs'))?'Handy USB y menú BDP verificados [native-v2] [inline-note-v1] [pack-v1]':'Handy USB y menú BDP verificados'}
   }catch{return {ready:false,detail:'No se ha podido verificar Handy'}}
 }
 function snapshot(mesa){
