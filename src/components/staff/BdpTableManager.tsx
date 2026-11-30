@@ -54,7 +54,7 @@ export function BdpTableManager({tableNumber,disabled,ready,extendedReady,onCanc
    if(operation!=='inspect'){
       if(!view||!view.lines.length)return
       if(['change-quantity','transfer-line','print-account'].includes(operation)&&!extendedReady)return
-      if(operation==='transfer-line'&&(!destinationView||!line||destinationView.table!==Number(destination)))return
+      if(operation==='transfer-line'&&(!destinationView||!line||destinationView.table!==Number(destination)||!view.lines.some(x=>x.id===line.id&&JSON.stringify(x)===JSON.stringify(line)))){setError('La línea ha cambiado. Selecciona de nuevo el producto.');setTransferLine(null);setDestinationView(null);return}
       const msg=operation==='cancel-all'?'¿Anular TODOS los productos de la mesa '+tableNumber+' por '+reason+'? BDP registrará las anulaciones.':operation==='cancel-line'?'¿Anular '+line?.quantity+' × '+line?.name+' por '+reason+'?':operation==='change-quantity'?'¿Cambiar '+line?.name+' a '+((line?.quantity??0)+(delta??0))+' unidades?':operation==='transfer-line'?'¿Traspasar '+line?.quantity+' × '+line?.name+' a la mesa '+destination+'?':'¿Solicitar el comprobante de la mesa '+tableNumber+' a BDP?'
       if(!window.confirm(msg))return
    }
@@ -70,7 +70,7 @@ export function BdpTableManager({tableNumber,disabled,ready,extendedReady,onCanc
  }
  const show=()=>{
    if(disabled)return
-   setOpen(true);setError('');setView(null);setJob(null)
+   setOpen(true);setError('');setView(null);setJob(null);setTransferLine(null);setDestinationView(null);setDestination('')
    if(!pendingRef.current&&!recover()&&ready)start('inspect')
  }
  useEffect(()=>{
@@ -95,7 +95,7 @@ export function BdpTableManager({tableNumber,disabled,ready,extendedReady,onCanc
    if(job.table_number!==pending.tableNumber){setError('La operación corresponde a otra mesa');return}
    if(job.status==='confirmed'){
       handled.current=pending.requestKey
-      if(!job.result?.inspection){setError('BDP no devolvió el estado de la mesa. Consulta de nuevo.');setView(null)}else if(pending.operation==='inspect'&&pending.tableNumber!==tableNumber){setDestinationView({table:pending.tableNumber,view:job.result.inspection});setDestination(String(pending.tableNumber));setError('')}else{setView(job.result.inspection);setError('');if(pending.operation==='transfer-line'){setTransferLine(null);setDestinationView(null);setDestination('')}}
+      if(!job.result?.inspection){setError('BDP no devolvió el estado de la mesa. Consulta de nuevo.');setView(null)}else if(pending.operation==='inspect'&&pending.tableNumber!==tableNumber){setDestinationView({table:pending.tableNumber,view:job.result.inspection});setDestination(String(pending.tableNumber));setError('')}else{setView(job.result.inspection);setError('');setTransferLine(null);setDestinationView(null);setDestination('')}
       const wasCancellation=pending.operation!=='inspect'
       clear()
       if(wasCancellation)onCancelled?.()
