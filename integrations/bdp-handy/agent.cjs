@@ -20,7 +20,9 @@ function run(file,args,timeout=15000){
   if(p.error||p.status!==0)throw Error('Local command failed: '+path.basename(file))
   return p.stdout
 }
-const adb=(...args)=>run(ADB,['-s',SERIAL,...args])
+let lastInput=0
+const waitSync=ms=>{if(ms>0)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms)}
+const adb=(...args)=>{const out=run(ADB,['-s',SERIAL,...args]);if(args[0]==='shell'&&String(args[1]).startsWith('input'))lastInput=Date.now();return out}
 const decode=s=>s.replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);/g,x=>{
   const map={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'"}
   if(map[x])return map[x]
@@ -72,6 +74,8 @@ function startFastSession(){
 }
 function screen(){
   if(fastSession){
+    // Android may return the previous accessibility root during its transition.
+    waitSync(Math.max(0,350-(Date.now()-lastInput)))
     const dir=fastSession.dir,id=crypto.randomBytes(8).toString('hex')
     const result=dir+'/'+id+'.xml'
     // Publish a unique request atomically. Never reuse a previous snapshot.
@@ -83,6 +87,12 @@ function screen(){
   }
   const out=adb('shell','rm -f '+REMOTE_XML+' && uiautomator dump '+REMOTE_XML+' >/dev/null && cat '+REMOTE_XML)
   return nodes(out)
+}
+function screenUntil(predicate){
+  let ui=screen()
+  for(let i=0;i<3&&!predicate(ui);i++){waitSync(150);ui=screen()}
+  if(!predicate(ui))throw Error('Handy did not reach expected screen')
+  return ui
 }
 function find(ui,id){
   const full=PACKAGE+':id/'+id
@@ -154,7 +164,7 @@ function digits(ui,n){
   if(find(ui,'textViewCalculadora').text.trim()!=='')throw Error('Keypad not empty')
   const taps=String(n).split('').map(d=>'input tap '+coordinates(ui,'Button0'+d).join(' '))
   adb('shell',taps.join(' && '))
-  const fresh=screen()
+  const fresh=screenUntil(ui=>ui.some(x=>x['resource-id']===PACKAGE+':id/textViewCalculadora'&&x.text.trim()===String(n)))
   if(find(fresh,'textViewCalculadora').text.trim()!==String(n))throw Error('Entered value does not match')
   return fresh
 }
@@ -182,17 +192,17 @@ async function executeInner(job){
     if(!readiness(ui).ready)return {status:'rejected',detail:'Handy no disponible antes de iniciar'}
     const mesa=job.table_number,before=snapshot(mesa)
     click(ui,'btn_AbrirMesa')
-    ui=screen()
+    ui=screenUntil(u=>u.some(n=>n.text==='Apertura de Mesa'))
     if(!ui.some(n=>n.text==='Apertura de Mesa'))throw Error('Unexpected table keypad')
     ui=digits(ui,mesa)
     opened=true // selection itself may change the session; fail closed from here.
     click(ui,'btn_dialog_ok')
     await sleep(400)
-    ui=screen()
+    ui=screenUntil(u=>u.some(n=>n['resource-id']===PACKAGE+':id/tv_num_mesa'&&Number(n.text)===mesa))
     let amount=tableUi(ui,mesa)
     if(amount!==Math.round((Number(before.totals[0]?.total)||0)*100))throw Error('BDP total differs from baseline')
     click(ui,'btn_comanda_plu')
-    ui=screen()
+    ui=screenUntil(u=>u.some(n=>n['resource-id']===PACKAGE+':id/LinearLayoutEntradaPLU'))
     for(const item of job.items)for(let i=0;i<item.quantity;i++){
       tableUi(ui,mesa)
       find(ui,'LinearLayoutEntradaPLU')
@@ -201,8 +211,9 @@ async function executeInner(job){
       changed=true
       click(ui,'btn_dialog_ok')
       await sleep(350)
-      ui=screen()
-      amount+=Math.round(item.price*100)
+      const nextAmount=amount+Math.round(item.price*100)
+      ui=screenUntil(u=>u.some(n=>n['resource-id']===PACKAGE+':id/tv_total_mesa'&&(()=>{try{return cents(n.text)===nextAmount}catch{return false}})()))
+      amount=nextAmount
       if(tableUi(ui,mesa)!==amount)throw Error('Price or quantity mismatch in Handy')
       const productText=ui.filter(n=>n.ancestors.includes(PACKAGE+':id/listViewComanda')).map(n=>normalize(n.text||'')).join(' ')
       if(!productText.includes(normalize(item.name)))throw Error('Product not visible in BDP order')
