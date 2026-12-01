@@ -166,8 +166,9 @@ function normalize(s){return String(s).normalize('NFKC').toLocaleUpperCase('es-E
 const executeNative=native.makeExecutor({adb,screen,click,tableUi,digits,readiness,focus,run,sleep,cents})
 async function execute(job){
   const inspect=job?.items?.[0]?.native===3&&job.items[0].operation==='inspect'
-  if(!inspect)startFastSession()
   const started=Date.now()
+  const fast=!inspect&&startFastSession()
+  console.log(new Date().toISOString(),'Execution UI:',inspect?'SQL only':fast?'fast session':'classic reader')
   try{return await executeInner(job)}finally{endFastSession();console.log(new Date().toISOString(),'Execution duration ms:',Date.now()-started)}
 }
 async function executeInner(job){
