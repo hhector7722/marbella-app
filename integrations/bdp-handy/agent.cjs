@@ -4,7 +4,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
-const {spawnSync} = require('node:child_process')
+const {spawnSync,spawn} = require('node:child_process')
 const ROOT = path.join('C:', 'Users','Pos','Desktop','AgenteBDP')
 const ADB = path.join(ROOT,'android-remote-tools','platform-tools','adb.exe')
 const SNAPSHOT = path.join(ROOT,'android-remote-tools','snapshot-mesa-readonly.cjs')
@@ -40,11 +40,49 @@ function nodes(xml){
   }
   return result
 }
+const FAST_JAR='/data/local/tmp/marbella-handy-fast-ui-v2.jar'
+const FAST_CMD='CLASSPATH=/system/framework/uiautomator.jar:'+FAST_JAR+' app_process /system/bin MarbellaHandyScreen 1080 2340'
+let fastSession=null,fastEnabled=false
+function fastSupported(){
+  try{
+    const out=adb('shell','test -r '+FAST_JAR+' && wm size && dumpsys input | grep SurfaceOrientation')
+    return /Physical size: 1080x2340/.test(out)&&!/Override size:/.test(out)&&/SurfaceOrientation:\s*0\b/.test(out)
+  }catch{return false}
+}
+function endFastSession(){
+  const session=fastSession
+  fastSession=null
+  if(!session)return
+  try{
+    adb('shell','touch '+session.dir+'/stop; for i in $(seq 1 50); do test -f '+session.dir+'/closed && break; sleep 0.05; done; test -f '+session.dir+'/closed && rm -rf '+session.dir)
+  }catch{try{session.child.kill()}catch{}}
+}
+function startFastSession(){
+  fastEnabled=fastSupported()
+  if(!fastEnabled)return false
+  const dir='/data/local/tmp/marbella-handy-ui-'+crypto.randomBytes(12).toString('hex')
+  try{
+    adb('shell','mkdir -m 700 '+dir)
+    const child=spawn(ADB,['-s',SERIAL,'shell',FAST_CMD+' '+dir],{stdio:'ignore',windowsHide:true})
+    child.on('error',()=>{})
+    fastSession={dir,child}
+    adb('shell','for i in $(seq 1 100); do test -f '+dir+'/ready && exit 0; test -f '+dir+'/closed && exit 1; sleep 0.05; done; exit 1')
+    return true
+  }catch{endFastSession();fastEnabled=false;return false}
+}
 function screen(){
-  adb('shell','rm','-f',REMOTE_XML)
-  const out=adb('shell','uiautomator','dump',REMOTE_XML)
-  if(!out.includes('dumped to:'))throw Error('UI dump failed')
-  return nodes(adb('shell','cat',REMOTE_XML))
+  if(fastSession){
+    const dir=fastSession.dir,id=crypto.randomBytes(8).toString('hex')
+    const result=dir+'/'+id+'.xml'
+    // Publish a unique request atomically. Never reuse a previous snapshot.
+    const cmd='printf '+id+' > '+dir+'/request.tmp && mv '+dir+'/request.tmp '+dir+'/request; for i in $(seq 1 100); do if test -f '+result+'; then cat '+result+'; rm '+result+'; exit 0; fi; test -f '+dir+'/closed && exit 1; sleep 0.05; done; exit 1'
+    return nodes(adb('shell',cmd))
+  }
+  if(fastEnabled){
+    try{return nodes(adb('shell',FAST_CMD))}catch{fastEnabled=false}
+  }
+  const out=adb('shell','rm -f '+REMOTE_XML+' && uiautomator dump '+REMOTE_XML+' >/dev/null && cat '+REMOTE_XML)
+  return nodes(out)
 }
 function find(ui,id){
   const full=PACKAGE+':id/'+id
@@ -52,11 +90,12 @@ function find(ui,id){
   if(matches.length!==1)throw Error('Expected unique visible control: '+id)
   return matches[0]
 }
-function click(ui,id){
+function coordinates(ui,id){
   const n=find(ui,id), b=n.bounds.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)
   if(!b||+b[3]<=+b[1]||+b[4]<=+b[2])throw Error('Invalid button bounds')
-  adb('shell','input','tap',String(Math.floor((+b[1]+ +b[3])/2)),String(Math.floor((+b[2]+ +b[4])/2)))
+  return [String(Math.floor((+b[1]+ +b[3])/2)),String(Math.floor((+b[2]+ +b[4])/2))]
 }
+function click(ui,id){adb('shell','input','tap',...coordinates(ui,id))}
 function cents(raw){
   const s=String(raw).trim().replace(/\s|€/g,'')
   if(!/^\d+(?:[.,]\d{1,2})?$/.test(s))throw Error('Unexpected monetary format')
@@ -66,10 +105,10 @@ function focus(activity){
   const out=adb('shell','dumpsys','window')
   return out.split(/\r?\n/).some(l=>l.includes('mCurrentFocus=')&&l.includes(PACKAGE+'/'+PACKAGE+'.'+activity+'}'))
 }
-function readiness(){
+function readiness(menu){
   try{
     if(adb('get-state').trim()!=='device'||!focus('PpalActivity'))return {ready:false,detail:'Handy fuera del menú principal'}
-    const ui=screen()
+    const ui=menu??screen()
     find(ui,'btn_AbrirMesa')
     if(find(ui,'textViewSalon').text!=='Terrassa')return {ready:false,detail:'Salón interno Handy inesperado'}
     const tcp=run('netstat.exe',['-ano','-p','tcp'])
@@ -113,7 +152,8 @@ function checkedJob(j){
 }
 function digits(ui,n){
   if(find(ui,'textViewCalculadora').text.trim()!=='')throw Error('Keypad not empty')
-  for(const d of String(n))click(ui,'Button0'+d)
+  const taps=String(n).split('').map(d=>'input tap '+coordinates(ui,'Button0'+d).join(' '))
+  adb('shell',taps.join(' && '))
   const fresh=screen()
   if(find(fresh,'textViewCalculadora').text.trim()!==String(n))throw Error('Entered value does not match')
   return fresh
@@ -125,14 +165,21 @@ function tableUi(ui,mesa){
 function normalize(s){return String(s).normalize('NFKC').toLocaleUpperCase('es-ES').replace(/\s+/g,' ').trim()}
 const executeNative=native.makeExecutor({adb,screen,click,tableUi,digits,readiness,focus,run,sleep,cents})
 async function execute(job){
+  const inspect=job?.items?.[0]?.native===3&&job.items[0].operation==='inspect'
+  if(!inspect)startFastSession()
+  const started=Date.now()
+  try{return await executeInner(job)}finally{endFastSession();console.log(new Date().toISOString(),'Execution duration ms:',Date.now()-started)}
+}
+async function executeInner(job){
   if(job?.items?.some(x=>(x.native===2||x.native===3)))return executeNative(job)
   let opened=false
   let changed=false
   try{
     checkedJob(job)
-    if(!readiness().ready)return {status:'rejected',detail:'Handy no disponible antes de iniciar'}
-    const mesa=job.table_number,before=snapshot(mesa)
+    if(!focus('PpalActivity'))return {status:'rejected',detail:'Handy no disponible antes de iniciar'}
     let ui=screen()
+    if(!readiness(ui).ready)return {status:'rejected',detail:'Handy no disponible antes de iniciar'}
+    const mesa=job.table_number,before=snapshot(mesa)
     click(ui,'btn_AbrirMesa')
     ui=screen()
     if(!ui.some(n=>n.text==='Apertura de Mesa'))throw Error('Unexpected table keypad')
@@ -144,12 +191,12 @@ async function execute(job){
     let amount=tableUi(ui,mesa)
     if(amount!==Math.round((Number(before.totals[0]?.total)||0)*100))throw Error('BDP total differs from baseline')
     click(ui,'btn_comanda_plu')
+    ui=screen()
     for(const item of job.items)for(let i=0;i<item.quantity;i++){
-      ui=screen()
       tableUi(ui,mesa)
       find(ui,'LinearLayoutEntradaPLU')
-      if(find(ui,'textViewCalculadora').text.trim()!=='')click(ui,'ButtonBorrar')
-      ui=digits(screen(),item.plu)
+      if(find(ui,'textViewCalculadora').text.trim()!==''){click(ui,'ButtonBorrar');ui=screen()}
+      ui=digits(ui,item.plu)
       changed=true
       click(ui,'btn_dialog_ok')
       await sleep(350)
@@ -159,9 +206,7 @@ async function execute(job){
       const productText=ui.filter(n=>n.ancestors.includes(PACKAGE+':id/listViewComanda')).map(n=>normalize(n.text||'')).join(' ')
       if(!productText.includes(normalize(item.name)))throw Error('Product not visible in BDP order')
     }
-    ui=screen()
-    if(ui.some(n=>n['resource-id']===PACKAGE+':id/LinearLayoutEntradaPLU'))click(ui,'btn_comanda_plu')
-    ui=screen()
+    if(ui.some(n=>n['resource-id']===PACKAGE+':id/LinearLayoutEntradaPLU')){click(ui,'btn_comanda_plu');ui=screen()}
     if(tableUi(ui,mesa)!==amount||ui.some(n=>n['resource-id']===PACKAGE+':id/LinearLayoutEntradaPLU'))throw Error('Final preview mismatch')
     // Official acceptance path. Never repeat it, even if its response is lost.
     adb('shell','input','keyevent','KEYCODE_BACK')
@@ -199,6 +244,8 @@ async function loop(){
   const lock=path.join(__dirname,'handy-agent.lock')
   const fd=fs.openSync(lock,'wx')
   const journal=path.join(__dirname,'unacknowledged-result.json')
+  let cached=null,checkedAt=0
+  fastEnabled=fastSupported()
   try{
     for(;;){
       if(fs.existsSync(journal)){
@@ -207,7 +254,9 @@ async function loop(){
         fs.unlinkSync(journal)
         if(body.status==='uncertain')return
       }
-      const status=readiness()
+      let status
+      if(cached?.ready&&Date.now()-checkedAt<8000&&focus('PpalActivity'))status=cached
+      else{status=readiness();cached=status;checkedAt=Date.now()}
       let response
       try{response=await signed({action:'poll',...status})}
       catch(e){
@@ -218,13 +267,14 @@ async function loop(){
       const {job}=response
       if(job){
         const result=await execute(job)
+        cached=null
         const body={action:'result',id:job.id,...result}
         fs.writeFileSync(journal,JSON.stringify(body),{flag:'wx'})
         await retryTransport(body)
         fs.unlinkSync(journal)
         if(result.status==='uncertain')return
       }
-      await sleep(2500)
+      await sleep(500)
     }
   }finally{fs.closeSync(fd);fs.unlinkSync(lock)}
 }
@@ -233,6 +283,6 @@ if(require.main===module){
     // No unattended live startup until supervised end-to-end verification.
     if(process.env.BDP_HANDY_SUPERVISED_PILOT!=='1'){console.error('Live mode requires supervised pilot authorization');process.exitCode=2}
     else loop().catch(e=>{console.error(new Date().toISOString(),'Handy agent stopped; inspect queue and local journal:',e instanceof Error?e.message:'Unknown error');process.exitCode=1})
-  }else console.log(JSON.stringify({mode:'probe',...readiness(),writes:false}))
+  }else {fastEnabled=fastSupported();console.log(JSON.stringify({mode:'probe',...readiness(),fastUI:fastEnabled,writes:false}))}
 }
 module.exports={nodes,cents,verifyDelta,checkedJob,readiness,execute}
