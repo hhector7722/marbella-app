@@ -271,8 +271,8 @@ function makeExecutor(ctx){
  function addArticle(ui,item,mesa,amount){
   click(ui,'btn_comanda_plu');ui=screen()
   if(!has(ui,'LinearLayoutEntradaPLU'))throw Error('Missing native PLU keypad')
-  if(id(ui,'textViewCalculadora').text.trim()!=='')click(ui,'ButtonBorrar')
-  ui=digits(screen(),item.plu);click(ui,'btn_dialog_ok');ui=screen()
+  if(id(ui,'textViewCalculadora').text.trim()!==''){click(ui,'ButtonBorrar');ui=screen()}
+  ui=digits(ui,item.plu);click(ui,'btn_dialog_ok');ui=screen()
   if(item.pack){ui=addPack(ui,item)}else if(item.portionDialog){
    exact(ui,'Proporciones')
    tap(exact(ui,item.nativeLabel,n=>n['resource-id']==='android:id/text1'&&n.ancestors.includes(PKG+'contenedorVistasAnyadidasEnElAire')));ui=screen()
