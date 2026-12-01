@@ -217,6 +217,7 @@ async function executeInner(job){
     if(!verifyDelta(before,after,job.items))throw Error('Independent BDP reconciliation mismatch')
     return {status:'confirmed',detail:'Comanda aceptada por Handy y conciliada con BDP'}
   }catch(e){
+    console.error(new Date().toISOString(),'Order execution:',String(e.message).slice(0,200))
     // A possible write or opened session must never be automatically retried or cancelled.
     return {status:opened||changed?'uncertain':'rejected',detail:opened||changed?'Revisar físicamente Handy y BDP antes de otra comanda.':'No se inició la operación en BDP.'}
   }
