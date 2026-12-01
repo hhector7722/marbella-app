@@ -177,9 +177,12 @@ const executeNative=native.makeExecutor({adb,screen,click,tableUi,digits,readine
 async function execute(job){
   const inspect=job?.items?.[0]?.native===3&&job.items[0].operation==='inspect'
   const started=Date.now()
-  const fast=!inspect&&startFastSession()
+  const eligible=!inspect&&(!job?.items?.some(x=>x.native===2||x.native===3)||job.items[0]?.native===3&&['cancel-line','cancel-all'].includes(job.items[0].operation))
+  const previousFast=fastEnabled
+  const fast=eligible&&startFastSession()
+  if(!fast)fastEnabled=false
   console.log(new Date().toISOString(),'Execution UI:',inspect?'SQL only':fast?'fast session':'classic reader')
-  try{return await executeInner(job)}finally{endFastSession();console.log(new Date().toISOString(),'Execution duration ms:',Date.now()-started)}
+  try{return await executeInner(job)}finally{endFastSession();fastEnabled=previousFast;console.log(new Date().toISOString(),'Execution duration ms:',Date.now()-started)}
 }
 async function executeInner(job){
   if(job?.items?.some(x=>(x.native===2||x.native===3)))return executeNative(job)
@@ -257,7 +260,7 @@ async function loop(){
   const lock=path.join(__dirname,'handy-agent.lock')
   const fd=fs.openSync(lock,'wx')
   const journal=path.join(__dirname,'unacknowledged-result.json')
-  let cached=null,checkedAt=0
+  let cached=null,checkedAt=0,lastJobAt=0
   fastEnabled=fastSupported()
   try{
     for(;;){
@@ -268,7 +271,9 @@ async function loop(){
         if(body.status==='uncertain')return
       }
       let status
-      if(cached?.ready&&Date.now()-checkedAt<8000&&focus('PpalActivity'))status=cached
+      let main=false
+      try{main=focus('PpalActivity')}catch{}
+      if(cached?.ready&&Date.now()-checkedAt<8000&&main)status=cached
       else{status=readiness();cached=status;checkedAt=Date.now()}
       let response
       try{response=await signed({action:'poll',...status})}
@@ -280,14 +285,14 @@ async function loop(){
       const {job}=response
       if(job){
         const result=await execute(job)
-        cached=null
+        cached=null;lastJobAt=Date.now()
         const body={action:'result',id:job.id,...result}
         fs.writeFileSync(journal,JSON.stringify(body),{flag:'wx'})
         await retryTransport(body)
         fs.unlinkSync(journal)
         if(result.status==='uncertain')return
       }
-      await sleep(500)
+      await sleep(Date.now()-lastJobAt<60000?500:2500)
     }
   }finally{fs.closeSync(fd);fs.unlinkSync(lock)}
 }
