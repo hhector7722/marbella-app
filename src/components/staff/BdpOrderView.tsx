@@ -42,6 +42,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const [noteDraft,setNoteDraft]=useState('')
   const [editLine,setEditLine]=useState<{key:string;note:string;extras:Extra[];applyAll:boolean}|null>(null)
   const [extraPicker,setExtraPicker]=useState<Product|null>(null)
+  const [portionPicker,setPortionPicker]=useState<{plu:number;delta:1|-1}|null>(null)
   const returnedRequest=useRef<string|null>(null)
   const [orderExpanded,setOrderExpanded]=useState(false)
   const orderPreviewCount=3
@@ -162,7 +163,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     return !term||normalize(name).includes(term)||normalize(p.nombre).includes(term)||String(p.id)===term?[p]:[]
   })
   useEffect(()=>{productViewport.current?.scrollTo({top:0,behavior:'auto'})},[active,activeChild,term])
-  const grid=calculateBdpGrid(filtered.length,viewport.width||360,Math.max(1,(viewport.height||540)-orderSpace.collapsed),filtered.some(p=>Number(p.medio_price)>0))
+  const grid=calculateBdpGrid(filtered.length,viewport.width||360,Math.max(1,(viewport.height||540)-orderSpace.collapsed),false)
   const gridStyle:CSSProperties={
     gridTemplateColumns:'repeat('+grid.columns+',minmax(0,1fr))',
     gridAutoRows:grid.rowHeight+'px',gap:grid.gap+'px',
@@ -257,6 +258,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
       }
       return
     }
+    if(Number(product.medio_price)>0){setPortionPicker({plu:product.id,delta});return}
     if(delta>0&&extraIds.has(product.id)){setExtraPicker(product);return}
     change(product.id,delta)
   }
@@ -378,27 +380,16 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                 {filtered.map(p=>{
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
                   const unavailable=!(Number(p.precio_base)>0)
-                  const dual=Number(p.medio_price)>0
                   return <div key={p.id} className={styles.saleCard}>
-                    {quantity===0&&!dual&&<button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>}
+                    {quantity===0&&<button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>}
                     <div className={styles.photo}>
                       <div className={styles.imageFrame}>
                         <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
                       </div>
-                      <div data-design-exception="tactil:controles secundarios compactos y dos raciones independientes" className={`${styles.controls} ${dual?styles.dualControls:quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
-                        {dual?(['medio','entero'] as const).map(portion=>{
-                          const selected=quantityOf(p.id,portion)
-                          const label=p.id===21?(portion==='medio'?'Tom.':'Ace.'):portion==='medio'?'½':'1'
-                          const name=p.id===21?bdpPortionLabel(p.id,portion):portion==='medio'?'media ración':'ración entera'
-                          return <div key={portion} className={`${styles.dualRow} ${p.id===21?styles.flavorRow:''}`}>
-                            <span className={styles.dualLabel} title={name}>{label}</span>
-                            <button type="button" data-action="remove" disabled={locked||unavailable||selected===0} aria-label={'Quitar '+name+' de '+displayName(p)} onClick={()=>change(p.id,-1,portion)}>−</button>
-                            <span className={styles.quantity} aria-label={selected+' '+name}>{selected}</span>
-                            <button type="button" data-action="increment" disabled={locked||unavailable} aria-label={'Añadir '+name+' de '+displayName(p)} onClick={()=>change(p.id,1,portion)}>+</button>
-                          </div>
-                        }):quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>:<>
+                      <div data-design-exception="tactil:controles secundarios compactos" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
+                        {quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>:<>
                           <button type="button" data-action="remove" disabled={locked||unavailable} onClick={()=>selectPortion(p,-1)} aria-label={'Quitar una unidad de '+p.nombre}>−</button>
                           <span className={styles.quantity} aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>
                           <button type="button" data-action="increment" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir una unidad de '+p.nombre}>+</button>
@@ -462,6 +453,11 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           <strong>Suplementos por unidad</strong>
           {extraProducts.filter(p=>p.id!==target.plu).map(p=>{const qty=editLine.extras.find(x=>x.plu===p.id)?.quantity??0;return <div key={p.id} className={styles.modifierExtra}><span>{displayName(p)} · {money(Number(p.precio_base))}</span><button type="button" disabled={qty===0} onClick={()=>setEditLine(old=>old?{...old,extras:old.extras.flatMap(x=>x.plu!==p.id?[x]:x.quantity>1?[{...x,quantity:x.quantity-1}]:[])}:old)}>−</button><span>{qty}</span><button type="button" disabled={qty>=20} onClick={()=>setEditLine(old=>old?{...old,extras:qty>0?old.extras.map(x=>x.plu===p.id?{...x,quantity:x.quantity+1}:x):[...old.extras,{plu:p.id,quantity:1}]}:old)}>+</button></div>})}
           <p className={styles.plateNotice}>Los comentarios de más de 40 caracteres se dividen en varias líneas. En el piloto, una unidad modificada por artículo y ración en cada envío.</p>
+        </div>})()}
+      </Modal>
+      <Modal open={portionPicker!==null} onClose={()=>setPortionPicker(null)} title={portionPicker&&byId.get(portionPicker.plu)?displayName(byId.get(portionPicker.plu)!):'Seleccionar formato'} variant="compact" instance="bdp-portion-picker">
+        {portionPicker&&(()=>{const product=byId.get(portionPicker.plu);if(!product)return null;return <div className="flex flex-col gap-2">
+          {(['entero','medio'] as const).map(portion=>{const selected=quantityOf(product.id,portion);const price=Number(portion==='medio'?product.medio_price:product.precio_base);return <Button key={portion} type="button" variant="secondary" instance={'bdp-portion-'+portion} disabled={locked||!(price>0)||(portionPicker.delta<0?selected===0:units>=20)} onClick={()=>{change(product.id,portionPicker.delta,portion);setPortionPicker(null)}}><span className="flex w-full items-center justify-between gap-3"><span>{bdpPortionLabel(product.id,portion)}{selected>0&&<span className="ml-2 text-xs opacity-70">({selected})</span>}</span><span className="tabular-nums">{money(price)}</span></span></Button>})}
         </div>})()}
       </Modal>
       <Modal open={extraPicker!==null} onClose={()=>setExtraPicker(null)} title={extraPicker?displayName(extraPicker):'Suplemento'} variant="compact" instance="bdp-extra-target">
