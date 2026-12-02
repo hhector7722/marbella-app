@@ -25,6 +25,7 @@ export function BdpTableManager({tableNumber,disabled,inspectReady,ready,extende
  const [transferLine,setTransferLine]=useState<Line|null>(null)
  const [destination,setDestination]=useState('')
  const [destinationView,setDestinationView]=useState<{table:number;view:Inspection}|null>(null)
+ const needsInitialInspection=useRef(false)
  const inflight=useRef(false)
  const handled=useRef<string|null>(null)
  const pendingRef=useRef<Request|null>(null)
@@ -71,8 +72,13 @@ export function BdpTableManager({tableNumber,disabled,inspectReady,ready,extende
  const show=()=>{
    if(disabled)return
    setOpen(true);setError('');setView(null);setJob(null);setTransferLine(null);setDestinationView(null);setDestination('')
-   if(!pendingRef.current&&!recover()&&inspectReady)start('inspect')
+   needsInitialInspection.current=!pendingRef.current&&!recover()
  }
+ useEffect(()=>{
+   if(!open||!inspectReady||!needsInitialInspection.current||inflight.current||pendingRef.current)return
+   needsInitialInspection.current=false
+   start('inspect')
+ })
  useEffect(()=>{
    if(!pending)return
    let stopped=false,running=false
