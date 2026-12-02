@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, ClipboardCheck, FileSearch, Loader2, RefreshCw, ChevronDown } from 'lucide-react'
 import { PageScreen } from '@/components/dashboard/DashboardDetailLayout'
@@ -8,6 +9,7 @@ import { LineMappingModal } from '@/components/albaranes/LineMappingModal'
 import { IngredientCreateForm } from '@/components/ingredients/IngredientCreateForm'
 import { Modal } from '@/components/ui/modal'
 import { getPurchaseInvoiceDetailAction, getInvoiceStockStatusesAction, type PurchaseInvoiceLine } from '@/app/dashboard/albaranes/actions'
+import { retryOcrInvoiceAction } from '@/app/dashboard/scanner/actions'
 import { getControlComprasDataAction, type ControlComprasData, type PurchaseObservation, type PurchasePriceEvent, type PurchaseReview } from './actions'
 
 type Result = Awaited<ReturnType<typeof getControlComprasDataAction>>
@@ -32,9 +34,9 @@ function Pager({ total, page, onChange }: { total: number; page: number; onChang
     <div className="flex items-center justify-end gap-2 text-xs text-zinc-500">
       <span className="tabular-nums">{page + 1} / {count}</span>
       <button type="button" disabled={page === 0} onClick={() => onChange(page - 1)}
-        className="flex h-7 w-7 items-center justify-center rounded-lg disabled:opacity-25" aria-label="Página anterior"><ChevronLeft size={18} /></button>
+        className="flex h-12 w-12 items-center justify-center rounded-lg disabled:opacity-25" aria-label="Página anterior"><ChevronLeft size={18} /></button>
       <button type="button" disabled={page + 1 >= count} onClick={() => onChange(page + 1)}
-        className="flex h-7 w-7 items-center justify-center rounded-lg disabled:opacity-25" aria-label="Página siguiente"><ChevronRight size={18} /></button>
+        className="flex h-12 w-12 items-center justify-center rounded-lg disabled:opacity-25" aria-label="Página siguiente"><ChevronRight size={18} /></button>
     </div>
   )
 }
@@ -61,10 +63,13 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
   const [alertFilter, setAlertFilter] = useState('Todos')
   const [alertPage, setAlertPage] = useState(0)
   const [reviewPage, setReviewPage] = useState(0)
-  const [reviewExpanded, setReviewExpanded] = useState(false)
+  const [analysisExpanded, setAnalysisExpanded] = useState(false)
+  const [workFilter, setWorkFilter] = useState<'attention' | 'processing'>('attention')
   const [pricePage, setPricePage] = useState(0)
   const [loading, setLoading] = useState(false)
   const [editorBusy, setEditorBusy] = useState(false)
+  const [retryingId, setRetryingId] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
   const [editorLine, setEditorLine] = useState<PurchaseInvoiceLine | null>(null)
   const [editorInvoice, setEditorInvoice] = useState<string | null>(null)
   const [editorSupplier, setEditorSupplier] = useState<number | null>(null)
@@ -101,8 +106,7 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
     (category === 'Todas' || r.category === category) &&
     (supplier === 'Todos' || String(r.supplierId) === supplier)), [snapshot, category, supplier])
   const filteredReviews = useMemo(() => (snapshot?.reviews ?? []).filter(r =>
-    (category === 'Todas' || r.category === category) &&
-    (supplier === 'Todos' || String(r.supplierId) === supplier)), [snapshot, category, supplier])
+    supplier === 'Todos' || String(r.supplierId) === supplier), [snapshot, supplier])
 
   const alerts = useMemo(() => {
     const result: AlertItem[] = []
@@ -205,6 +209,32 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
     return counts
   }, [filteredObservations, snapshot])
   const maxChart = Math.max(1, ...chart.map(c => c.amount))
+  const workItems = (snapshot?.workItems ?? []).filter(item =>
+    supplier === 'Todos' || String(item.supplierId) === supplier)
+  const readingFailures = workItems.filter(item => item.status === 'ocr_failed').length
+  const awaitingReview = workItems.filter(item => item.status === 'pending_mapping').length
+  const processing = workItems.filter(item => item.status === 'processing').length
+  const visibleWork = workItems.filter(item =>
+    workFilter === 'processing' ? item.status === 'processing' : item.status !== 'processing')
+  const workPage = Math.min(reviewPage, Math.max(0, Math.ceil(visibleWork.length / PAGE_SIZE) - 1))
+
+  const retryReading = async (invoiceId: string) => {
+    setRetryingId(invoiceId)
+    setNotice('')
+    try {
+      const result = await retryOcrInvoiceAction(invoiceId)
+      if (!result.success) {
+        setError(result.message)
+        return
+      }
+      await refresh(period, true)
+      setNotice('Lectura enviada a la cola.')
+    } catch {
+      setError('No se pudo reintentar la lectura.')
+    } finally {
+      setRetryingId(null)
+    }
+  }
 
   const openReview = async (line: PurchaseReview) => {
     setEditorBusy(true)
@@ -232,28 +262,94 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
       cardClassName="!min-h-0 !bg-transparent !border-0 !shadow-none !overflow-visible"
       contentClassName="min-h-0 !p-0">
       <div className="flex min-h-0 flex-col gap-2 text-[#173C56]">
-        <div className="flex shrink-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 gap-2">
-            <select aria-label="Periodo" className="h-9 rounded-lg bg-white/90 px-2 text-xs shadow-sm"
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <select aria-label="Periodo" className="h-12 rounded-lg bg-white/90 px-2 text-xs shadow-sm"
               value={period} onChange={e => { const next = Number(e.target.value); setPeriod(next); setAlertPage(0); setPricePage(0); void refresh(next) }}>
               {[7, 30, 90, 365].map(d => <option key={d} value={d}>{d} días</option>)}
             </select>
-            <select aria-label="Categoría" className="h-9 max-w-36 rounded-lg bg-white/90 px-2 text-xs shadow-sm"
+            <select aria-label="Categoría" className="h-12 max-w-36 rounded-lg bg-white/90 px-2 text-xs shadow-sm"
               value={category} onChange={e => { setCategory(e.target.value); setAlertPage(0); setReviewPage(0); setPricePage(0) }}>
               <option>Todas</option>{snapshot?.categories.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
-            <select aria-label="Proveedor" className="h-9 max-w-44 rounded-lg bg-white/90 px-2 text-xs shadow-sm"
+            <select aria-label="Proveedor" className="h-12 max-w-44 rounded-lg bg-white/90 px-2 text-xs shadow-sm"
               value={supplier} onChange={e => { setSupplier(e.target.value); setAlertPage(0); setReviewPage(0); setPricePage(0) }}>
               <option value="Todos">Todos</option>
               {snapshot?.suppliers.map(s => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
             </select>
           </div>
           <button type="button" title="Actualizar datos reales" onClick={() => void refresh(period)} disabled={loading}
-            className="flex h-9 items-center gap-1 rounded-lg bg-white/90 px-3 text-xs font-bold shadow-sm disabled:opacity-40">
+            className="flex h-12 items-center gap-1 rounded-lg bg-white/90 px-3 text-xs font-bold shadow-sm disabled:opacity-40">
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Actualizar
           </button>
         </div>
         {error ? <div className="shrink-0 rounded-lg bg-rose-50 px-3 py-1 text-xs text-rose-700">{error}</div> : null}
+        <section aria-labelledby="control-compras-pendientes" className="rounded-2xl bg-white/95 p-4 shadow-sm">
+          <h2 id="control-compras-pendientes" className="text-base font-bold">Albaranes por completar</h2>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" aria-pressed={workFilter === 'attention'}
+              onClick={() => { setWorkFilter('attention'); setReviewPage(0) }}
+              className="min-h-12 rounded-lg bg-slate-100 px-3 text-sm font-semibold aria-pressed:bg-slate-200">
+              Necesitan atención ({readingFailures + awaitingReview})
+            </button>
+            <button type="button" aria-pressed={workFilter === 'processing'}
+              onClick={() => { setWorkFilter('processing'); setReviewPage(0) }}
+              className="min-h-12 rounded-lg bg-slate-100 px-3 text-sm font-semibold aria-pressed:bg-slate-200">
+              En proceso ({processing})
+            </button>
+          </div>
+          {notice ? <p role="status" className="mt-2 text-sm text-slate-600">{notice}</p> : null}
+          {snapshot && workFilter === 'attention' && visibleWork.length > 0 ? (
+            <p className="mt-2 text-sm text-slate-600">{readingFailures} con fallo de lectura · {awaitingReview} pendientes de confirmar</p>
+          ) : null}
+          {snapshot && visibleWork.length === 0 ? (
+            <p className="py-3 text-sm text-slate-600">
+              <Check size={15} className="mr-1 inline" />
+              {workFilter === 'processing' ? 'No hay documentos en proceso.' : 'No hay albaranes que requieran atención.'}
+            </p>
+          ) : null}
+          {visibleWork.slice(workPage * PAGE_SIZE, (workPage + 1) * PAGE_SIZE).map(item => {
+            const lines = filteredReviews.filter(line => line.invoiceId === item.id)
+            const reason = item.reason ?? (item.status === 'ocr_failed' ? 'No se pudo leer el documento'
+              : item.status === 'processing' ? 'Lectura o comprobación en curso'
+              : lines[0]?.reason ?? 'Las líneas están pendientes de confirmar')
+            return (
+              <div key={item.id} className="grid gap-1 border-b border-slate-200 py-3 last:border-0 sm:grid-cols-[1fr_auto]">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold">{item.supplier}{item.number ? ` · ${item.number}` : ''}</p>
+                  <p className="text-xs text-slate-600">{shortDate(item.date)} · {reason}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                <Link href={`/dashboard/albaranes?id=${encodeURIComponent(item.id)}`}
+                  className="flex min-h-12 items-center gap-2 rounded-lg bg-slate-100 px-3 text-sm font-semibold">
+                  <FileSearch size={16} /> {item.status === 'processing' ? 'Ver albarán' : 'Abrir albarán'}
+                </Link>
+                {item.status === 'ocr_failed' ? (
+                  <button type="button" disabled={retryingId !== null} onClick={() => void retryReading(item.id)}
+                    className="min-h-12 rounded-lg bg-slate-100 px-3 text-sm font-semibold disabled:opacity-50">
+                    {retryingId === item.id ? 'Enviando…' : 'Reintentar lectura'}
+                  </button>
+                ) : null}
+                </div>
+                {item.status === 'pending_mapping' ? lines.map(line => (
+                  <button key={line.id} type="button" disabled={editorBusy} onClick={() => void openReview(line)}
+                    className="flex min-h-12 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-100 disabled:opacity-50 sm:col-span-2">
+                    <span><b>{line.name}</b><span className="block text-xs text-slate-600">{line.reason}</span></span>
+                    <span className="shrink-0 font-semibold">Corregir</span>
+                  </button>
+                )) : null}
+              </div>
+            )
+          })}
+          {visibleWork.length > PAGE_SIZE ? <Pager total={visibleWork.length} page={workPage} onChange={setReviewPage} /> : null}
+        </section>
+
+        <button type="button" onClick={() => setAnalysisExpanded(value => !value)}
+          aria-expanded={analysisExpanded} aria-controls="control-compras-analysis"
+          className="flex min-h-12 items-center justify-between rounded-xl bg-white/95 px-4 text-left text-sm font-semibold">
+          Precios, gasto y avisos de compra <ChevronDown size={17} />
+        </button>
+        <div id="control-compras-analysis" hidden={!analysisExpanded}>
         <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4">
           <div className="rounded-2xl bg-gradient-to-br from-[#286B9D] to-[#24618F] p-3 text-white">
             <div className="text-[11px] text-blue-100">Valor de recepciones confirmadas</div>
@@ -276,43 +372,6 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
             <div className="text-[10px] text-zinc-500">Pendientes de todos los periodos</div>
           </div>
         </div>
-
-        <section className="shrink-0 overflow-hidden rounded-xl border border-white/65 bg-white/90 shadow-[0_4px_18px_rgba(7,32,58,0.08)]">
-          <button type="button" aria-expanded={reviewExpanded} aria-controls="control-compras-revision"
-            onClick={() => setReviewExpanded(value => !value)}
-            className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left">
-            <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[#173C56]">
-              <FileSearch size={17} className="shrink-0 text-[#286B9D]" />
-              Revisión de albaranes
-            </span>
-            <span className="flex shrink-0 items-center gap-2 text-xs text-slate-600">
-              {filteredReviews.length} pendientes
-              <ChevronDown size={17} className={`transition-transform ${reviewExpanded ? 'rotate-180' : ''}`} />
-            </span>
-          </button>
-          {reviewExpanded ? (
-            <div id="control-compras-revision" className="border-t border-slate-200/70 px-3 pb-2 pt-1">
-              {filteredReviews.length === 0 ? (
-                <p className="py-3 text-center text-xs text-green-700"><Check size={15} className="mr-1 inline" /> Sin líneas pendientes</p>
-              ) : (
-                <div className="grid grid-cols-1 gap-x-3 md:grid-cols-2 lg:grid-cols-3">
-                  {filteredReviews.slice(reviewPage * PAGE_SIZE, (reviewPage + 1) * PAGE_SIZE).map(r =>
-                    <button key={r.id} type="button" disabled={editorBusy} onClick={() => void openReview(r)}
-                      className="flex min-w-0 items-center justify-between gap-2 border-b border-slate-200/70 py-1.5 text-left disabled:opacity-50">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[11px] font-semibold text-[#173C56]">{r.name}</span>
-                        <span className="block truncate text-[10px] text-zinc-500">{r.supplier} · {shortDate(r.date)}</span>
-                        <span className="block truncate text-[10px] text-amber-700">{r.reason}</span>
-                      </span>
-                      <FileSearch size={16} className="shrink-0 text-[#286B9D]" />
-                    </button>)}
-                </div>
-              )}
-              <Pager total={filteredReviews.length} page={Math.min(reviewPage, Math.max(0, Math.ceil(filteredReviews.length / PAGE_SIZE) - 1))}
-                onChange={setReviewPage} />
-            </div>
-          ) : null}
-        </section>
 
         <div className="grid min-h-0 grid-cols-1 gap-2 lg:h-[min(60dvh,530px)] lg:min-h-[480px] lg:grid-cols-12 lg:grid-rows-2">
           <div className="min-h-[260px] lg:col-span-7 lg:min-h-0">
@@ -391,7 +450,7 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
                     <p className="mt-1 text-[10px] text-zinc-500">Origen: dos recepciones confirmadas</p>
                   </div>
                   <button type="button" onClick={() => router.push('/dashboard/albaranes')}
-                    className="flex h-9 items-center justify-center gap-2 rounded-lg bg-[#286B9D] text-xs font-bold text-white">
+                    className="flex h-12 items-center justify-center gap-2 rounded-lg bg-[#286B9D] text-xs font-bold text-white">
                     <ClipboardCheck size={16} /> Consultar albaranes
                   </button>
                 </div>
@@ -405,7 +464,7 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
                     <p className="mt-1 text-[10px] text-zinc-500">Sin variación de precio registrada en el periodo.</p>
                   </div>
                   <button type="button" onClick={() => router.push('/dashboard/albaranes')}
-                    className="flex h-9 items-center justify-center gap-2 rounded-lg bg-[#286B9D] text-xs font-bold text-white">
+                    className="flex h-12 items-center justify-center gap-2 rounded-lg bg-[#286B9D] text-xs font-bold text-white">
                     <ClipboardCheck size={16} /> Consultar albaranes
                   </button>
                 </div>
@@ -413,8 +472,9 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
             </Panel>
           </div>
         </div>
+        </div>
         <div className="shrink-0 text-[10px] text-white/85">
-          Datos reales · Supabase · Actualizado {snapshot ? new Date(snapshot.refreshedAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '—'} · Alertas orientativas; la revisión económica la valida K4.
+          Datos reales · Supabase · Actualizado {snapshot ? new Date(snapshot.refreshedAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '—'} · Los avisos de compra son informativos.
         </div>
       </div>
       {editorBusy ? <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs shadow-lg"><Loader2 size={16} className="animate-spin" /> Abriendo revisión…</div> : null}
