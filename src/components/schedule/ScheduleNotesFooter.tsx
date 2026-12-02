@@ -122,9 +122,8 @@ export function ScheduleNotesFooter({ date, isManager }: ScheduleNotesFooterProp
     const mayReply = authEmail?.trim().toLowerCase() === NOTIFICATION_HECTOR_EMAIL
         && !identity?.isViewingAs;
     const maySaveGeneral = mayReply && authUserId === HECTOR_ID && isWeekend(date);
-    // La vista «Ver como» debe reproducir exactamente el aviso visible
-    // para el empleado. Los avisos push siguen usando SOLO la sesión real.
-    const showUsageGuidance = effectiveUserId === HECTOR_ID
+    // Mantiene la visibilidad de la sugerencia inicial de fin de semana.
+    const skipWeekendHint = effectiveUserId === HECTOR_ID
         || (isScheduleGuidanceDate(date)
             && Boolean(scheduleGuidanceStaffName(effectiveUserId)));
 
@@ -431,7 +430,7 @@ export function ScheduleNotesFooter({ date, isManager }: ScheduleNotesFooterProp
                     ) : null}
                 </div>
             ) : null}
-            {showWeekendHint && !showUsageGuidance && !composing && !myNote ? (
+            {showWeekendHint && !skipWeekendHint && !composing && !myNote ? (
                 <div className="mb-3 flex w-full justify-center px-3">
                     <div className="relative z-10 flex w-fit max-w-full flex-col items-center rounded-lg border border-ds-positivo bg-white px-2.5 py-1.5 shadow-sm">
                         <p className="text-center text-[11px] leading-tight text-zinc-800 sm:text-xs">
@@ -468,6 +467,16 @@ export function ScheduleNotesFooter({ date, isManager }: ScheduleNotesFooterProp
 
             {composing ? (
                 <div className="mt-2 flex flex-col gap-2">
+                    <section
+                        data-element="schedule-note-usage-guidance"
+                        aria-label="Uso de Añadir nota"
+                        className="mx-auto mt-2 w-[calc(100%-1.25rem)] max-w-lg space-y-1.5 rounded-xl border border-amber-300/70 bg-amber-100 px-3 py-2.5 text-left text-[8.5px] leading-[1.35] sm:text-[11px] sm:leading-relaxed text-amber-950 shadow-sm"
+                    >
+                        <p className="font-semibold text-amber-950">Uso de «Añadir nota»</p>
+                        <p>Usar para comunicar situaciones <strong className="font-bold">excepcionales y justificadas</strong> que impidan trabajar un día o turno en concreto.</p>
+                        <p><strong className="font-bold">No para elegir</strong> turnos ni indicar preferencias personales de forma habitual.</p>
+                        <p className="font-semibold text-amber-950">Su uso debe ser puntual y excepcional, no semanal.</p>
+                    </section>
                     <textarea
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
@@ -630,18 +639,6 @@ export function ScheduleNotesFooter({ date, isManager }: ScheduleNotesFooterProp
                         );
                     })}
                 </div>
-            ) : null}
-            {showUsageGuidance ? (
-                <section
-                    data-element="schedule-note-usage-guidance"
-                    aria-label="Uso de Añadir nota"
-                    className="mx-auto mt-2 w-[calc(100%-1.25rem)] max-w-lg space-y-1.5 rounded-xl border border-amber-300/70 bg-amber-100 px-3 py-2.5 text-left text-[8.5px] leading-[1.35] sm:text-[11px] sm:leading-relaxed text-amber-950 shadow-sm"
-                >
-                    <p className="font-semibold text-amber-950">Uso de «Añadir nota»</p>
-                    <p>Usar para comunicar situaciones <strong className="font-bold">excepcionales y justificadas</strong> que impidan trabajar un día o turno en concreto.</p>
-                    <p><strong className="font-bold">No para elegir</strong> turnos ni indicar preferencias personales de forma habitual.</p>
-                    <p className="font-semibold text-amber-950">Su uso debe ser puntual y excepcional, no semanal.</p>
-                </section>
             ) : null}
         </div>
     );

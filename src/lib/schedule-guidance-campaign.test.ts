@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { isScheduleGuidanceDate, scheduleGuidanceStaffName } from './schedule-guidance-campaign.ts';
 
-describe('Aviso de uso de notas del 21 y 22 de noviembre de 2026', () => {
-    it('solo se muestra para las fechas del horario autorizadas', () => {
+describe('Aviso de uso de notas y campaña del 21 y 22 de noviembre de 2026', () => {
+    it('la campaña se limita a las fechas del horario autorizadas', () => {
         assert.equal(isScheduleGuidanceDate('2026-11-21'), true);
         assert.equal(isScheduleGuidanceDate('2026-11-22'), true);
         assert.equal(isScheduleGuidanceDate('2026-11-20'), false);
@@ -22,11 +22,11 @@ describe('Aviso de uso de notas del 21 y 22 de noviembre de 2026', () => {
         assert.equal(scheduleGuidanceStaffName(null), null);
     });
 
-    it('Ver como Bali, Martí o Pau muestra el comunicado sin generar push de prueba', () => {
+    it('el aviso amarillo está dentro del editor y solo depende de su apertura', () => {
         const root = resolve(import.meta.dirname, '..');
         const notes = readFileSync(resolve(root, 'components/schedule/ScheduleNotesFooter.tsx'), 'utf8');
         assert.match(notes, /const effectiveUserId = identity\?\.isViewingAs \? identity\.effectiveUserId : authUserId/);
-        assert.match(notes, /const showUsageGuidance = effectiveUserId === HECTOR_ID[\s\S]*?scheduleGuidanceStaffName\(effectiveUserId\)/);
+        assert.match(notes, /\{composing \? \(\s*<div[^>]*>\s*<section\s+data-element="schedule-note-usage-guidance"/);
         assert.doesNotMatch(notes, /!identity\?\.isViewingAs && isScheduleGuidanceDate\(date\)/);
         assert.match(notes, /if \(!date \|\| !authUserId \|\| identity\?\.isViewingAs/);
     });

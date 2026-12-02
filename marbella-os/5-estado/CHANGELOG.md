@@ -15,6 +15,8 @@ supersede: PROJECT_STATUS.md (función de historial)
 
 ## 2026-12-02
 
+- **Aviso de uso de notas de Horario.** Cualquier usuario lo ve mientras tiene abierto el editor de notas del día.
+
 - **Pago de horas extra desde Horario.** Dashboard y Master comparten el detalle semanal azul y registran una salida de caja por confirmación, con pagos completos o parciales y desglose por trabajador en Movements.
 
 - **Revisión plegada por albarán.** Control compras abre un único documento cada vez. Su editor de línea se monta como modal principal cuando se abre directamente desde la cola. Las facturas económicas se pueden consultar en una vista propia y no cuentan como albaranes pendientes de recepción.
