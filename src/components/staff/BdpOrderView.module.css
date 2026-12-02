@@ -275,12 +275,12 @@
   flex-direction: column;
   min-width: 0;
   gap: 1px;
-  padding: 2px 8px 1px;
-  border: 1px solid rgb(255 255 255 / .14);
-  border-radius: 12px;
-  background: #102d49;
-  box-shadow: 0 4px 16px rgb(0 0 0 / .22);
-  color: #fff;
+  padding: 0 8px 2px;
+  border: 1px solid var(--color-marca);
+  border-radius: var(--radio-superficie);
+  background: var(--color-superficie);
+  box-shadow: var(--elevacion-modal);
+  color: var(--color-texto);
 }
 .orderHeading {
   box-sizing: border-box;
@@ -349,7 +349,7 @@ button.orderHeading:focus-visible {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #b7d8fc;
+  color: inherit;
   font-size: 11px;
   font-weight: 500;
 }
@@ -391,7 +391,7 @@ button.orderHeading:focus-visible {
   line-height: 12px;
 }
 .orderLine + .orderLine {
-  border-top: 1px solid rgb(255 255 255 / .08);
+  border-top: 1px solid var(--color-borde);
 }
 .orderPanel[data-expanded='false'] .orderLine {
   flex: 0 0 14px;
@@ -403,19 +403,25 @@ button.orderHeading:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .orderLineName {
-  font-size: 9px;
-  line-height: 11px;
+  font-size: 11px;
+  line-height: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.orderPanel[data-expanded='true'] .orderLine {
+  min-height: 32px;
+  padding-block: 4px;
+}
 .orderPanel[data-expanded='true'] .orderLineName {
+  font-size: 13px;
+  line-height: 16px;
   overflow-wrap: anywhere;
   white-space: normal;
 }
 .orderPortion,
 .orderLinePrice {
-  color: rgb(255 255 255 / .68);
+  color: var(--color-texto-fuerte);
 }
 .orderUnitPrice { grid-column: 3; }
 .orderLinePrice { grid-column: 4; }
@@ -430,7 +436,7 @@ button.orderHeading:focus-visible {
   height: 14px;
   padding: 0;
   margin: 0;
-  color: rgb(255 255 255 / .65);
+  color: var(--color-marca);
   font-size: 11px;
   line-height: 12px;
 }
@@ -440,7 +446,7 @@ button.orderHeading:focus-visible {
   justify-content: space-between;
   gap: 8px;
   padding-block: 0;
-  border-top: 1px solid rgb(255 255 255 / .14);
+  border-top: 1px solid var(--color-borde-marcado);
 }
 /* Local compact footer action: preserve the shared Button states and behavior. */
 .orderSummary > :global([data-component='Button']) {
@@ -468,7 +474,7 @@ button.orderHeading:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .orderTotal > span {
-  color: rgb(255 255 255 / .72);
+  color: var(--color-marca);
 }
 .orderTotal > strong {
   font-size: 14px;
@@ -479,7 +485,7 @@ button.orderHeading:focus-visible {
 }
 
 .handyWarning { font-size: 12px; font-weight: 800; line-height: 1; }
-.orderUnitPrice { color: rgb(255 255 255 / .58); }
+.orderUnitPrice { color: var(--color-texto-fuerte); }
 .plateBuilder { display: flex; flex-direction: column; gap: 6px; }
 .plateProgress { display:flex; align-items:center; justify-content:space-between; color:#526778; font-size:11px; }
 .plateSection { display:flex; flex-direction:column; gap:3px; }
@@ -578,13 +584,24 @@ button.orderHeading:focus-visible {
 }
 
 /* Comanda: edición de notas y suplementos, sin alterar la altura plegada. */
-.orderHeaderRow{display:flex;align-items:center;gap:5px;height:22px;min-height:22px;flex:0 0 22px;min-width:0}
+.orderHeaderRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 0 0 22px;
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: calc(var(--radio-superficie) - 1px) calc(var(--radio-superficie) - 1px) 0 0;
+  background: var(--color-marca-intenso);
+  color: var(--color-texto-invertido);
+}
 .orderHeaderRow .orderHeading{flex:1 1 auto;width:auto}
 .orderNoteButton{flex:0 0 22px;height:22px;display:grid;place-items:center;background:transparent;color:inherit;border:0;padding:0;cursor:pointer}
 .orderNoteButton:disabled{opacity:.45}
 .orderEditLine{display:flex;gap:4px;align-items:center;width:100%;text-align:left;background:transparent;border:0;color:inherit;padding:5px 0;font:inherit;cursor:pointer;overflow-wrap:anywhere;flex-wrap:wrap}
-.orderModifier{display:block;color:#b7d8fc;font-size:10px;padding-bottom:3px}
-.generalNote{font-size:11px;color:#b7d8fc;padding:5px 0;white-space:pre-wrap}
+.orderModifier{display:block;color:var(--color-marca);font-size:10px;padding-bottom:3px}
+.generalNote{font-size:11px;color:var(--color-marca);padding:5px 0;white-space:pre-wrap}
 .modifierEditor{display:flex;flex-direction:column;gap:10px;color:#173a50;font-size:13px}
 .modifierInput{box-sizing:border-box;width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;color:#173a50;background:#fff;resize:vertical;font-size:14px}
 .modifierScope{display:flex;align-items:center;gap:6px}
