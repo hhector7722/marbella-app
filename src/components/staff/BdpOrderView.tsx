@@ -486,13 +486,12 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
                 const selected=plateChoices[slot].includes(id)
                 const unavailable=!selected&&toggleBdpMarbellaChoice(plateChoices,slot,id)===plateChoices
                 return <button type="button" key={id} aria-pressed={selected} disabled={unavailable} className={styles.plateOption} onClick={()=>setPlateChoices(old=>toggleBdpMarbellaChoice(old,slot,id))}>
-                  <span className={styles.plateOptionImage}>{option.photo_url&&<CartaMenuProductPhoto src={option.photo_url} alt="" scale={option.carta_photo_scale} articuloId={id} squareLayout/>}{selected&&<span className={styles.plateSelected}><Check size={12}/></span>}</span>
+                  <span className={styles.plateOptionImage} aria-hidden="true">{option.photo_url&&<CartaMenuProductPhoto src={option.photo_url} alt="" squareLayout/>}{selected&&<span className={styles.plateSelected}><Check size={9}/></span>}</span>
                   <span>{displayName(option)}</span>
                 </button>
               })}
             </div>
           </section>)}
-          <p className={styles.plateNotice}>Pack nativo BDP · 3 componentes incluidos.</p>
         </div>}
       </Modal>
     </div>

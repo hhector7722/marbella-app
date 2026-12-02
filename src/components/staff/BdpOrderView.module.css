@@ -480,19 +480,39 @@ button.orderHeading:focus-visible {
 
 .handyWarning { font-size: 12px; font-weight: 800; line-height: 1; }
 .orderUnitPrice { color: rgb(255 255 255 / .58); }
-.plateBuilder { display: flex; flex-direction: column; gap: 8px; }
+.plateBuilder { display: flex; flex-direction: column; gap: 6px; }
 .plateProgress { display:flex; align-items:center; justify-content:space-between; color:#526778; font-size:11px; }
 .plateSection { display:flex; flex-direction:column; gap:3px; }
 .plateSectionTitle { display:flex; align-items:center; justify-content:space-between; color:#173a50; font-size:12px; font-weight:650; margin:0; }
 .plateSectionTitle > span { font-size:10px; font-weight:500; color:#526778; }
-.plateOptions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
-.plateOption { min-width:0; display:flex; flex-direction:column; align-items:center; gap:2px; padding:2px; border:0; background:transparent; color:#173a50; font-size:10px; line-height:1.15; text-align:center; overflow-wrap:anywhere; touch-action:manipulation; }
+.plateOptions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 4px; }
+.plateOption {
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: #173a50;
+  font-size: 10px;
+  line-height: 1.15;
+  text-align: left;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
 .plateOption[aria-pressed='true'] { color:#17633b; font-weight:700; }
 .plateOption:disabled { opacity:.45; }
 .plateOption:focus-visible { outline:2px solid #22824d; outline-offset:2px; }
-.plateOptionImage { display:grid; place-items:center; position:relative; overflow:hidden; width:100%; height:clamp(48px, 8dvh, 76px); background:transparent; }
+.plateOptionImage {
+  position: relative;
+  inline-size: 22px;
+  block-size: 22px;
+  flex: none;
+}
 .plateOptionImage img { width:100%; height:100%; object-fit:contain; mix-blend-mode:multiply; }
-.plateSelected { position:absolute; top:2px; right:3px; display:grid; place-items:center; width:19px; height:19px; border-radius:50%; background:#22824d; color:#fff; }
+.plateSelected { position:absolute; top:-3px; right:-3px; display:grid; place-items:center; width:12px; height:12px; border-radius:50%; background:#22824d; color:#fff; }
 .plateNotice { font-size:10px; color:#855a10; margin:0; }
 
 /* Same label variant and selected treatment as the open public carta. */
