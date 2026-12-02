@@ -37,21 +37,37 @@ export async function getSalesLaborRatio(startDate: string, endDate: string): Pr
         }
     }
 
-    const { data: sales, error } = await supabase.rpc('get_cash_closings_summary', {
-        p_start_date: startDate, p_end_date: effectiveEnd,
-    });
-    const netSales = Number(sales?.totalNet);
-    if (error || !Number.isFinite(netSales) || netSales <= 0) return null;
+    const { data: closings, error } = await supabase.from('cash_closings')
+        .select('closing_date, net_sales')
+        .gte('closing_date', startDate)
+        .lte('closing_date', effectiveEnd)
+        .order('closing_date', { ascending: true })
+        .order('closed_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: false });
+    if (error || !closings?.length) return null;
+
+    // Si una jornada se volvió a cerrar, el cierre más reciente sustituye al anterior.
+    const netByDay = new Map<string, number>();
+    for (const closing of closings) {
+        if (!netByDay.has(closing.closing_date)) {
+            netByDay.set(closing.closing_date, Number(closing.net_sales ?? 0));
+        }
+    }
+    const netSales = [...netByDay.values()].reduce((sum, net) => sum + net, 0);
+    if (!Number.isFinite(netSales) || netSales <= 0) return null;
 
     const summary = await new GetMonthlyLaborCostSummaryUseCase(supabase).execute({
-        startDate, endDate: effectiveEnd, todayYmd: today,
+        startDate: closings[0].closing_date,
+        endDate: closings[closings.length - 1].closing_date,
+        todayYmd: today,
     });
-    const day = summary.byDate[startDate];
-    const missingPayroll = summary.missingPayrollMonths.some(month => !summary.estimatedPayrollMonths.includes(month));
-    const isDay = startDate === endDate;
-    if (isDay ? !day || day.operationalIncomplete : missingPayroll) return null;
-    const laborCost = isDay ? day.totalCost : summary.totalCost;
-    if (!Number.isFinite(laborCost)) return null;
+    let laborCostCents = 0;
+    for (const date of netByDay.keys()) {
+        const day = summary.byDate[date];
+        if (!day || day.operationalIncomplete || !Number.isFinite(day.totalCost)) return null;
+        laborCostCents += Math.round(day.totalCost * 100);
+    }
+    const laborCost = laborCostCents / 100;
 
     return { percent: laborCost / netSales * 100, laborCost, netSales };
 }

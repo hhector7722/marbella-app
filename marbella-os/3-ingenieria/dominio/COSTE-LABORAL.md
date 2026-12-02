@@ -85,7 +85,7 @@ El porcentaje de coste laboral sobre ventas es el indicador vigilado del negocio
 
 ---
 
-En Master, el indicador ocupa el lugar de Tarjeta en Último cierre y de T. medio en Ventas mensuales. En Ventas se sitúa a la derecha de Venta neta, también en el detalle al abrir un widget. El día usa el coste operativo diario. El mes y los rangos usan el coste del periodo del productor de coste laboral. Los periodos en curso se limitan a la fecha de Madrid y el denominador procede de los cierres. El detalle muestra los dos importes. Sin coste verificable o venta neta positiva se muestra un guion.
+En Master, el indicador ocupa el lugar de Tarjeta en Último cierre y de T. medio en Ventas mensuales. En Ventas se sitúa a la derecha de Venta neta, también en el detalle al abrir un widget. El día, el mes y los rangos usan el coste operativo diario y la venta neta de las mismas jornadas con cierre, hasta la fecha de Madrid. Si hay varios cierres para una jornada se usa el más reciente. El detalle muestra los dos importes. Si falta un coste operativo verificable para una jornada cerrada o la venta neta total no es positiva, se muestra un guion.
 
 ---
 

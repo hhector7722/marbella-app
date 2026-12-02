@@ -18,6 +18,7 @@ type MonthlySnapshot = {
     tickets: number;
     daily: number | null;
     closingDays: number;
+    closingRevision: string | null;
     previousSales: number | null;
     previousMonthLabel: string;
     comparisonDays: number;
@@ -101,7 +102,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
     const comparisonLabel = format(comparisonMonth, 'MMMM yyyy', { locale: es });
     const visible = snapshot?.key === key ? snapshot : null;
     const failed = errorKey === key;
-    const labor = useSalesLaborRatio(fullWidget ? monthStart : undefined, monthEnd);
+    const labor = useSalesLaborRatio(fullWidget && visible?.closingRevision ? monthStart : undefined, monthEnd, visible?.closingRevision ?? undefined);
 
     const refresh = useCallback(async (signal?: AbortSignal) => {
         if (signal?.aborted || inFlightKeyRef.current === key) return;
@@ -117,7 +118,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
                 p_start_date: monthStart, p_end_date: monthEnd, p_limit: 1,
             }),
             supabase.from('cash_closings')
-                .select('closing_date,closed_at,tpv_sales,net_sales')
+                .select('id,closing_date,closed_at,tpv_sales,net_sales')
                 .gte('closing_date', monthStart).lte('closing_date', monthEnd)
                 .order('closed_at', { ascending: true }),
             useCachedComparison ? Promise.resolve(null) : supabase.rpc('get_ventas_crossfilter', {
@@ -184,6 +185,8 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
             tickets,
             daily: closingDays ? closedSales / closingDays : null,
             closingDays,
+            closingRevision: closingsResult.error || !closingsResult.data?.length ? null :
+                JSON.stringify(closingsResult.data.map(c => [c.id, c.closing_date, c.closed_at, c.net_sales])),
             previousSales,
             previousMonthLabel: comparisonLabel,
             comparisonDays,

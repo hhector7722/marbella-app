@@ -6,7 +6,7 @@ import { formatCurrencySpanish, formatNumberSpanish } from '@/lib/cash-closing-m
 import { Modal } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
 
-export function useSalesLaborRatio(startDate?: string, endDate?: string, revision?: number) {
+export function useSalesLaborRatio(startDate?: string, endDate?: string, revision?: string | number) {
     const key = startDate && endDate ? `${startDate}:${endDate}:${revision ?? 0}` : null;
     const [snapshot, setSnapshot] = useState<{ key: string; ratio: SalesLaborRatio | null } | null>(null);
     useEffect(() => {

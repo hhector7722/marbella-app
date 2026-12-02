@@ -97,6 +97,8 @@ export function MasterLastClosingWidget({ compact = false, fullWidget = false }:
                 .from('cash_closings')
                 .select('*')
                 .order('closing_date', { ascending: false })
+                .order('closed_at', { ascending: false, nullsFirst: false })
+                .order('id', { ascending: false })
                 .limit(1)
                 .maybeSingle();
 
@@ -129,7 +131,7 @@ export function MasterLastClosingWidget({ compact = false, fullWidget = false }:
     }, [supabase]);
 
     const laborDate = compact && fullWidget && closing?.closing_date ? String(closing.closing_date).split('T')[0] : undefined;
-    const labor = useSalesLaborRatio(laborDate, laborDate);
+    const labor = useSalesLaborRatio(laborDate, laborDate, laborDate ? JSON.stringify([closing?.id, closing?.closed_at, closing?.net_sales]) : undefined);
     const metrics = useMemo(() => buildLastClosingMetrics(closing), [closing]);
 
     // Mismo cálculo de Rendimiento que Ventas: venta neta frente a cierres
