@@ -1,12 +1,12 @@
-<!-- Generado desde 55 documentos de marbella-os/.
-     Huella del origen: 088b23883df32616
+<!-- Generado desde 56 documentos de marbella-os/.
+     Huella del origen: 0a62609bd4f399a3
      NO EDITAR A MANO: se regenera con `npm run generate:corpus`, y
      `npm run validate:corpus` compara este fichero con lo que produce
      el generador. Cualquier edición manual se detecta. -->
 
 # Afirmaciones citables
 
-Los 55 hechos del corpus que tienen identificador estable, con dónde
+Los 56 hechos del corpus que tienen identificador estable, con dónde
 viven y desde cuántos sitios se citan. Derivado. **No es norma**: la norma está
 en el documento de origen, y este índice solo dice dónde.
 
@@ -70,6 +70,7 @@ texto crea un segundo dueño, y eso es exactamente lo que prohíbe `CANON §5`.
 | `INV-T07` | Un cobro de deuda no tiene tope de antigüedad: entra el día en que se cobra | `marbella-os/3-ingenieria/dominio/TESORERIA.md` | 20 |  |
 | `INV-T08` | Sin cierre previo ese día, el dinero de Tpv 2 gastado en compras se suma al Efectivo del cierre con el mismo desglose | `marbella-os/3-ingenieria/dominio/TESORERIA.md` | 20 |  |
 | `INV-T09` | El vuelto de una compra solo entra en una caja real que aportó dinero a esa compra; con una sola caja elegible, el destino es automático | `marbella-os/3-ingenieria/dominio/TESORERIA.md` | 20 |  |
+| `INV-T10` | Cada caja afectada por una compra registra su efecto neto (entregado menos vuelto) y su desglose neto, sin asiento separado de vuelto | `marbella-os/3-ingenieria/dominio/TESORERIA.md` | 20 |  |
 
 La columna de citas mide cuánto se apoya el corpus en cada hecho. Un
 identificador muy citado es un punto que no debería cambiar sin revisar quién

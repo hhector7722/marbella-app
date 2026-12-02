@@ -13,6 +13,10 @@ supersede: PROJECT_STATUS.md (función de historial)
 
 # CHANGELOG
 
+## 2026-12-02
+
+- **Cola de atención en Control compras.** Los documentos pendientes se muestran arriba agrupados por albarán. Se distinguen los fallos de lectura, la confirmación pendiente y los documentos que siguen en proceso. Cada documento enlaza con su ficha y la corrección por línea mantiene la validación de recepción existente. Precios, gasto y avisos se consultan en un bloque desplegable. La lectura fallida se puede reintentar desde la cola. Si un reintento automático encuentra el stock ya registrado y verificado, termina de actualizar el estado del documento.
+
 ## 2026-11-30
 
 - **Compras de caja con importe neto.** Staff, Master y Admin registran el mismo desglose neto que Movements (efectivo entregado menos vuelto), sin asiento independiente de cambio. Se conserva un apunte por caja afectada y la conciliación diferida de TPV2. El inventario incorpora también las denominaciones recibidas que no existían previamente. El histórico no se reescribe.
