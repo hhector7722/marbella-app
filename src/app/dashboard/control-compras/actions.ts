@@ -27,6 +27,7 @@ export type PurchaseWorkItem = {
   id: string; number: string | null; date: string; supplier: string
   supplierId: number | null; status: 'ocr_failed' | 'processing' | 'pending_mapping'
   reason: string | null
+  financialDocument: boolean
 }
 export type ControlComprasData = {
   refreshedAt: string; periodDays: number; observations: PurchaseObservation[]
@@ -95,7 +96,12 @@ export async function getControlComprasDataAction(requestedDays = 90): Promise<R
     const workItems: PurchaseWorkItem[] = (work.data ?? []).map((r: Row) => ({
       id: String(r.id), number: r.invoice_number ?? null, date: date(r.invoice_date),
       supplierId: num(r.supplier_id), supplier: supplier(num(r.supplier_id)), status: r.status,
-      reason: r.status === 'ocr_failed' && /\bHTTP 402\b/.test(String(r.ocr_error))
+      financialDocument: r.status === 'pending_mapping' && ['monthly_invoice', 'other'].includes(r.document_kind),
+      reason: r.document_kind === 'monthly_invoice' && r.status === 'pending_mapping'
+        ? 'Factura agrupada · consultar entregas vinculadas'
+        : r.document_kind === 'other' && r.status === 'pending_mapping'
+          ? 'Factura archivada sin entrada de stock'
+          : r.status === 'ocr_failed' && /\bHTTP 402\b/.test(String(r.ocr_error))
         ? 'El servicio de lectura rechazó el documento por facturación o saldo'
         : r.status === 'pending_mapping' && r.source === 'email' && !r.document_kind
           ? 'Falta verificar si el documento es un albarán de entrega' : null,
