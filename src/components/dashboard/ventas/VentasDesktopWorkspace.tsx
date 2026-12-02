@@ -810,7 +810,7 @@ function FinancialKpiHeader({ sales, net, items, scope, selection, onSelect, cas
             ? hover.bottom + 8 : Math.max(8, hover.top - tooltipHeight - 8)) : 8;
     return (
         <div className="flex w-full min-w-0 shrink-0 flex-col gap-1.5">
-            <div className={cn("grid w-full min-w-0 gap-2", labor ? "grid-cols-3" : "grid-cols-2")}>
+            <div data-element={labor ? "sales-kpi-row" : undefined} className={cn("grid w-full min-w-0 gap-2", labor ? "grid-cols-3" : "grid-cols-2")}>
                 {([
                     { label: 'Ventas', value: sales, tone: 'border-sky-400/35 bg-sky-500/10' },
                     { label: 'Venta neta', value: net, tone: 'border-emerald-400/30 bg-emerald-500/10' }
@@ -818,7 +818,7 @@ function FinancialKpiHeader({ sales, net, items, scope, selection, onSelect, cas
                     <div key={item.label} data-kpi-tone={item.label === 'Ventas' ? 'sales' : 'net'}
                         className="ventas-kpi-primary flex min-h-[57px] w-full min-w-0 flex-col justify-center rounded-lg border px-2.5 py-1.5">
                         <span className="text-[11px] font-medium leading-tight text-white/80">{item.label}</span>
-                        <strong className={cn("flex min-h-[30px] max-w-full items-center overflow-hidden whitespace-nowrap font-bold leading-tight tabular-nums text-white", labor ? "text-[clamp(15px,1.7vw,30px)]" : "text-[clamp(20px,2.1vw,30px)]")}>
+                        <strong className="flex min-h-[30px] max-w-full items-center overflow-hidden whitespace-nowrap text-[clamp(20px,2.1vw,30px)] font-bold leading-tight tabular-nums text-white">
                             {loading ? <LoadingSpinner size="sm" className="text-white/85"/> : item.value}
                         </strong>
                     </div>
@@ -1946,7 +1946,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         Ventas históricas BDP recuperadas: sin desglose completo por productos u horas.
                     </p>
                 )}
-                <div className={cn("mt-2 grid gap-1.5", showLabor ? "grid-cols-3" : "grid-cols-2")}>
+                <div data-element={showLabor ? "sales-kpi-row" : undefined} className={cn("mt-2 grid gap-1.5", showLabor ? "grid-cols-3" : "grid-cols-2")}>
                     {[
                         { label: 'Ventas', value: mobileMonth
                             ? mobileReport ? euroNonZero(mobileReport.summary.totalSales) : ''
@@ -1960,7 +1960,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         <div key={item.label} data-kpi-tone={item.tone}
                             className="ventas-kpi-primary flex min-h-[61px] min-w-0 flex-col justify-center rounded-lg border px-2.5 py-1.5">
                             <span className="block text-[11px] font-medium text-white/75">{item.label}</span>
-                            <strong className={cn("mt-0.5 flex min-h-[24px] min-w-0 items-center whitespace-nowrap font-bold leading-tight tabular-nums", showLabor ? "text-[clamp(14px,3.8vw,23px)]" : "text-[clamp(16px,4.8vw,23px)]")}>
+                            <strong className="mt-0.5 flex min-h-[24px] min-w-0 items-center whitespace-nowrap text-[clamp(16px,4.8vw,23px)] font-bold leading-tight tabular-nums">
                                 {mobileKpisLoading ? <LoadingSpinner size="sm" className="text-white/85"/> : item.value || ' '}
                             </strong>
                         </div>

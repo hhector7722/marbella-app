@@ -14766,3 +14766,29 @@ body:has(.carta-shared-scene) [data-instance="menu-accordion-section"].carta-cat
     height: 14.4px !important;
   }
 }
+
+/* M obra comparte escala con los indicadores de su fila. */
+[data-page='ventas-consolidated'] [data-element='sales-kpi-row'] > :is(div, button) > span {
+  font-size: 0.625rem;
+}
+[data-page='ventas-consolidated'] [data-element='sales-kpi-row'] > :is(div, button) > strong {
+  font-size: clamp(0.8125rem, 3.2vw, 1.25rem);
+}
+[data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
+  [data-element='sales-kpi-row'] > :is(div, button) > strong {
+  font-size: clamp(0.875rem, 1.45vw, 1.5rem);
+}
+[data-component='HomeScreen'][data-layout='master'] [data-element='home-closing-monthly-pair'] :is(
+  [data-element='closing-compact'] .grid.grid-cols-3 > :nth-child(n+4) > :is(div, button),
+  [data-element='monthly-half'] .grid.grid-cols-6 > [data-element='monthly-secondary-metric'] > [data-metric] > [data-element='monthly-metric-content'],
+  [data-element='monthly-half'] .grid.grid-cols-6 > [data-element='monthly-secondary-metric'] > button
+) > span {
+  font-size: 0.5rem;
+}
+[data-component='HomeScreen'][data-layout='master'] [data-element='home-closing-monthly-pair'] :is(
+  [data-element='closing-compact'] .grid.grid-cols-3 > :nth-child(n+4) > :is(div, button),
+  [data-element='monthly-half'] .grid.grid-cols-6 > [data-element='monthly-secondary-metric'] > [data-metric] > [data-element='monthly-metric-content'],
+  [data-element='monthly-half'] .grid.grid-cols-6 > [data-element='monthly-secondary-metric'] > button
+) > strong {
+  font-size: 0.625rem;
+}

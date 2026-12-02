@@ -268,14 +268,14 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
                                 title={`Comparación del día 1 al ${visible.comparisonDays} con ${visible.previousMonthLabel}`}
                                 tone="trend" trend={visible.monthChange}/>
                         </div>
-                        <div className="col-span-2 flex min-w-0 justify-center">
+                        <div data-element="monthly-secondary-metric" className="col-span-2 flex min-w-0 justify-center">
                             <MasterFullMonthlyMetric label="Media" value={visible.daily === null ? '—' : formatCurrencySpanish(visible.daily)}
                                 title={`Media de ventas entre los ${visible.closingDays} días con cierre y ventas positivas`}/>
                         </div>
-                        <div className="col-span-2 flex min-w-0 justify-center">
+                        <div data-element="monthly-secondary-metric" className="col-span-2 flex min-w-0 justify-center">
                             <MasterFullMonthlyMetric label="Tickets" value={formatNumberSpanish(visible.tickets)}/>
                         </div>
-                        <div className="col-span-2 flex min-w-0 justify-center">
+                        <div data-element="monthly-secondary-metric" className="col-span-2 flex min-w-0 justify-center">
                             <SalesLaborKpi compact instance="master-ventas-mensuales-mano-de-obra" {...labor}/>
                         </div>
                     </div>
