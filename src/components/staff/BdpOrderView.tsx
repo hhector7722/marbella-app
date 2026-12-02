@@ -334,7 +334,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{nativeWarning&&<span role="status" title={nativeWarning} className={styles.orderHalfWarning}>{nativeWarning}</span>}</span>
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
-      <div className={`${styles.orderHost} flex h-full min-h-0 w-full flex-col gap-1.5`}>
+      <div className={`${styles.orderHost} flex h-full min-h-0 w-full flex-col gap-1.5`} inert={portionPicker!==null}>
         <header className="relative z-40 grid w-full shrink-0 grid-cols-[minmax(68px,1fr)_minmax(0,2fr)_minmax(68px,1fr)] items-center gap-1">
           <div className="flex min-w-0 items-center justify-start">
             <button type="button" onClick={goBack} className="flex h-11 w-8 shrink-0 items-center justify-center text-white" aria-label="Volver"><ArrowLeft size={22}/></button>
@@ -455,9 +455,16 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
           <p className={styles.plateNotice}>Los comentarios de más de 40 caracteres se dividen en varias líneas. En el piloto, una unidad modificada por artículo y ración en cada envío.</p>
         </div>})()}
       </Modal>
-      <Modal open={portionPicker!==null} onClose={()=>setPortionPicker(null)} title={portionPicker&&byId.get(portionPicker.plu)?displayName(byId.get(portionPicker.plu)!):'Seleccionar formato'} variant="compact" instance="bdp-portion-picker">
-        {portionPicker&&(()=>{const product=byId.get(portionPicker.plu);if(!product)return null;return <div className="flex flex-col gap-2">
-          {(['entero','medio'] as const).map(portion=>{const selected=quantityOf(product.id,portion);const price=Number(portion==='medio'?product.medio_price:product.precio_base);return <Button key={portion} type="button" variant="secondary" instance={'bdp-portion-'+portion} disabled={locked||!(price>0)||(portionPicker.delta<0?selected===0:units>=20)} onClick={()=>{change(product.id,portionPicker.delta,portion);setPortionPicker(null)}}><span className="flex w-full items-center justify-between gap-3"><span>{bdpPortionLabel(product.id,portion)}{selected>0&&<span className="ml-2 text-xs opacity-70">({selected})</span>}</span><span className="tabular-nums">{money(price)}</span></span></Button>})}
+      <Modal open={portionPicker!==null} onClose={()=>{ /* Solo una elección explícita o Cancelar cierra el selector. */ }} closeOnBackdrop={false} dismissScope="self" hideHeader hideCloseButton title={portionPicker&&byId.get(portionPicker.plu)?displayName(byId.get(portionPicker.plu)!):'Seleccionar formato'} variant="compact" instance="bdp-portion-picker">
+        {portionPicker&&(()=>{const product=byId.get(portionPicker.plu);return <div className="flex flex-col items-center gap-3 py-2 text-center">
+          {product&&<>
+            {product.photo_url&&<div className="size-[76px] shrink-0 overflow-hidden rounded-xl bg-white"><CartaMenuProductPhoto src={product.photo_url} alt="" scale={product.carta_photo_scale} articuloId={product.id} squareLayout/></div>}
+            <h2 className="m-0 break-words text-[15px] font-semibold leading-tight">{displayName(product)}</h2>
+            <div className="grid w-full grid-cols-2 gap-2.5" role="group" aria-label={portionPicker.delta>0?'Añadir formato':'Quitar formato'}>
+              {(['medio','entero'] as const).map(portion=><button key={portion} type="button" className="flex min-h-11 touch-manipulation items-center justify-center rounded-[6px] border-0 bg-[#22824d] px-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215c3d] disabled:opacity-60" data-design-exception="native-business-button:mismo estilo del botón Añadir del comandero" disabled={locked||!(Number(product.precio_base)>0)||!(Number(portion==='medio'?product.medio_price:product.precio_base)>0)||(portionPicker.delta<0?quantityOf(product.id,portion)===0:units>=20)} onClick={()=>{change(product.id,portionPicker.delta,portion);setPortionPicker(null)}}>{bdpPortionLabel(product.id,portion)}</button>)}
+            </div>
+          </>}
+          <button type="button" className="min-h-10 touch-manipulation rounded-[6px] border border-zinc-300 bg-transparent px-6 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215c3d]" data-design-exception="native-business-button:cancelación explícita de selección obligatoria" onClick={()=>setPortionPicker(null)}>Cancelar</button>
         </div>})()}
       </Modal>
       <Modal open={extraPicker!==null} onClose={()=>setExtraPicker(null)} title={extraPicker?displayName(extraPicker):'Suplemento'} variant="compact" instance="bdp-extra-target">
