@@ -279,7 +279,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
                             <MasterFullMonthlyMetric label="Tickets" value={formatNumberSpanish(visible.tickets)}/>
                         </div>
                         <div data-element="monthly-secondary-metric" className="col-span-2 flex min-w-0 justify-center">
-                            <SalesLaborKpi compact instance="master-ventas-mensuales-mano-de-obra" {...labor}/>
+                            <SalesLaborKpi compact plain instance="master-ventas-mensuales-mano-de-obra" {...labor}/>
                         </div>
                     </div>
                     ) : (

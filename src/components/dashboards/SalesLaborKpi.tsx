@@ -24,8 +24,8 @@ export function useSalesLaborRatio(startDate?: string, endDate?: string, revisio
     return { ratio: key && snapshot?.key === key ? snapshot.ratio : null, loading: Boolean(key && snapshot?.key !== key) };
 }
 
-export function SalesLaborKpi({ ratio, loading, compact = false, insidePreview = false, instance }: {
-    ratio: SalesLaborRatio | null; loading: boolean; compact?: boolean; insidePreview?: boolean; instance: string;
+export function SalesLaborKpi({ ratio, loading, compact = false, plain = false, insidePreview = false, instance }: {
+    ratio: SalesLaborRatio | null; loading: boolean; compact?: boolean; plain?: boolean; insidePreview?: boolean; instance: string;
 }) {
     const [open, setOpen] = useState(false);
     const value = ratio ? `${formatNumberSpanish(ratio.percent, 1)} %` : loading ? '…' : '—';
@@ -37,8 +37,9 @@ export function SalesLaborKpi({ ratio, loading, compact = false, insidePreview =
                 aria-label={`M obra: ${value}${critical ? ', por encima del 35 %' : ''}`}
                 title={ratio ? 'Ver coste laboral y venta neta' : 'Porcentaje de mano de obra no disponible'}
                 className={cn(
-                    'flex min-w-0 flex-col justify-center rounded-lg border text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white',
-                    critical ? 'border-rose-400/55 bg-rose-500/15 text-rose-100' : 'border-white/20 bg-white/10 text-white',
+                    'flex min-w-0 flex-col justify-center rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white',
+                    critical ? 'text-rose-100' : 'text-white',
+                    !plain && (critical ? 'border border-rose-400/55 bg-rose-500/15' : 'border border-white/20 bg-white/10'),
                     compact ? 'w-fit max-w-full px-1 py-0.5' : 'min-h-[61px] w-full px-2 py-1.5',
                 )}>
                 <span className={compact ? 'text-[10px] leading-tight text-white/85' : 'text-[11px] leading-tight text-white/80'}>M obra</span>
