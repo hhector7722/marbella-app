@@ -1,5 +1,7 @@
 'use server'
 
+import { getInvoiceStockStatusesAction } from '@/app/dashboard/albaranes/actions'
+import { explainReviewReason, REVIEW_REASON_LABEL } from '@/lib/albaranes/k5/review-reason-labels'
 import { createClient } from '@/utils/supabase/server'
 import { verifiedReceiptPriceVariations, type ReceiptPriceRow } from '@/lib/purchasing/verified-receipt-price-variations'
 
@@ -49,7 +51,7 @@ const reviewReason = (reasons: unknown): string => {
     price_missing: 'Precio pendiente',
   }
   return Array.isArray(reasons) && reasons.length > 0
-    ? [...new Set(reasons.map(String))].slice(0, 2).map(s => labels[s] ?? s.replaceAll('_', ' ')).join(' · ')
+    ? [...new Set(reasons.map(String))].slice(0, 2).map(s => labels[s] ?? (REVIEW_REASON_LABEL[s] ? explainReviewReason(s) : s.replaceAll('_', ' '))).join(' · ')
     : 'Recepción pendiente de revisión'
 }
 
@@ -107,13 +109,15 @@ export async function getControlComprasDataAction(requestedDays = 90): Promise<R
           ? 'Falta verificar si el documento es un albarán de entrega' : null,
     }))
 
+    const actionableIds = new Set(workItems.filter(item =>
+      item.status === 'pending_mapping' && !item.financialDocument).map(item => item.id))
     const [rc, pr] = await Promise.all([
       recentIds.length ? supabase.from('purchase_receipt_confirmations')
         .select('id,purchase_invoice_line_id,purchase_invoice_id,ingredient_id,purchase_quantity,normalized_unit_price')
         .in('purchase_invoice_id', recentIds).limit(1000) : Promise.resolve({ data: [] as Row[], error: null }),
-      recentIds.length ? supabase.from('purchase_interpretation_proposals')
-        .select('id,status,review_reasons').in('purchase_invoice_id', recentIds)
-        .in('status', ['needs_mapping', 'needs_review']).limit(1000)
+      actionableIds.size ? supabase.from('purchase_interpretation_proposals')
+        .select('id,status,review_reasons,warnings').in('purchase_invoice_id', [...actionableIds])
+        .in('status', ['needs_mapping', 'needs_review', 'ready_for_review']).limit(1000)
         : Promise.resolve({ data: [] as Row[], error: null }),
     ])
     if (rc.error || pr.error) return { success: false, message: rc.error?.message ?? pr.error?.message ?? 'Error de datos.' }
@@ -135,11 +139,12 @@ export async function getControlComprasDataAction(requestedDays = 90): Promise<R
 
     // Paginación explícita: no depender del límite de 1.000 filas de PostgREST.
     const lineRows: Row[] = []
-    if (recentIds.length) {
+    const inspectedIds = [...new Set([...recentIds, ...actionableIds])]
+    if (inspectedIds.length) {
       for (let offset = 0; offset < 6000; offset += 500) {
         const { data, error } = await supabase.from('purchase_invoice_lines')
           .select('id,invoice_id,original_name,quantity,unit_price,line_unit,mapped_ingredient_id,status,interpretation_proposal_id')
-          .in('invoice_id', recentIds).is('superseded_by_extraction_id', null)
+          .in('invoice_id', inspectedIds).is('superseded_by_extraction_id', null)
           .order('id').range(offset, offset + 499)
         if (error) return { success: false, message: error.message }
         lineRows.push(...(data ?? []))
@@ -150,7 +155,9 @@ export async function getControlComprasDataAction(requestedDays = 90): Promise<R
 
     // Coincidencias exactas dentro de un mismo albarán: son sospechas, no anulaciones.
     const signatureGroups = new Map<string, Row[]>()
+    const recentInvoiceIds = new Set(recentIds)
     for (const r of lineRows) {
+      if (!recentInvoiceIds.has(String(r.invoice_id))) continue
       if (r.status === 'excluded' || r.status === 'expense_only') continue
       if (num(r.quantity) === null || num(r.unit_price) === null || !r.original_name?.trim()) continue
       const signature = [r.invoice_id, String(r.original_name).trim().toLowerCase(),
@@ -169,11 +176,17 @@ export async function getControlComprasDataAction(requestedDays = 90): Promise<R
     })
 
     const candidates = new Map<string, Row>()
-    for (const r of pl.data ?? []) if (invoiceMap.has(String(r.invoice_id))) candidates.set(r.id, r)
-    for (const r of lineRows) {
-      if (r.status === 'pending' || (r.status === 'mapped' && !confirmed.has(r.id) && proposals.has(r.interpretation_proposal_id))) {
+    for (const r of [...(pl.data ?? []), ...lineRows]) {
+      if (!actionableIds.has(String(r.invoice_id))) continue
+      if (r.status === 'pending' || (r.status === 'mapped' && !confirmed.has(r.id))) {
         candidates.set(r.id, r)
       }
+    }
+    const mappedIds = [...candidates.values()].filter(r => r.status === 'mapped').map(r => String(r.id))
+    for (let offset = 0; offset < mappedIds.length; offset += 200) {
+      const result = await getInvoiceStockStatusesAction({ lineIds: mappedIds.slice(offset, offset + 200) })
+      if (!result.success) return { success: false, message: result.message }
+      for (const line of result.statuses) if (line.stockApplied) candidates.delete(line.lineId)
     }
     const reviews: PurchaseReview[] = [...candidates.values()].flatMap(r => {
       const invoice = invoiceMap.get(String(r.invoice_id))
@@ -185,7 +198,7 @@ export async function getControlComprasDataAction(requestedDays = 90): Promise<R
         date: date(invoice.invoice_date), supplierId: num(invoice.supplier_id),
         supplier: supplier(num(invoice.supplier_id)), name: String(r.original_name),
         ingredientId: ingredient?.id ?? null, category: ingredient?.category ?? null,
-        status: String(r.status), reason: proposal ? reviewReason(proposal.review_reasons)
+        status: String(r.status), reason: proposal ? reviewReason([...(proposal.review_reasons ?? []), ...(proposal.warnings ?? [])])
           : r.mapped_ingredient_id ? 'Recepción pendiente de confirmar' : 'Ingrediente o presentación sin confirmar',
         quantity: num(r.quantity), unit: r.line_unit ?? null, unitPrice: num(r.unit_price),
       }]
