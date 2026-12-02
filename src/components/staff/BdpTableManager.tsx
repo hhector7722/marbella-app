@@ -110,7 +110,7 @@ export function BdpTableManager({tableNumber,disabled,inspectReady,ready,extende
    <button type="button" className={styles.orderNoteButton} disabled={disabled} aria-label="Consultar y gestionar cuenta de BDP" title="Cuenta BDP" onClick={show}><ReceiptText size={16}/></button>
    <Modal open={open} onClose={()=>setOpen(false)} title={'Cuenta BDP · Mesa '+tableNumber} variant="compact" instance="bdp-table-management">
      <div className={styles.modifierEditor}>
-       {working?<div role="status">{job?.status==='uncertain'?'Resultado incierto: revisar en TPV':job?.status==='executing'?'Operación ejecutándose en Handy…':job?.status==='queued'?'Operación en cola…':'Consultando BDP…'}</div>:null}
+       {working?<div role="status">{job?.status==='uncertain'?'Resultado incierto: revisar en TPV':job?.status==='executing'?'Operación ejecutándose en TPV1…':job?.status==='queued'?'Operación en cola…':'Consultando BDP…'}</div>:null}
        {error&&<p role="alert" className={styles.manageError}>{error}</p>}
        {working&&!job&&!sending&&pending&&<Button type="button" variant="secondary" instance="bdp-management-retry" onClick={()=>void submit(pending)}>Consultar / recuperar petición</Button>}
        {!working&&!inspectReady&&<p>Consulta de BDP no disponible.</p>}
@@ -131,7 +131,7 @@ export function BdpTableManager({tableNumber,disabled,inspectReady,ready,extende
          </>}
        </>}
        {transferLine&&view&&<div className={styles.modifierEditor}><strong>Traspasar {transferLine.quantity}× {transferLine.name}</strong><label className={styles.manageReason}>Mesa destino <input className={styles.modifierInput} inputMode="numeric" value={destination} disabled={working} onChange={e=>{setDestination(e.target.value.replace(/\D/g,''));setDestinationView(null)}}/></label><Button type="button" variant="secondary" instance="bdp-transfer-check" disabled={working} onClick={inspectDestination}>Consultar destino</Button>{destinationView&&<><p>Mesa {destinationView.table}: {money(destinationView.view.total)}. {destinationView.view.lines.length===0?'Sin productos; permite separar esta línea en una cuenta nueva.':'Cuenta existente.'}</p><Button type="button" variant="primary" instance="bdp-transfer-confirm" disabled={working} onClick={()=>start('transfer-line',transferLine)}>Traspasar línea completa</Button></>}<Button type="button" variant="secondary" instance="bdp-transfer-cancel" disabled={working} onClick={()=>setTransferLine(null)}>Cancelar</Button></div>}
-       <p className={styles.plateNotice}>Esta cuenta contiene los productos ya registrados en BDP, no los pendientes de enviar. Las anulaciones utilizan Handy y sus motivos nativos.</p>
+       <p className={styles.plateNotice}>Esta cuenta muestra los productos ya registrados en BDP.</p>
      </div>
    </Modal>
  </>

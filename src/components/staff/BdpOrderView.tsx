@@ -27,7 +27,7 @@ type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertai
 type Status={ready:boolean;nativeReady?:boolean;packReady?:boolean;inspectReady?:boolean;manageReady?:boolean;tableOpsReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
 type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
-const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en Handy',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
+const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
 
 export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogError,onRetryCatalog}:{tableNumber:number;onBack:()=>void;catalog:MobileCatalog|null;catalogLoading:boolean;catalogError:string;onRetryCatalog:()=>void}){
   const storageKey='marbella-bdp-order-'+tableNumber
@@ -220,7 +220,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     if(units+(additional-previous)*count>20){toast.error('Máximo 20 unidades en el piloto');return}
     const note=editLine.note.split(/\r?\n/).map(normalizeHandyText).filter(Boolean).join('\n')
     try{splitHandyNotes(note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}
-    if(note!==editLine.note.trim())toast.message('Comentario adaptado a los caracteres compatibles con Handy')
+    if(note!==editLine.note.trim())toast.message('Comentario adaptado a los caracteres compatibles con BDP')
     const extras=editLine.extras.filter(x=>x.quantity>0)
     setItems(old=>old.flatMap(line=>{
       if(lineKey(line)!==editLine.key)return [line]
@@ -298,7 +298,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
   const goBack=()=>{
     onBack()
   }
-  const handyLabel=status?.ready?'Handy conectado':'Handy no disponible'
+  const handyLabel=status?.ready?'TPV1 conectado':'TPV1 no disponible'
   const locked=!!requestKey||busy
   const onOrderTouchStart=(event:TouchEvent<HTMLElement>)=>{
     orderGesture.current=null
@@ -330,7 +330,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
     const target=event.target instanceof Element?event.target:null
     if(!target?.closest('button'))setOrderExpanded(true)
   }
-  const nativeWarning=hasPlate&&!status?.packReady?'Agente de packs no disponible':nativeIssue||((needsNative&&!status?.nativeReady)?'Agente nativo no disponible':'')
+  const nativeWarning=hasPlate&&!status?.packReady?'TPV1 no admite este pack por vía directa':nativeIssue||((needsNative&&!status?.nativeReady)?'TPV1 no admite esta combinación por vía directa':'')
   const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{nativeWarning&&<span role="status" title={nativeWarning} className={styles.orderHalfWarning}>{nativeWarning}</span>}</span>
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
@@ -349,7 +349,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
             </div>
           </div>
           <div role="status" aria-label={handyLabel} title={handyLabel} className="flex min-w-0 items-center justify-end gap-1.5 text-right text-[10px] font-semibold leading-tight text-white/75">
-            <span>Handy</span>
+            <span>TPV1</span>
             <span aria-hidden="true" className={'flex size-4 shrink-0 items-center justify-center rounded-full text-white '+(status?.ready?'bg-[var(--color-positivo)]':'bg-[var(--color-negativo)]')}>
               {status?.ready?<Check size={11} strokeWidth={3}/>:<span className={styles.handyWarning}>!</span>}
             </span>
@@ -442,7 +442,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
       <Modal open={editGeneral} onClose={()=>setEditGeneral(false)} title="Comentario general" variant="compact" instance="bdp-general-note" footer={<Button type="button" variant="primary" instance="bdp-save-general-note" disabled={locked} onClick={()=>{const note=normalizeHandyText(noteDraft.replace(/\r?\n/g,' / '));try{parseNativeDraft([],note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}if(note!==noteDraft.trim())toast.message('Comentario adaptado a Handy');setGeneralNote(note);setEditGeneral(false)}}>Guardar</Button>}>
         <div className={styles.commentChips}>{catalog?.generalCommentOptions?.map(note=><button type="button" key={note} aria-pressed={noteDraft.split('\n').includes(note)} onClick={()=>setNoteDraft(old=>toggleComment(old,note,500))}>{note}</button>)}</div>
         <textarea className={styles.modifierInput} rows={4} maxLength={120} placeholder="Observaciones para barra y cocina…" value={noteDraft} onChange={event=>setNoteDraft(event.target.value)}/>
-        <p className={styles.plateNotice}>BDP imprime la observación como «GENERAL» junto a una línea nueva de cada destino cuando puede identificarla sin ambigüedad. Si no es posible, utiliza su aviso separado habitual. El texto se adapta a Handy.</p>
+        <p className={styles.plateNotice}>BDP imprime la observación como «GENERAL» junto a una línea nueva de cada destino cuando puede identificarla sin ambigüedad. Si no es posible, utiliza su aviso separado habitual. El texto se adapta a BDP.</p>
       </Modal>
       <Modal open={editLine!==null} onClose={()=>setEditLine(null)} title="Editar producto" variant="compact" instance="bdp-line-editor" footer={<Button type="button" variant="primary" instance="bdp-save-line" disabled={locked} onClick={saveLineEditor}>Guardar</Button>}>
         {editLine&&(()=>{const target=items.find(x=>lineKey(x)===editLine.key);if(!target)return null;return <div className={styles.modifierEditor}>
