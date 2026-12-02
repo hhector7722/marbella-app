@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { formatRoundedCurrencySpanish } from '@/lib/rounded-currency';
 import { formatCurrencySpanish, formatNumberSpanish } from '@/lib/cash-closing-metrics';
+import { SalesLaborKpi, useSalesLaborRatio } from './SalesLaborKpi';
 import { MasterLastClosingWidget } from './MasterLastClosingWidget';
 import { SalesPreviewModal, type SalesPreview } from './SalesPreviewModal';
 
@@ -15,7 +16,6 @@ type MonthlySnapshot = {
     sales: number;
     net: number | null;
     tickets: number;
-    average: number;
     daily: number | null;
     closingDays: number;
     previousSales: number | null;
@@ -101,6 +101,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
     const comparisonLabel = format(comparisonMonth, 'MMMM yyyy', { locale: es });
     const visible = snapshot?.key === key ? snapshot : null;
     const failed = errorKey === key;
+    const labor = useSalesLaborRatio(fullWidget ? monthStart : undefined, monthEnd);
 
     const refresh = useCallback(async (signal?: AbortSignal) => {
         if (signal?.aborted || inFlightKeyRef.current === key) return;
@@ -180,7 +181,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
         setSnapshot({
             key, sales, net: closingsResult.error ? null :
                 [...unique.values()].reduce((sum, item) => sum + item.net_sales, 0),
-            tickets, average: tickets > 0 ? sales / tickets : 0,
+            tickets,
             daily: closingDays ? closedSales / closingDays : null,
             closingDays,
             previousSales,
@@ -215,7 +216,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
     return (
         <>
         <section data-element="monthly-half" onClick={(event) => {
-            if ((event.target as HTMLElement).closest('button')) return;
+            if (!event.currentTarget.contains(event.target as Node) || (event.target as HTMLElement).closest('button')) return;
             setPreview({ mode: 'month', date: format(month, 'yyyy-MM-dd') });
         }}
             className="flex h-full min-h-0 min-w-0 flex-col justify-center gap-1 px-1.5 py-1 text-white tabular-nums"
@@ -275,7 +276,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
                             <MasterFullMonthlyMetric label="Tickets" value={formatNumberSpanish(visible.tickets)}/>
                         </div>
                         <div className="col-span-2 flex min-w-0 justify-center">
-                            <MasterFullMonthlyMetric label="T. medio" value={visible.tickets ? formatCurrencySpanish(visible.average) : '—'}/>
+                            <SalesLaborKpi compact instance="master-ventas-mensuales-mano-de-obra" {...labor}/>
                         </div>
                     </div>
                     ) : (

@@ -14,6 +14,7 @@ import { Modal } from '@/components/ui/modal';
 import { CashBreakdownModal } from '@/components/cash/CashBreakdownModal';
 import { SalesPreviewModal, type SalesPreview } from './SalesPreviewModal';
 import { HomeSalesMobileSummary, type HomeWidgetTopProduct } from './HomeSalesMobileSummary';
+import { SalesLaborKpi, useSalesLaborRatio } from './SalesLaborKpi';
 import { HomeHourlySalesChart, HomeTopProducts } from './HomeSalesWidgetDetails';
 import { BUSINESS_HOURS } from '@/lib/constants';
 import { getBusinessHourFromTicket, cn } from '@/lib/utils';
@@ -68,7 +69,7 @@ const pillClassName =
  * Último cierre en el mosaico Master: misma magnitud que la card de
  * /dashboard/history (un solo productor, PRINCIPIOS §3). 4×1: cabecera con la
  * fecha, el tiempo y los tickets, y dos bandas de KPIs (Ventas + Venta neta, y
- * Tarjeta + Efectivo + Diferencia). El cero se muestra como espacio en blanco
+ * Efectivo + Mano de obra + Diferencia). El cero se muestra como espacio en blanco
  * (CONTENIDO-Y-TONO §3).
  */
 export function MasterLastClosingWidget({ compact = false, fullWidget = false }: { compact?: boolean; fullWidget?: boolean } = {}) {
@@ -127,6 +128,8 @@ export function MasterLastClosingWidget({ compact = false, fullWidget = false }:
         };
     }, [supabase]);
 
+    const laborDate = compact && fullWidget && closing?.closing_date ? String(closing.closing_date).split('T')[0] : undefined;
+    const labor = useSalesLaborRatio(laborDate, laborDate);
     const metrics = useMemo(() => buildLastClosingMetrics(closing), [closing]);
 
     // Mismo cálculo de Rendimiento que Ventas: venta neta frente a cierres
@@ -372,10 +375,8 @@ export function MasterLastClosingWidget({ compact = false, fullWidget = false }:
                                     <strong className="block whitespace-nowrap text-[clamp(8px,1.5vw,10px)] font-semibold leading-tight text-white"
                                         title={formatCurrencySpanish(metrics.cashCounted)}>{formatCurrencySpanish(metrics.cashCounted)}</strong></div>
                                 </button>
-                                <div className="flex min-w-0 flex-col items-center justify-center rounded-md px-0.5 py-0.5">
-                                    <div className="flex w-fit max-w-full min-w-0 flex-col items-start text-left"><span className="block whitespace-nowrap text-[7px] leading-tight text-white/65">Tarjeta</span>
-                                    <strong className="block whitespace-nowrap text-[clamp(8px,1.5vw,10px)] font-semibold leading-tight text-white"
-                                        title={formatCurrencySpanish(metrics.salesCard)}>{formatCurrencySpanish(metrics.salesCard)}</strong></div>
+                                <div className="flex min-w-0 justify-center">
+                                    <SalesLaborKpi compact instance="master-ultimo-cierre-mano-de-obra" {...labor}/>
                                 </div>
                                 <div className="flex min-w-0 flex-col items-center justify-center rounded-md px-0.5 py-0.5"
                                     title="Diferencia del arqueo de caja">

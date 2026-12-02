@@ -24,6 +24,7 @@ import { PinchZoomViewport } from '@/components/ui/PinchZoomViewport';
 import { getCashClosingPhotoUrlsAction } from '@/app/actions/cash-closing-photos';
 import { getProductMarginRanking } from '@/app/dashboard/insights/actions';
 import { ProductRankingThumbnail } from './ProductRankingThumbnail';
+import { SalesLaborKpi, useSalesLaborRatio } from '@/components/dashboards/SalesLaborKpi';
 import RadarSala from '@/components/dashboards/RadarSala';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import VentasClosingEditor from './VentasClosingEditor';
@@ -786,8 +787,8 @@ function FinancialInfoBody({ kind, tooltip, cashBreakdown }: {
 }
 
 // Paneles flotantes con el mismo lenguaje visual que las cards, fuera de sus zonas recortadas.
-function FinancialKpiHeader({ sales, net, items, scope, selection, onSelect, cashBreakdown, loading = false }: {
-    sales: string; net: string; items: SummaryKpiItem[];
+function FinancialKpiHeader({ sales, net, items, scope, selection, onSelect, cashBreakdown, labor, loading = false }: {
+    labor?: ReactNode; sales: string; net: string; items: SummaryKpiItem[];
     scope: CrossScope; selection: CrossSelection | null;
     onSelect: (value: CrossSelection) => void;
     cashBreakdown?: Record<string, number> | null;
@@ -809,7 +810,7 @@ function FinancialKpiHeader({ sales, net, items, scope, selection, onSelect, cas
             ? hover.bottom + 8 : Math.max(8, hover.top - tooltipHeight - 8)) : 8;
     return (
         <div className="flex w-full min-w-0 shrink-0 flex-col gap-1.5">
-            <div className="grid w-full min-w-0 grid-cols-2 gap-2">
+            <div className={cn("grid w-full min-w-0 gap-2", labor ? "grid-cols-3" : "grid-cols-2")}>
                 {([
                     { label: 'Ventas', value: sales, tone: 'border-sky-400/35 bg-sky-500/10' },
                     { label: 'Venta neta', value: net, tone: 'border-emerald-400/30 bg-emerald-500/10' }
@@ -817,11 +818,12 @@ function FinancialKpiHeader({ sales, net, items, scope, selection, onSelect, cas
                     <div key={item.label} data-kpi-tone={item.label === 'Ventas' ? 'sales' : 'net'}
                         className="ventas-kpi-primary flex min-h-[57px] w-full min-w-0 flex-col justify-center rounded-lg border px-2.5 py-1.5">
                         <span className="text-[11px] font-medium leading-tight text-white/80">{item.label}</span>
-                        <strong className="flex min-h-[30px] max-w-full items-center overflow-hidden whitespace-nowrap text-[clamp(20px,2.1vw,30px)] font-bold leading-tight tabular-nums text-white">
+                        <strong className={cn("flex min-h-[30px] max-w-full items-center overflow-hidden whitespace-nowrap font-bold leading-tight tabular-nums text-white", labor ? "text-[clamp(15px,1.7vw,30px)]" : "text-[clamp(20px,2.1vw,30px)]")}>
                             {loading ? <LoadingSpinner size="sm" className="text-white/85"/> : item.value}
                         </strong>
                     </div>
                 ))}
+                {labor}
             </div>
             <div data-element="financial-kpi-grid" className="grid w-full min-w-0 grid-cols-3 grid-rows-[minmax(42px,auto)_minmax(26px,auto)] gap-x-2 gap-y-1">
                 {items.slice(0, 3).map((item) => {
@@ -926,7 +928,7 @@ function FinancialKpiHeader({ sales, net, items, scope, selection, onSelect, cas
     );
 }
 
-function SummaryCard({ title, dateText, report, extras, dailyAverage, ticketPercents, onNavigateMonth, breakdownReport, scope, selection, onSelect, productThumbnails, cashBreakdown, rangeStart, rangeEnd, loading = false }: {
+function SummaryCard({ title, dateText, report, extras, dailyAverage, ticketPercents, onNavigateMonth, breakdownReport, scope, selection, onSelect, productThumbnails, cashBreakdown, rangeStart, rangeEnd, labor, loading = false }: {
     title: string; dateText: string; report: TicketReport | null;
     extras?: FinancialExtras; dailyAverage: number | null; ticketPercents: { cash: number | null; card: number | null };
     onNavigateMonth: (delta: number) => void;
@@ -934,7 +936,7 @@ function SummaryCard({ title, dateText, report, extras, dailyAverage, ticketPerc
     selection: CrossSelection | null; onSelect: (value: CrossSelection) => void;
     productThumbnails: Record<number, string>;
     cashBreakdown?: Record<string, number> | null;
-    rangeStart: string; rangeEnd: string; loading?: boolean;
+    rangeStart: string; rangeEnd: string; labor?: ReactNode; loading?: boolean;
 }) {
     const sales = report ? Number(report.summary.totalSales) : null;
     const monthlyItems = financialSummaryItems(extras, null, ticketPercents).map(item => item.label === 'Rendimiento'
@@ -966,7 +968,7 @@ function SummaryCard({ title, dateText, report, extras, dailyAverage, ticketPerc
                     sales={euroNonZero(sales)}
                     net={extras ? euroNonZero(extras.net) : ''}
                     items={monthlyItems} scope={scope} selection={selection} onSelect={onSelect}
-                    cashBreakdown={cashBreakdown} loading={loading}/>
+                    cashBreakdown={cashBreakdown} labor={labor} loading={loading}/>
             </div>
             {report?.historicalCoverage && (
                 <p role="status" className="shrink-0 border-b border-amber-300/20 py-1 text-[10px] leading-snug text-amber-100/85">
@@ -1807,6 +1809,9 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         ? 'Comparación con la venta media de los últimos 8 ' + weekdayNamesPlural[parseISO(period.start).getDay()] + '.'
         : 'Comparación con las ventas medias de días equivalentes de las últimas 8 semanas.';
     const mobileMonth = mobileScope === 'month';
+    const showLabor = !previewMode && !embeddedSalesOnly;
+    const periodLabor = useSalesLaborRatio(showLabor && !initializing ? period.start : undefined, period.end, closingRefresh);
+    const monthLabor = useSalesLaborRatio(showLabor && !initializing ? monthStart : undefined, monthEnd, closingRefresh);
     const mobileKpisLoading = mobileMonth ? monthKpisLoading : periodKpisLoading;
     const mobileReport = mobileMonth ? visibleMonthReport : dailyReport;
     const mobileBreakdown = mobileMonth ? monthBreakdown : periodBreakdown;
@@ -1941,7 +1946,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         Ventas históricas BDP recuperadas: sin desglose completo por productos u horas.
                     </p>
                 )}
-                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <div className={cn("mt-2 grid gap-1.5", showLabor ? "grid-cols-3" : "grid-cols-2")}>
                     {[
                         { label: 'Ventas', value: mobileMonth
                             ? mobileReport ? euroNonZero(mobileReport.summary.totalSales) : ''
@@ -1955,11 +1960,12 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         <div key={item.label} data-kpi-tone={item.tone}
                             className="ventas-kpi-primary flex min-h-[61px] min-w-0 flex-col justify-center rounded-lg border px-2.5 py-1.5">
                             <span className="block text-[11px] font-medium text-white/75">{item.label}</span>
-                            <strong className="mt-0.5 flex min-h-[24px] min-w-0 items-center whitespace-nowrap text-[clamp(16px,4.8vw,23px)] font-bold leading-tight tabular-nums">
+                            <strong className={cn("mt-0.5 flex min-h-[24px] min-w-0 items-center whitespace-nowrap font-bold leading-tight tabular-nums", showLabor ? "text-[clamp(14px,3.8vw,23px)]" : "text-[clamp(16px,4.8vw,23px)]")}>
                                 {mobileKpisLoading ? <LoadingSpinner size="sm" className="text-white/85"/> : item.value || ' '}
                             </strong>
                         </div>
                     ))}
+                    {showLabor && <SalesLaborKpi instance="ventas-movil-mano-de-obra" {...(mobileMonth ? monthLabor : periodLabor)}/>}
                 </div>
                 {(!previewMode || Boolean(embeddedMode)) && <div data-element="financial-kpi-grid" className="mt-1.5 grid grid-cols-3 gap-1.5">
                     {mobileFinancialItems.slice(0, 3).map((item) => {
@@ -2170,6 +2176,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         onNavigateMonth={navigateSummaryMonth}
                         scope="month" selection={crossSelection} onSelect={onChooseCross}
                         productThumbnails={productThumbnails} cashBreakdown={monthCashBreakdown} rangeStart={monthStart} rangeEnd={monthEnd}
+                        labor={showLabor && <SalesLaborKpi instance="ventas-mes-mano-de-obra" {...monthLabor}/>}
                         loading={monthKpisLoading}/>
                 </div>
                 <div data-element="selected-day" className="min-h-0 min-w-0">
@@ -2239,6 +2246,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                                 net={euroNonZero(displayedDayNet)}
                                 items={financialSummaryItems(hasClosingData ? periodTotals : undefined, periodPerformance, periodTicketPercentages, performanceTooltip)}
                                 scope="period" selection={crossSelection} onSelect={onChooseCross} cashBreakdown={periodCashBreakdown}
+                                labor={showLabor && <SalesLaborKpi instance="ventas-periodo-mano-de-obra" {...periodLabor}/>}
                                 loading={periodKpisLoading}/>
                         </div>
                         {dailyReport?.historicalCoverage && (
