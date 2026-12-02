@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { addDays, addMonths, endOfMonth, format, getISOWeek, startOfMonth, subMonths } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { addMonths, endOfMonth, format, startOfMonth, subMonths } from 'date-fns';
 import { createClient } from '@/utils/supabase/client';
 import { toast } from 'sonner';
-import { Check, Circle, Minus, Plus, RefreshCw, ShoppingCart } from 'lucide-react';
+import { Minus, Plus, RefreshCw, ShoppingCart } from 'lucide-react';
 import { togglePaidStatus } from '@/app/actions/overtime';
 import { invalidateHomeOvertimeCache, useOvertimeWeeks } from '@/hooks/useOvertimeWeeks';
 import { invalidateHomeHistoryWeekCache } from '@/hooks/useEmployeeHistoryWeek';
@@ -27,7 +26,7 @@ import CashClosingModal from '@/components/CashClosingModal';
 import { CashChangeModal, type BoxOption } from '@/components/CashChangeModal';
 import { CashDenominationForm, CASH_COUNT_FORM_ID } from '@/components/CashDenominationForm';
 import { Modal } from '@/components/ui/modal';
-import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
+import { OvertimeWeekDetailModal } from '@/components/dashboards/staff/OvertimeWeekDetailModal';
 import { CashCountFooter } from '@/components/cash/CashCountFooter';
 import { randomId } from '@/lib/random-id';
 import { CashCountDateButton, formatCashCountDateInput } from '@/components/cash/CashCountDateButton';
@@ -44,12 +43,10 @@ import {
 import { canManageStaffAttendance } from '@/lib/staff/attendance-access';
 import { PurchaseMultiSourceForm, type PaymentSourceOption, type PurchaseMultiSourcePayload } from '@/components/PurchaseMultiSourceForm';
 import { registerMultiSourcePurchase } from '@/lib/treasury/register-multi-source-purchase';
-import type { StaffWeeklyStats, WeeklyStats } from '@/lib/hours-engine/overtime-weeks-ssot';
-import { WorkerPersonRow } from '@/components/staff/WorkerPersonRow';
+import type { WeeklyStats } from '@/lib/hours-engine/overtime-weeks-ssot';
 import WorkerWeeklyHistoryModal from '@/components/WorkerWeeklyHistoryModal';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/EmptyState';
 
 type MasterDashboardViewProps = {
     initialData?: {
@@ -60,51 +57,10 @@ type MasterDashboardViewProps = {
         allEmployees?: PlantillaEmployee[];
     };
     initialUserId?: string | null;
+    canPayOvertime: boolean;
 };
 
-/** Fila de trabajador en el detalle de semana de horas extras (mismo lenguaje que el dashboard). */
-function MasterStaffOvertimeRow({
-    staff,
-    weekId,
-    isPaid,
-    onTogglePaid,
-    onClick,
-}: {
-    staff: StaffWeeklyStats;
-    weekId: string;
-    isPaid: boolean;
-    onTogglePaid: (e: React.MouseEvent, weekId: string, staffId: string, status: boolean) => void;
-    onClick: () => void;
-}) {
-    return (
-        <WorkerPersonRow
-            name={staff.name}
-            value={staff.totalCost > 0.05 ? `${staff.totalCost.toFixed(0)}€` : ' '}
-            onClick={onClick}
-            trailing={
-                <button
-                    type="button"
-                    onClick={(e) => onTogglePaid(e, weekId, staff.id, !isPaid)}
-                    className={cn(
-                        'flex h-8 w-8 items-center justify-center',
-                        isPaid ? '' : 'text-zinc-300 hover:text-zinc-400',
-                    )}
-                    aria-label={isPaid ? 'Marcar no pagado' : 'Marcar pagado'}
-                >
-                    {isPaid ? (
-                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500">
-                            <Check className="h-3.5 w-3.5 text-white" strokeWidth={4} />
-                        </span>
-                    ) : (
-                        <Circle className="h-5 w-5" />
-                    )}
-                </button>
-            }
-        />
-    );
-}
-
-export default function MasterDashboardView({ initialData, initialUserId }: MasterDashboardViewProps) {
+export default function MasterDashboardView({ initialData, initialUserId, canPayOvertime }: MasterDashboardViewProps) {
     const router = useRouter();
     const supabase = createClient();
     const { actualBalance, boxes, loading: treasuryLoading, refresh } = useHomeTreasury({
@@ -913,73 +869,34 @@ export default function MasterDashboardView({ initialData, initialUserId }: Mast
                 />
             </Modal>
 
-            {overtimeWeekDetail ? (() => {
-                const week = overtimeWeekDetail;
-                const weekStaff = (week.staff ?? []).filter((s: StaffWeeklyStats) => {
-                    const cost = s.totalCost ?? 0;
-                    return cost > 0.05 && s.preferStock !== true;
-                });
-                const weekTotal = weekStaff.reduce((sum: number, s: StaffWeeklyStats) => sum + (s.totalCost ?? 0), 0);
-                const paidTotal = weekStaff
-                    .filter((s: StaffWeeklyStats) => overtimePaidStatus[`${week.weekId}-${s.id}`] ?? !!s.isPaid)
-                    .reduce((sum: number, s: StaffWeeklyStats) => sum + (s.totalCost ?? 0), 0);
-                const weekNum = getISOWeek(new Date(week.weekId));
-                const periodStr = `${format(new Date(week.weekId), 'd MMM', { locale: es })} - ${format(addDays(new Date(week.weekId), 6), 'd MMM yyyy', { locale: es })}`;
-                const fullyPaid = weekTotal > 0.05 && paidTotal >= weekTotal - 0.05;
-                return (
-                    <Modal
-                        open
-                        onClose={() => {
-                            setOvertimeWeekDetail(null);
-                            setOvertimeWorkerHistory(null);
-                            setOvertimeRefreshKey((k) => k + 1);
-                        }}
-                        variant="standard"
-                        layer="base"
-                        instance="master-overtime-week-detail"
-                        usageId="master-overtime-week-detail"
-                        usageLabel="Detalle semana horas extras"
-                        title={`Semana ${weekNum}`}
-                        subtitle={periodStr}
-                        headerTrailing={
-                            weekTotal > 0.05 ? (
-                                <div className="flex h-full shrink-0 items-center gap-1">
-                                    {paidTotal > 0.05 && !fullyPaid ? (
-                                        <span className="flex items-center rounded-full bg-orange-500 px-2 py-1 text-[10px] font-bold leading-none tabular-nums text-white">
-                                            {paidTotal.toFixed(0)}€
-                                        </span>
-                                    ) : null}
-                                    <span
-                                        className={cn(
-                                            'flex items-center rounded-full px-2 py-1 text-[10px] font-bold leading-none tabular-nums text-white',
-                                            fullyPaid ? 'bg-emerald-500' : 'bg-rose-500',
-                                        )}
-                                    >
-                                        {weekTotal.toFixed(0)}€
-                                    </span>
-                                </div>
-                            ) : undefined
-                        }
-                    >
-                        <div>
-                            {weekStaff.map((s: StaffWeeklyStats) => (
-                                <MasterStaffOvertimeRow
-                                    key={s.id}
-                                    staff={{ ...s, name: s.name.split(' ')[0] ?? s.name }}
-                                    weekId={week.weekId}
-                                    isPaid={overtimePaidStatus[`${week.weekId}-${s.id}`] ?? !!s.isPaid}
-                                    onTogglePaid={toggleOvertimePaid}
-                                    onClick={() => setOvertimeWorkerHistory({ workerId: s.id, weekId: week.weekId })}
-                                />
-                            ))}
-                            {weekStaff.length === 0 && (
-                                <EmptyState instance="master-overtime-week-none" variant="none" title="Sin importes esta semana" />
-                            )}
-                        </div>
-                        <QuickCashTools calculator breakdown />
-                    </Modal>
-                );
-            })() : null}
+            {overtimeWeekDetail && (
+                <OvertimeWeekDetailModal
+                    key={overtimeWeekDetail.weekId}
+                    instance="master-overtime-week-detail"
+                    weekStart={overtimeWeekDetail.weekId}
+                    workers={overtimeWeekDetail.staff.filter((worker) => worker.totalCost > 0.05 && !worker.preferStock).map((worker) => ({
+                        id: worker.id,
+                        name: worker.name,
+                        cost: worker.totalCost,
+                        isPaid: overtimePaidStatus[`${overtimeWeekDetail.weekId}-${worker.id}`] ?? worker.isPaid,
+                        cashPaidCents: worker.cashPaidCents,
+                    }))}
+                    canPay={canPayOvertime}
+                    onClose={() => {
+                        setOvertimeWeekDetail(null);
+                        setOvertimeWorkerHistory(null);
+                        setOvertimeRefreshKey((key) => key + 1);
+                    }}
+                    onWorker={(workerId) => setOvertimeWorkerHistory({ workerId, weekId: overtimeWeekDetail.weekId })}
+                    onTogglePaid={(event, workerId, paid) => void toggleOvertimePaid(event, overtimeWeekDetail.weekId, workerId, paid)}
+                    onRecorded={() => {
+                        setOvertimeWeekDetail(null);
+                        invalidateHomeOvertimeCache();
+                        setOvertimeRefreshKey((key) => key + 1);
+                        void refresh();
+                    }}
+                />
+            )}
 
             <WorkerWeeklyHistoryModal
                 isOpen={!!overtimeWorkerHistory}

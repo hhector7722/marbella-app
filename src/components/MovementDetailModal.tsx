@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Calculator, Calendar, Clock, FileText, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
@@ -16,7 +16,8 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { CashCountFooter } from '@/components/cash/CashCountFooter';
 import { CashCountDateButton, formatCashCountDateInput } from '@/components/cash/CashCountDateButton';
-import type { Json } from '@/types/supabase';
+import type { Json, Tables } from '@/types/supabase';
+import { invalidateHomeOvertimeCache } from '@/hooks/useOvertimeWeeks';
 
 type CountMap = Record<string, number>;
 
@@ -69,7 +70,21 @@ function errorMessage(error: unknown): string {
 }
 
 export function MovementDetailModal({ movement, onClose, onAfterMutation }: MovementDetailModalProps) {
-    const supabase = createClient();
+    const supabase = useMemo(() => createClient(), []);
+    const [paymentDetail, setPaymentDetail] = useState<{
+        movementId: string;
+        rows: Tables<'overtime_cash_payments'>[];
+    } | null>(null);
+    const overtimeMovementId = movement?.notes?.startsWith('Pago de horas extra · Semana del ') ? movement.id : null;
+    useEffect(() => {
+        if (!overtimeMovementId) return;
+        let active = true;
+        void supabase.from('overtime_cash_payments').select('*').eq('movement_id', overtimeMovementId)
+            .order('worker_name').then(({ data, error }) => {
+                if (active && !error) setPaymentDetail({ movementId: overtimeMovementId, rows: data ?? [] });
+            });
+        return () => { active = false; };
+    }, [overtimeMovementId, supabase]);
     const [isEditing, setIsEditing] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -105,7 +120,9 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
     // Compra conciliada: editar/eliminar su registro y recalcular el cierre
     // mediante la transacción RPC, nunca directamente el asiento contable.
     const isTpv2Purchase = Boolean(movement.tpv2_purchase_id);
-    const canEdit = !isSwap;
+    const canEdit = !isSwap && !overtimeMovementId;
+    const overtimePayments = overtimeMovementId && paymentDetail?.movementId === overtimeMovementId
+        ? paymentDetail.rows : [];
 
     const breakdownValue = movement.breakdown ?? null;
     const breakdown = toCounts(breakdownValue);
@@ -124,8 +141,10 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                 });
                 if (error) throw error;
             } else {
-                const { error } = await supabase.from('treasury_log').delete().eq('id', movement.id);
+                const { data, error } = await supabase.from('treasury_log').delete().eq('id', movement.id).select('id').maybeSingle();
                 if (error) throw error;
+                if (!data) throw new Error('El movimiento no está disponible o no tienes permiso para eliminarlo.');
+                if (overtimeMovementId) invalidateHomeOvertimeCache();
             }
             toast.success(isTpv2Purchase
                 ? 'Compra eliminada y cierre de caja recalculado'
@@ -320,7 +339,7 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                             <AlertTriangle className="text-rose-500" size={20} />
                             <div>
                                 <p className="text-[10px] font-black text-rose-600 uppercase tracking-wider">{isTpv2Purchase ? '¿Eliminar compra?' : '¿Eliminar movimiento?'}</p>
-                                <p className="text-[9px] text-rose-400 font-bold">{isTpv2Purchase ? 'Se actualizarán también el efectivo y el desglose del cierre' : 'Esta acción es irreversible'}</p>
+                                <p className="text-[9px] text-rose-400 font-bold">{isTpv2Purchase ? 'Se actualizarán también el efectivo y el desglose del cierre' : overtimeMovementId ? 'Se revertirán la salida de caja y los pagos asociados' : 'Esta acción es irreversible'}</p>
                             </div>
                         </div>
                         <div data-element="footer-actions">
@@ -411,6 +430,20 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                                 <p className="text-[13px] font-bold text-zinc-700 italic leading-snug">{movement.notes}</p>
                             </div>
                         </div>
+                    )}
+
+                    {overtimePayments.length > 0 && (
+                        <section className="space-y-3">
+                            <h3 className="text-sm font-semibold">Pagos por trabajador</h3>
+                            {overtimePayments.map((payment) => (
+                                <details key={payment.user_id} className="rounded-xl border border-ds-borde px-3">
+                                    <summary className="min-h-12 cursor-pointer py-3 text-sm font-medium">
+                                        {payment.worker_name} · {Number(payment.amount).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}
+                                    </summary>
+                                    <div className="pb-3">{renderDenomGrid(toCounts(payment.breakdown))}</div>
+                                </details>
+                            ))}
+                        </section>
                     )}
 
                     {hasBreakdown ? (

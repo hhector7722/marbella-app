@@ -24,6 +24,7 @@ export interface StaffWeeklyStats {
   regularCost: number;
   overtimeCost: number;
   isPaid: boolean;
+  cashPaidCents?: number;
   preferStock?: boolean;
 }
 
@@ -156,11 +157,17 @@ export function assembleOvertimeWeeks(input: {
   mondays: string[];
   profiles: ProfileRow[];
   snapshots: OvertimeSnapshotRow[];
+  cashPayments?: { user_id: string; week_start: string; amount: number }[];
 }): {
   weeksResult: WeeklyStats[];
   summary: { totalCost: number; totalHours: number; totalOvertimeCost: number };
 } {
   const profileById = new Map(input.profiles.map((p) => [p.id, p]));
+  const cashByWeek = new Map<string, number>();
+  for (const payment of input.cashPayments ?? []) {
+    const key = `${payment.week_start}:${payment.user_id}`;
+    cashByWeek.set(key, (cashByWeek.get(key) ?? 0) + Math.round(payment.amount * 100));
+  }
   const staffByWeek = new Map<string, StaffWeeklyStats[]>();
   for (const monday of input.mondays) staffByWeek.set(monday, []);
 
@@ -170,7 +177,9 @@ export function assembleOvertimeWeeks(input: {
     if (!bucket) continue;
     const profile = profileById.get(row.user_id);
     if (!profile) continue;
-    bucket.push(staffStatsFromProjection(profile, row));
+    const staff = staffStatsFromProjection(profile, row);
+    const cashPaidCents = cashByWeek.get(`${weekStart}:${row.user_id}`);
+    bucket.push(cashPaidCents ? { ...staff, cashPaidCents } : staff);
   }
 
   const weeksResult: WeeklyStats[] = [...input.mondays]
@@ -258,18 +267,31 @@ export async function buildOvertimeWeeksFromSsot(
   const firstMonday = mondays[0]!;
   const lastMonday = mondays[mondays.length - 1]!;
 
-  const { data: snapshotRows, error: snapshotErr } = await supabase
+  const snapshots = supabase
     .from('weekly_snapshots')
     .select(OVERTIME_SNAPSHOT_SELECT)
     .in('user_id', workerIds)
     .gte('week_start', firstMonday)
     .lte('week_start', lastMonday);
 
-  if (snapshotErr) throw snapshotErr;
+  const cashPayments = supabase
+    .from('overtime_cash_payments')
+    .select('user_id, week_start, amount')
+    .in('user_id', workerIds)
+    .gte('week_start', firstMonday)
+    .lte('week_start', lastMonday);
+
+  const [snapshotResult, paymentResult] = await Promise.all([snapshots, cashPayments]);
+  if (snapshotResult.error) throw snapshotResult.error;
+  // La ventana de despliegue anterior a la migración conserva la consulta de horas.
+  if (paymentResult.error && !['42P01', 'PGRST205'].includes(paymentResult.error.code)) {
+    throw paymentResult.error;
+  }
 
   return assembleOvertimeWeeks({
     mondays,
     profiles,
-    snapshots: (snapshotRows ?? []) as OvertimeSnapshotRow[],
+    snapshots: (snapshotResult.data ?? []) as OvertimeSnapshotRow[],
+    cashPayments: paymentResult.data ?? [],
   });
 }

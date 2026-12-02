@@ -102,6 +102,33 @@ describe('assembleOvertimeWeeks', () => {
     assert.equal(summary.totalOvertimeCost, 120);
   });
 
+  it('acumula solo salidas de la misma persona y semana, con precisión de céntimos', () => {
+    const { weeksResult } = assembleOvertimeWeeks({
+      mondays: ['2026-09-07'],
+      profiles: [profile],
+      snapshots: [{
+        user_id: 'u1',
+        week_start: '2026-09-07',
+        total_cost: 24.50,
+        total_hours: 42,
+        ordinary_hours: 40,
+        extra_hours: 2,
+        is_paid: false,
+        prefer_stock_hours_override: false,
+      }],
+      cashPayments: [
+        { user_id: 'u1', week_start: '2026-09-07', amount: 10.10 },
+        { user_id: 'u1', week_start: '2026-09-07', amount: 0.20 },
+        { user_id: 'u1', week_start: '2026-09-14', amount: 9 },
+        { user_id: 'u2', week_start: '2026-09-07', amount: 6 },
+      ],
+    });
+
+    assert.equal(weeksResult[0]?.staff[0]?.cashPaidCents, 1030);
+    assert.equal(weeksResult[0]?.staff[0]?.isPaid, false);
+    assert.equal(weeksResult[0]?.totalAmount, 24.50);
+  });
+
   it('ignora snapshots de quien no está en plantilla', () => {
     const { weeksResult } = assembleOvertimeWeeks({
       mondays: ['2026-09-07'],

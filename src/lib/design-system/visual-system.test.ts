@@ -1672,8 +1672,7 @@ describe('Jerarquía visual canónica (ADR-0010)', () => {
             'components/cash/CashBreakdownModal.tsx',
             'app/dashboard/history/page.tsx',
             'components/staff/StaffCajaCambioModal.tsx',
-            'components/dashboards/MasterDashboardView.tsx',
-            'components/dashboards/AdminDashboardView.tsx',
+            'components/dashboards/staff/OvertimeWeekDetailModal.tsx',
             'app/dashboard/overtime/page.tsx',
         ];
         for (const rel of both) {
@@ -1695,18 +1694,19 @@ describe('Jerarquía visual canónica (ADR-0010)', () => {
             assert.doesNotMatch(source, /<QuickCashTools[^>]*breakdown/, `${rel} no monta desglose`);
         }
 
-        // Los tres accesos al detalle semanal comparten la misma fila bajo el modal,
-        // sin insertar controles en la lista de trabajadores ni alterar su ancho.
+        // Admin y Master montan el mismo detalle. La página de extras conserva su modal.
         for (const [rel, instance] of [
             ['components/dashboards/MasterDashboardView.tsx', 'master-overtime-week-detail'],
             ['components/dashboards/AdminDashboardView.tsx', 'admin-overtime-week-detail'],
-            ['app/dashboard/overtime/page.tsx', 'overtime-week-detail'],
         ]) {
             const source = readFileSync(join(SRC_ROOT, rel), 'utf8');
-            const weeklyModal = source.split(`instance="${instance}"`)[1]?.split('</Modal>')[0] ?? '';
-            assert.match(weeklyModal, /<QuickCashTools calculator breakdown \/>/, `${rel} monta ambos botones en el modal semanal`);
-            assert.equal((weeklyModal.match(/<QuickCashTools/g) ?? []).length, 1, `${rel} no duplica la fila`);
+            assert.match(source, new RegExp(`<OvertimeWeekDetailModal[\\s\\S]*?instance="${instance}"`));
         }
+        const sharedWeek = readFileSync(join(SRC_ROOT, 'components/dashboards/staff/OvertimeWeekDetailModal.tsx'), 'utf8');
+        assert.equal((sharedWeek.match(/<QuickCashTools calculator breakdown \/>/g) ?? []).length, 1);
+        const overtimePage = readFileSync(join(SRC_ROOT, 'app/dashboard/overtime/page.tsx'), 'utf8');
+        const overtimeModal = overtimePage.split('instance="overtime-week-detail"')[1]?.split('</Modal>')[0] ?? '';
+        assert.equal((overtimeModal.match(/<QuickCashTools calculator breakdown \/>/g) ?? []).length, 1);
 
         const change = readFileSync(join(SRC_ROOT, 'components/CashChangeModal.tsx'), 'utf8');
         const selectBlock = change.split('instance="cash-change-select"')[1]?.split('</Modal>')[0] ?? '';
