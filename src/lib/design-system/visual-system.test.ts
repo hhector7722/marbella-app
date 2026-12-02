@@ -1826,6 +1826,7 @@ describe('Jerarquía visual canónica (ADR-0010)', () => {
         assert.match(css, /\[data-element='calculator-body'\] \{\s*height: auto;/, 'el cuerpo lateral no hereda la altura fija de móvil');
         assert.match(css, /height: calc\(4 \* var\(--quick-calculator-key-height\) \+ 1\.125rem\)/, 'se reservan las cuatro filas y sus tres separaciones');
         assert.match(css, /\[data-element='calculator-key'\] \{\s*height: 100%;\s*min-height: 0;/, 'las teclas se ajustan a su fila');
+        const modal = readFileSync(join(SRC_ROOT, 'components/ui/modal.tsx'), 'utf8');
         assert.match(modal, /paddingRight:[^\n]*--quick-calculator-side-inset/, 'el modal reserva el lateral sin perder altura');
         assert.match(
             css,
@@ -1853,7 +1854,6 @@ describe('Jerarquía visual canónica (ADR-0010)', () => {
             /\[data-instance='quick-breakdown-new'\]::before/,
             'Nuevo lleva el volumen del botón',
         );
-        const modal = readFileSync(join(SRC_ROOT, 'components/ui/modal.tsx'), 'utf8');
         assert.doesNotMatch(
             modal,
             /paddingRight:[\s\S]*?--quick-fab-dock/,
