@@ -67,8 +67,10 @@ function unlockOrientation() {
 
 export default function CameraLive({
   recordsButton = null,
+  children,
 }: {
   recordsButton?: ReactNode;
+  children?: ReactNode;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -560,6 +562,7 @@ export default function CameraLive({
             </Button>
           </div>
         </section>
+        {children && <div className="w-full">{children}</div>}
       </div>
     </main>
   );
