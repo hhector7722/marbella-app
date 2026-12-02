@@ -378,7 +378,7 @@ export function MasterLastClosingWidget({ compact = false, fullWidget = false }:
                                         title={formatCurrencySpanish(metrics.cashCounted)}>{formatCurrencySpanish(metrics.cashCounted)}</strong></div>
                                 </button>
                                 <div className="flex min-w-0 justify-center">
-                                    <SalesLaborKpi compact instance="master-ultimo-cierre-mano-de-obra" {...labor}/>
+                                    <SalesLaborKpi compact plain instance="master-ultimo-cierre-mano-de-obra" {...labor}/>
                                 </div>
                                 <div className="flex min-w-0 flex-col items-center justify-center rounded-md px-0.5 py-0.5"
                                     title="Diferencia del arqueo de caja">
