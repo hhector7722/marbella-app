@@ -12,7 +12,7 @@ type Request={requestKey:string;tableNumber:number;operation:Operation;fingerpri
 type Job={status:'queued'|'executing'|'confirmed'|'rejected'|'expired'|'uncertain';table_number:number;result?:{detail?:string;inspection?:Inspection}}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 
-export function BdpTableManager({tableNumber,disabled,ready,extendedReady,onCancelled}:{tableNumber:number;disabled:boolean;ready:boolean;extendedReady:boolean;onCancelled?:()=>void}){
+export function BdpTableManager({tableNumber,disabled,inspectReady,ready,extendedReady,onCancelled}:{tableNumber:number;disabled:boolean;inspectReady:boolean;ready:boolean;extendedReady:boolean;onCancelled?:()=>void}){
  const storageKey='marbella-bdp-management-'+tableNumber
  const [open,setOpen]=useState(false)
  const [view,setView]=useState<Inspection|null>(null)
@@ -50,7 +50,7 @@ export function BdpTableManager({tableNumber,disabled,ready,extendedReady,onCanc
    finally{inflight.current=false;setSending(false)}
  }
  const start=(operation:Operation,line?:Line,delta?:1|-1)=>{
-   if(!ready||inflight.current||pendingRef.current)return
+   if((operation==='inspect'?!inspectReady:!ready)||inflight.current||pendingRef.current)return
    if(operation!=='inspect'){
       if(!view||!view.lines.length)return
       if(['change-quantity','transfer-line','print-account'].includes(operation)&&!extendedReady)return
@@ -71,7 +71,7 @@ export function BdpTableManager({tableNumber,disabled,ready,extendedReady,onCanc
  const show=()=>{
    if(disabled)return
    setOpen(true);setError('');setView(null);setJob(null);setTransferLine(null);setDestinationView(null);setDestination('')
-   if(!pendingRef.current&&!recover()&&ready)start('inspect')
+   if(!pendingRef.current&&!recover()&&inspectReady)start('inspect')
  }
  useEffect(()=>{
    if(!pending)return
@@ -113,8 +113,9 @@ export function BdpTableManager({tableNumber,disabled,ready,extendedReady,onCanc
        {working?<div role="status">{job?.status==='uncertain'?'Resultado incierto: revisar en TPV':job?.status==='executing'?'Operación ejecutándose en Handy…':job?.status==='queued'?'Operación en cola…':'Consultando BDP…'}</div>:null}
        {error&&<p role="alert" className={styles.manageError}>{error}</p>}
        {working&&!job&&!sending&&pending&&<Button type="button" variant="secondary" instance="bdp-management-retry" onClick={()=>void submit(pending)}>Consultar / recuperar petición</Button>}
-       {!working&&!ready&&<p>Handy no disponible.</p>}
-       {!working&&<Button type="button" variant="secondary" instance="bdp-management-refresh" disabled={!ready} onClick={()=>start('inspect')}><RefreshCw size={14}/> Actualizar cuenta</Button>}
+       {!working&&!inspectReady&&<p>Consulta de BDP no disponible.</p>}
+       {!working&&inspectReady&&!ready&&<p>Las modificaciones de cuenta no están disponibles.</p>}
+       {!working&&<Button type="button" variant="secondary" instance="bdp-management-refresh" disabled={!inspectReady} onClick={()=>start('inspect')}><RefreshCw size={14}/> Actualizar cuenta</Button>}
        {view&&<><strong>Total registrado: {money(view.total)}</strong>
          {extendedReady&&view.lines.length>0&&<><Button type="button" variant="secondary" instance="bdp-print-account" disabled={working} onClick={()=>start('print-account')}><ReceiptText size={14}/> Imprimir comprobante</Button><label className={styles.manageReason}><input type="checkbox" checked={printChange} onChange={e=>setPrintChange(e.target.checked)} disabled={working}/> Avisar a impresoras al cambiar cantidades</label></>}
          {view.lines.length===0?<p>Mesa sin productos registrados.</p>:<>

@@ -29,6 +29,16 @@ function isFresh(state: {ready?:boolean;checked_at?:string}|null) {
   const age=Date.now()-Date.parse(state?.checked_at??'')
   return state?.ready===true && Number.isFinite(age) && age>=-5000 && age<15000
 }
+function tableCapabilities(state: {ready?:boolean;checked_at?:string;detail?:string|null}|null) {
+  const ready=isFresh(state)
+  const detail=state?.detail??''
+  const manageReady=ready&&detail.includes('[manage-v1]')
+  return {
+    inspectReady:manageReady||(ready&&detail.includes('[direct-local-v1]')),
+    manageReady,
+    tableOpsReady:manageReady&&detail.includes('[table-ops-v1]'),
+  }
+}
 type InputLine={plu:number;quantity:number;requestHash?:string;native?:number}
 // Read-only snapshot of Tpv_ComentariosPerfil and Articulos.Codigo_Perfil_Comentario, 2026-11-30.
 // These suggestions are drafts; they are not yet sent to Handy.
@@ -89,7 +99,7 @@ export async function GET(req:Request) {
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes(PACK_VERSION_MARKER),manageReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[manage-v1]'),tableOpsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[table-ops-v1]'),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
+    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_VERSION_MARKER),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes(PACK_VERSION_MARKER),...tableCapabilities(state.data),detail:state.data?.detail??'Handy no conectado al agente',active:active.data,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -118,8 +128,9 @@ async function management(input:Record<string,unknown>,userId:string) {
   if(existing.data)return existing.data.table_number===input.tableNumber&&existing.data.items?.[0]?.requestHash===hash?response({job:existing.data}):response({error:'Identificador de operación ya utilizado'},409)
   const state=await database.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle()
   if(state.error)throw state.error
-  if(!isFresh(state.data)||!String(state.data?.detail??'').includes('[manage-v1]'))return response({error:'Agente de gestión de mesas no disponible'},503)
-  if(extended&&!String(state.data?.detail??'').includes('[table-ops-v1]'))return response({error:'Agente de operaciones ampliadas no disponible'},503)
+  const capabilities=tableCapabilities(state.data)
+  if(operation==='inspect'?!capabilities.inspectReady:!capabilities.manageReady)return response({error:'Agente de gestión de mesas no disponible'},503)
+  if(extended&&!capabilities.tableOpsReady)return response({error:'Agente de operaciones ampliadas no disponible'},503)
   const {data,error}=await database.from('bdp_handy_jobs').insert({request_key:input.requestKey,created_by:userId,table_number:input.tableNumber,items:[{...payload,requestHash:hash}]}).select('id,status,table_number,result,items').single()
   if(error?.code==='23505'){
     const retry=await lookup()
