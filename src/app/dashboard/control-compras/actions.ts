@@ -23,10 +23,15 @@ export type PurchaseDuplicateSignal = {
   id: string; invoiceId: string; date: string; name: string; ingredientId: string | null
   category: string | null; supplierId: number | null; supplier: string
 }
+export type PurchaseWorkItem = {
+  id: string; number: string | null; date: string; supplier: string
+  supplierId: number | null; status: 'ocr_failed' | 'processing' | 'pending_mapping'
+  reason: string | null
+}
 export type ControlComprasData = {
   refreshedAt: string; periodDays: number; observations: PurchaseObservation[]
   priceEvents: PurchasePriceEvent[]; reviews: PurchaseReview[]; duplicates: PurchaseDuplicateSignal[]
-  suppliers: { id: number; name: string }[]; categories: string[]; activeInvoices: number
+  workItems: PurchaseWorkItem[]; suppliers: { id: number; name: string }[]; categories: string[]; activeInvoices: number
 }
 type Result = { success: true; data: ControlComprasData } | { success: false; message: string }
 // Supabase tiene un esquema de compras aún sin tipos generados en este repositorio.
@@ -60,26 +65,41 @@ export async function getControlComprasDataAction(requestedDays = 90): Promise<R
     }
 
     const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
-    const [iv, ig, sp, pl] = await Promise.all([
+    const [iv, ig, sp, pl, work] = await Promise.all([
       supabase.from('purchase_invoices')
         .select('id,invoice_date,invoice_number,supplier_id,status,duplicate_of_invoice_id,operational_hidden_at')
-        .neq('status', 'discarded').is('operational_hidden_at', null).limit(500),
+        .neq('status', 'discarded').is('operational_hidden_at', null)
+        .order('invoice_date', { ascending: false, nullsFirst: false }).order('id').limit(500),
       supabase.from('ingredients').select('id,name,category,purchase_unit').limit(500),
       supabase.from('suppliers').select('id,name').limit(500),
       supabase.from('purchase_invoice_lines')
         .select('id,invoice_id,original_name,quantity,unit_price,line_unit,mapped_ingredient_id,status,interpretation_proposal_id')
         .eq('status', 'pending').is('superseded_by_extraction_id', null).limit(700),
+      supabase.from('purchase_invoices')
+        .select('id,invoice_date,invoice_number,supplier_id,status,ocr_error,source,document_kind')
+        .in('status', ['ocr_failed', 'processing', 'pending_mapping'])
+        .is('operational_hidden_at', null).is('duplicate_of_invoice_id', null)
+        .order('created_at', { ascending: false }).order('id').limit(1000),
     ])
-    const basicError = iv.error ?? ig.error ?? sp.error ?? pl.error
+    const basicError = iv.error ?? ig.error ?? sp.error ?? pl.error ?? work.error
     if (basicError) return { success: false, message: basicError.message }
     const invoices: Row[] = (iv.data ?? []).filter((r: Row) => !r.duplicate_of_invoice_id)
-    const invoiceMap = new Map<string, Row>(invoices.map((r: Row) => [r.id, r]))
+    const invoiceMap = new Map<string, Row>([...invoices, ...(work.data ?? [])].map((r: Row) => [r.id, r]))
     const recent = invoices.filter(r => r.invoice_date && r.invoice_date >= since)
     const recentIds = recent.map(r => String(r.id))
     const ingredientMap = new Map<string, Row>((ig.data ?? []).map((r: Row) => [r.id, r]))
     const suppliers = (sp.data ?? []).map((r: Row) => ({ id: Number(r.id), name: String(r.name) }))
     const supplierMap = new Map<number, string>(suppliers.map(r => [r.id, r.name]))
     const supplier = (id: number | null): string => id == null ? 'Sin proveedor' : supplierMap.get(id) ?? 'Sin proveedor'
+
+    const workItems: PurchaseWorkItem[] = (work.data ?? []).map((r: Row) => ({
+      id: String(r.id), number: r.invoice_number ?? null, date: date(r.invoice_date),
+      supplierId: num(r.supplier_id), supplier: supplier(num(r.supplier_id)), status: r.status,
+      reason: r.status === 'ocr_failed' && /\bHTTP 402\b/.test(String(r.ocr_error))
+        ? 'El servicio de lectura rechazó el documento por facturación o saldo'
+        : r.status === 'pending_mapping' && r.source === 'email' && !r.document_kind
+          ? 'Falta verificar si el documento es un albarán de entrega' : null,
+    }))
 
     const [rc, pr] = await Promise.all([
       recentIds.length ? supabase.from('purchase_receipt_confirmations')
@@ -199,7 +219,7 @@ export async function getControlComprasDataAction(requestedDays = 90): Promise<R
       })
     return { success: true, data: {
       refreshedAt: new Date().toISOString(), periodDays: days, observations,
-      priceEvents, reviews, duplicates, suppliers,
+      priceEvents, reviews, duplicates, workItems, suppliers,
       categories: [...new Set([...ingredientMap.values()].map(r => String(r.category)))].sort(),
       activeInvoices: recent.length,
     } }

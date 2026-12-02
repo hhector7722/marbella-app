@@ -221,8 +221,7 @@ export async function POST(request: Request) {
     // The invoice is physically delivered on arrival. Once every product
     // has an idempotent stock movement, mark the document processed instead
     // of leaving 'pending_mapping' (which incorrectly suggests user action).
-    if (job.replay_mode === 'live' && auto && Number(auto.applied ?? 0) > 0
-      && !isOtherExpense) {
+    if (job.replay_mode === 'live' && auto && auto.reason == null && !isOtherExpense) {
       const [activeLines, savedReceipts] = await Promise.all([
         db.from('purchase_invoice_lines').select('id,status')
           .eq('invoice_id',job.invoice_id).is('superseded_by_extraction_id',null),
