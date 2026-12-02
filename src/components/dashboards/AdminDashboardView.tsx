@@ -9,7 +9,7 @@ import {
     CheckCircle, AlertCircle, Circle, CheckCircle2, Plus, Minus, RefreshCw,
     Package, Utensils, ChefHat, Truck, ClipboardList, ShoppingCart, ArrowLeft, ArrowRightLeft,
     PlusCircle, ArrowDown, ArrowUp, Plus as PlusIcon, Minus as MinusIcon, Check,
-    Coins, Landmark, AlertTriangle, ChevronLeft, ChevronRight, Image as ImageIcon
+    Coins, Landmark, AlertTriangle, Image as ImageIcon
 } from 'lucide-react';
 
 import { CashChangeModal, type BoxOption } from '@/components/CashChangeModal';
@@ -23,7 +23,7 @@ import Link from 'next/link';
 import { StaffSelectionModal, type PlantillaEmployee } from '@/components/modals/StaffSelectionModal';
 import { updateProfile } from '@/app/actions/profile';
 import { Modal } from '@/components/ui/modal';
-import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
+import { OvertimeWeekDetailModal } from '@/components/dashboards/staff/OvertimeWeekDetailModal';
 import DashboardShortcut from '@/components/dashboards/DashboardShortcut';
 import { useAIStore } from '@/store/aiStore';
 import { OpsHomeScreen } from '@/components/dashboards/OpsHomeScreen';
@@ -42,7 +42,6 @@ import { invalidateHomeHistoryWeekCache } from '@/hooks/useEmployeeHistoryWeek';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import DashboardVentasSection from '@/components/dashboards/DashboardVentasSection';
 import { Surface } from '@/components/ui/Surface';
-import { EmptyState } from '@/components/ui/EmptyState';
 import WorkerWeeklyHistoryModal from '@/components/WorkerWeeklyHistoryModal';
 import { useHomeTreasury } from '@/hooks/useHomeTreasury';
 import { filterVisiblePlantillaEmployees } from '@/lib/staff/plantilla-employees';
@@ -56,7 +55,7 @@ import { registerMultiSourcePurchase } from '@/lib/treasury/register-multi-sourc
 import { useModalUsageTracking } from '@/hooks/useModalUsageTracking';
 import { useTrackModalApply } from '@/hooks/useTrackModalApply';
 import { namedEntitySummary } from '@/lib/usage/modal-apply';
-import { WorkerListSummary, WorkerPersonRow } from '@/components/staff/WorkerPersonRow';
+import { WorkerPersonRow } from '@/components/staff/WorkerPersonRow';
 import type { HomeTreasuryBox } from '@/lib/treasury/home-treasury-cache';
 import type { Tables, TablesInsert } from '@/types/supabase';
 
@@ -75,6 +74,7 @@ interface OvertimeStaffMember {
     overtimeHours?: number;
     isPaid?: boolean;
     preferStock?: boolean;
+    cashPaidCents?: number;
 }
 
 interface OvertimeWeek {
@@ -234,9 +234,11 @@ type CashModalMode = 'none' | 'menu' | 'in' | 'out' | 'audit' | 'swap' | 'invent
 const AdminDashboardView = ({
     initialData,
     initialUserId,
+    canPayOvertime,
 }: {
     initialData?: AdminDashboardInitialData;
     initialUserId?: string | null;
+    canPayOvertime: boolean;
 }) => {
     const supabase = createClient();
     const router = useRouter();
@@ -609,7 +611,7 @@ const AdminDashboardView = ({
             userEmail={currentUserEmail ?? ''}
             masterMode
             onOpenWeekDetail={(week) => {
-                trackAdminOvertimeWeek(`Semana ${getISOWeek(new Date(week.weekId))}`, { weekId: week.weekId });
+                trackAdminOvertimeWeek(`Semana ${getISOWeek(parseISO(week.weekId))}`, { weekId: week.weekId });
                 setWeekDetailModal({ week });
             }}
             overtimeRefreshKey={overtimeRefreshKey}
@@ -990,94 +992,39 @@ const AdminDashboardView = ({
                 </div>
             </Modal>
 
-            {weekDetailModal && (() => {
-                const weekStaff = (weekDetailModal.week.staff ?? []).filter((s) => {
-                    const cost = (s.totalCost ?? s.amount ?? 0);
-                    return cost > 0.05 && s.preferStock !== true;
-                });
-                const weekTotal = weekStaff.reduce((sum: number, s) => sum + (s.totalCost ?? s.amount ?? 0), 0);
-                const paidTotal = weekStaff
-                    .filter((s) => paidStatus[`${weekDetailModal.week.weekId}-${s.id}`] ?? !!s.isPaid)
-                    .reduce((sum: number, s) => sum + (s.totalCost ?? s.amount ?? 0), 0);
-                const weekNum = getISOWeek(new Date(weekDetailModal.week.weekId));
-                const periodStr = `${format(new Date(weekDetailModal.week.weekId), 'd MMM', { locale: es })} - ${format(addDays(new Date(weekDetailModal.week.weekId), 6), 'd MMM yyyy', { locale: es })}`;
-                const allWeeks = Array.from(new Map((overtimeWeeksData || []).map((w) => [w.weekId, w])).values());
-                const sortedWeeks = [...allWeeks].sort((a, b) => a.weekId.localeCompare(b.weekId));
-                const currentIdx = sortedWeeks.findIndex((w) => w.weekId === weekDetailModal.week.weekId);
-                const prevWeek = currentIdx > 0 ? sortedWeeks[currentIdx - 1] : null;
-                const nextWeek = currentIdx >= 0 && currentIdx < sortedWeeks.length - 1 ? sortedWeeks[currentIdx + 1] : null;
-                return (
-                <Modal
-                    open
+            {weekDetailModal && (
+                <OvertimeWeekDetailModal
+                    key={weekDetailModal.week.weekId}
+                    instance="admin-overtime-week-detail"
+                    weekStart={weekDetailModal.week.weekId}
+                    workers={weekDetailModal.week.staff.filter((worker) => (worker.totalCost ?? 0) > 0.05 && !worker.preferStock).map((worker) => ({
+                        id: worker.id,
+                        name: worker.name ?? '—',
+                        cost: worker.totalCost ?? 0,
+                        isPaid: paidStatus[`${weekDetailModal.week.weekId}-${worker.id}`] ?? !!worker.isPaid,
+                        cashPaidCents: worker.cashPaidCents,
+                    }))}
+                    canPay={canPayOvertime}
                     onClose={() => {
                         setWeekDetailModal(null);
                         setSelectedHistory(null);
+                        setOvertimeRefreshKey((key) => key + 1);
                     }}
-                    variant="standard"
-                    layer="base"
-                    instance="admin-overtime-week-detail"
-                    usageId="admin-overtime-week-detail"
-                    usageLabel="Detalle semana horas extras"
-                    title={`Semana ${weekNum}`}
-                    subtitle={periodStr}
-                >
-                    <div>
-                        <WorkerListSummary
-                            metrics={
-                                paidTotal > 0.05
-                                    ? [{ label: 'Pagado', value: `${paidTotal.toFixed(0)}€` }]
-                                    : []
-                            }
-                            total={weekTotal > 0.05 ? `${weekTotal.toFixed(0)}€` : ' '}
-                        />
-                        <div className="mb-1 flex justify-end">
-                            <div className="inline-flex items-center gap-1.5">
-                                <button
-                                    type="button"
-                                    onClick={() => { if (prevWeek) setWeekDetailModal({ week: prevWeek }); }}
-                                    disabled={!prevWeek}
-                                    className="flex h-12 w-12 items-center justify-center rounded-lg text-zinc-700 hover:bg-zinc-100 disabled:pointer-events-none disabled:opacity-30"
-                                    aria-label="Semana anterior"
-                                >
-                                    <ChevronLeft className="h-5 w-5" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => { if (nextWeek) setWeekDetailModal({ week: nextWeek }); }}
-                                    disabled={!nextWeek}
-                                    className="flex h-12 w-12 items-center justify-center rounded-lg text-zinc-700 hover:bg-zinc-100 disabled:pointer-events-none disabled:opacity-30"
-                                    aria-label="Semana siguiente"
-                                >
-                                    <ChevronRight className="h-5 w-5" />
-                                </button>
-                            </div>
-                        </div>
-                        <div>
-                            {weekStaff.map((s) => (
-                                <StaffOvertimeRow
-                                    key={s.id}
-                                    staff={{ ...s, name: s.name?.split?.(' ')[0] ?? s.name, amount: s.totalCost ?? s.amount ?? 0 }}
-                                    weekId={weekDetailModal.week.weekId}
-                                    isPaid={paidStatus[`${weekDetailModal.week.weekId}-${s.id}`] ?? !!s.isPaid}
-                                    onTogglePaid={togglePaid}
-                                    onClick={() => {
-                                        trackAdminOvertimeWorker(namedEntitySummary(s.name?.split?.(' ')[0] ?? s.name ?? ''), {
-                                            workerId: s.id,
-                                            weekId: weekDetailModal.week.weekId,
-                                        });
-                                        setSelectedHistory({ workerId: s.id, weekId: weekDetailModal.week.weekId });
-                                    }}
-                                />
-                            ))}
-                            {weekStaff.length === 0 && (
-                                <EmptyState instance="admin-overtime-week-none" variant="none" title="Sin importes esta semana" />
-                            )}
-                        </div>
-                    </div>
-                    <QuickCashTools calculator breakdown />
-                </Modal>
-                );
-            })()}
+                    onWorker={(workerId) => {
+                        const worker = weekDetailModal.week.staff.find((entry) => entry.id === workerId);
+                        const weekId = weekDetailModal.week.weekId;
+                        trackAdminOvertimeWorker(namedEntitySummary(firstGivenName(worker?.name ?? '')), { workerId, weekId });
+                        setSelectedHistory({ workerId, weekId });
+                    }}
+                    onTogglePaid={(event, workerId, paid) => void togglePaid(event, weekDetailModal.week.weekId, workerId, paid)}
+                    onRecorded={() => {
+                        setWeekDetailModal(null);
+                        invalidateHomeOvertimeCache();
+                        setOvertimeRefreshKey((key) => key + 1);
+                        void refresh();
+                    }}
+                />
+            )}
             <WorkerWeeklyHistoryModal
                 isOpen={!!selectedHistory}
                 onClose={() => setSelectedHistory(null)}

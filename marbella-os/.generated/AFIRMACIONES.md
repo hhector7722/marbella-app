@@ -1,5 +1,5 @@
 <!-- Generado desde 56 documentos de marbella-os/.
-     Huella del origen: 0a62609bd4f399a3
+     Huella del origen: 2642d851bc2d0b3c
      NO EDITAR A MANO: se regenera con `npm run generate:corpus`, y
      `npm run validate:corpus` compara este fichero con lo que produce
      el generador. Cualquier edición manual se detecta. -->

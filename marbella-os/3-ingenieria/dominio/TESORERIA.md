@@ -65,6 +65,15 @@ El productor de ventas, tarjeta, pendiente y cobros es `get_closing_sales_breakd
 
 ---
 
+### Pago en efectivo de horas extra
+
+- Desde el detalle de una semana cerrada, «Crear salida» permite seleccionar trabajadores y pagar importes completos o parciales dentro de sus pendientes. Cada pago requiere su desglose exacto de billetes y monedas.
+- Una confirmación registra un único `OUT` en la caja operativa, con el total y el desglose agregado. `overtime_cash_payments` conserva la semana, el trabajador, el importe y las denominaciones de cada pago asociado. El movimiento y sus pagos se guardan en la misma transacción; el movimiento aplica las reglas habituales de saldo e inventario.
+- El detalle semanal descuenta los pagos de caja registrados del importe devengado. La marca manual de pagado sigue disponible para liquidaciones realizadas fuera de caja. El efectivo registrado no altera el cálculo de las horas ni el coste devengado.
+- Al eliminar la salida desde Movements se revierten sus efectos en caja y se retiran los pagos asociados del cómputo semanal. La corrección del importe o de las denominaciones requiere registrar de nuevo la salida con el reparto correcto.
+
+---
+
 ## 4. Cuando falta un dato
 
 - Sin tickets del día: ventas, tarjeta de venta y pendiente quedan a cero. No se finge un cero de «no lo sé»: el cierre puede seguir con cifras tecleadas a mano desde el papel y las fotos.

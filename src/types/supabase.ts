@@ -5466,6 +5466,19 @@ export type Database = {
         }
         Relationships: []
       }
+      overtime_cash_payments: {
+        Row: {
+          movement_id: string
+          user_id: string
+          worker_name: string
+          week_start: string
+          amount: number
+          breakdown: Json
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       treasury_log: {
         Row: {
           amount: number
@@ -6673,6 +6686,15 @@ export type Database = {
         Returns: Json
       }
       get_my_employee_id: { Args: never; Returns: string }
+      register_overtime_cash_payment: {
+        Args: {
+          p_movement_id: string
+          p_week_start: string
+          p_box_id: string
+          p_payments: Json
+        }
+        Returns: string
+      }
       get_operational_box_status: {
         Args: never
         Returns: {

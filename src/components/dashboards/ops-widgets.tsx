@@ -272,7 +272,8 @@ export function HorasExtrasWidget({
                                             }
                                             const isFullyPaid = week.staff?.every((s: any) => {
                                                 const cost = s.totalCost ?? s.amount ?? 0;
-                                                return cost < 0.05 || !!s.isPaid || s.preferStock === true;
+                                                return cost <= 0.05 || !!s.isPaid || s.preferStock === true
+                                                    || (s.cashPaidCents ?? 0) >= Math.round(cost * 100);
                                             });
                                             const weekTotal = week.totalAmount ?? week.total ?? 0;
                                             return (

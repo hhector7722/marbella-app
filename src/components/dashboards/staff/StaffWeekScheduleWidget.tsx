@@ -235,7 +235,7 @@ function isWeekPaid(week: WeeklyStats | undefined): boolean {
     if (!week) return false;
     const chargeable = (week.staff ?? []).filter((s) => (s.totalCost ?? 0) > 0.05 && s.preferStock !== true);
     if (chargeable.length === 0) return false;
-    return chargeable.every((s) => s.isPaid === true);
+    return chargeable.every((s) => s.isPaid || (s.cashPaidCents ?? 0) >= Math.round(s.totalCost * 100));
 }
 
 function WeekendDayColumn({

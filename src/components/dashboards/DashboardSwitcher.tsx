@@ -398,6 +398,7 @@ export default function DashboardSwitcher({
                                 <AdminDashboardView
                                     initialData={initialData}
                                     initialUserId={resolvedUserId}
+                                    canPayOvertime={!identity?.isViewingAs}
                                 />
                             )}
                         </div>
@@ -405,6 +406,7 @@ export default function DashboardSwitcher({
                             {shouldRenderPanel('master') && (
                                 <MasterDashboardView
                                     initialUserId={resolvedUserId}
+                                    canPayOvertime={!identity?.isViewingAs}
                                     initialData={{
                                         liveTickets: initialData?.liveTickets,
                                         salesChartData: initialData?.salesChartData,
@@ -432,6 +434,7 @@ export default function DashboardSwitcher({
                                 <AdminDashboardView
                                     initialData={initialData}
                                     initialUserId={resolvedUserId}
+                                    canPayOvertime={!identity?.isViewingAs}
                                 />
                             )}
                         </div>

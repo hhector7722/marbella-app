@@ -15,6 +15,8 @@ supersede: PROJECT_STATUS.md (función de historial)
 
 ## 2026-12-02
 
+- **Pago de horas extra desde Horario.** Dashboard y Master comparten el detalle semanal azul y registran una salida de caja por confirmación, con pagos completos o parciales y desglose por trabajador en Movements.
+
 - **Revisión plegada por albarán.** Control compras abre un único documento cada vez. Su editor de línea se monta como modal principal cuando se abre directamente desde la cola. Las facturas económicas se pueden consultar en una vista propia y no cuentan como albaranes pendientes de recepción.
 
 - **Cola de atención en Control compras.** Los documentos pendientes se muestran arriba agrupados por albarán. Se distinguen los fallos de lectura, la confirmación pendiente y los documentos que siguen en proceso. Cada documento enlaza con su ficha y la corrección por línea mantiene la validación de recepción existente. Precios, gasto y avisos se consultan en un bloque desplegable. La lectura fallida se puede reintentar desde la cola. Si un reintento automático encuentra el stock ya registrado y verificado, termina de actualizar el estado del documento.
