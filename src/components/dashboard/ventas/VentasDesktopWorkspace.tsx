@@ -1809,9 +1809,9 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         ? 'Comparación con la venta media de los últimos 8 ' + weekdayNamesPlural[parseISO(period.start).getDay()] + '.'
         : 'Comparación con las ventas medias de días equivalentes de las últimas 8 semanas.';
     const mobileMonth = mobileScope === 'month';
-    const showLabor = !previewMode && !embeddedSalesOnly;
-    const periodLabor = useSalesLaborRatio(showLabor && !initializing ? period.start : undefined, period.end, closingRefresh);
-    const monthLabor = useSalesLaborRatio(showLabor && !initializing ? monthStart : undefined, monthEnd, closingRefresh);
+    const showLabor = !embeddedSalesOnly;
+    const periodLabor = useSalesLaborRatio(showLabor && !initializing && previewMode !== 'month' ? period.start : undefined, period.end, closingRefresh);
+    const monthLabor = useSalesLaborRatio(showLabor && !initializing && previewMode !== 'day' ? monthStart : undefined, monthEnd, closingRefresh);
     const mobileKpisLoading = mobileMonth ? monthKpisLoading : periodKpisLoading;
     const mobileReport = mobileMonth ? visibleMonthReport : dailyReport;
     const mobileBreakdown = mobileMonth ? monthBreakdown : periodBreakdown;
@@ -1965,7 +1965,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                             </strong>
                         </div>
                     ))}
-                    {showLabor && <SalesLaborKpi instance="ventas-movil-mano-de-obra" {...(mobileMonth ? monthLabor : periodLabor)}/>}
+                    {showLabor && <SalesLaborKpi instance="ventas-movil-mano-de-obra" insidePreview={Boolean(embeddedMode)} {...(mobileMonth ? monthLabor : periodLabor)}/>}
                 </div>
                 {(!previewMode || Boolean(embeddedMode)) && <div data-element="financial-kpi-grid" className="mt-1.5 grid grid-cols-3 gap-1.5">
                     {mobileFinancialItems.slice(0, 3).map((item) => {
