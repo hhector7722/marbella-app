@@ -63,8 +63,9 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
   const [alertFilter, setAlertFilter] = useState('Todos')
   const [alertPage, setAlertPage] = useState(0)
   const [reviewPage, setReviewPage] = useState(0)
+  const [expandedInvoice, setExpandedInvoice] = useState<string | null>(null)
   const [analysisExpanded, setAnalysisExpanded] = useState(false)
-  const [workFilter, setWorkFilter] = useState<'attention' | 'processing'>('attention')
+  const [workFilter, setWorkFilter] = useState<'attention' | 'processing' | 'financial'>('attention')
   const [pricePage, setPricePage] = useState(0)
   const [loading, setLoading] = useState(false)
   const [editorBusy, setEditorBusy] = useState(false)
@@ -212,10 +213,13 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
   const workItems = (snapshot?.workItems ?? []).filter(item =>
     supplier === 'Todos' || String(item.supplierId) === supplier)
   const readingFailures = workItems.filter(item => item.status === 'ocr_failed').length
-  const awaitingReview = workItems.filter(item => item.status === 'pending_mapping').length
+  const awaitingReview = workItems.filter(item => item.status === 'pending_mapping' && !item.financialDocument).length
+  const financialDocuments = workItems.filter(item => item.financialDocument).length
   const processing = workItems.filter(item => item.status === 'processing').length
   const visibleWork = workItems.filter(item =>
-    workFilter === 'processing' ? item.status === 'processing' : item.status !== 'processing')
+    workFilter === 'financial' ? item.financialDocument
+      : workFilter === 'processing' ? item.status === 'processing'
+      : item.status !== 'processing' && !item.financialDocument)
   const workPage = Math.min(reviewPage, Math.max(0, Math.ceil(visibleWork.length / PAGE_SIZE) - 1))
 
   const retryReading = async (invoiceId: string) => {
@@ -273,7 +277,7 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
               <option>Todas</option>{snapshot?.categories.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
             <select aria-label="Proveedor" className="h-12 max-w-44 rounded-lg bg-white/90 px-2 text-xs shadow-sm"
-              value={supplier} onChange={e => { setSupplier(e.target.value); setAlertPage(0); setReviewPage(0); setPricePage(0) }}>
+              value={supplier} onChange={e => { setSupplier(e.target.value); setExpandedInvoice(null); setAlertPage(0); setReviewPage(0); setPricePage(0) }}>
               <option value="Todos">Todos</option>
               {snapshot?.suppliers.map(s => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
             </select>
@@ -283,20 +287,27 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Actualizar
           </button>
         </div>
-        {error ? <div className="shrink-0 rounded-lg bg-rose-50 px-3 py-1 text-xs text-rose-700">{error}</div> : null}
+        {error && !expandedInvoice ? <div className="shrink-0 rounded-lg bg-rose-50 px-3 py-1 text-xs text-rose-700">{error}</div> : null}
         <section aria-labelledby="control-compras-pendientes" className="rounded-2xl bg-white/95 p-4 shadow-sm">
           <h2 id="control-compras-pendientes" className="text-base font-bold">Albaranes por completar</h2>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" aria-pressed={workFilter === 'attention'}
-              onClick={() => { setWorkFilter('attention'); setReviewPage(0) }}
+              onClick={() => { setWorkFilter('attention'); setExpandedInvoice(null); setReviewPage(0) }}
               className="min-h-12 rounded-lg bg-slate-100 px-3 text-sm font-semibold aria-pressed:bg-slate-200">
               Necesitan atención ({readingFailures + awaitingReview})
             </button>
             <button type="button" aria-pressed={workFilter === 'processing'}
-              onClick={() => { setWorkFilter('processing'); setReviewPage(0) }}
+              onClick={() => { setWorkFilter('processing'); setExpandedInvoice(null); setReviewPage(0) }}
               className="min-h-12 rounded-lg bg-slate-100 px-3 text-sm font-semibold aria-pressed:bg-slate-200">
               En proceso ({processing})
             </button>
+            {financialDocuments > 0 ? (
+              <button type="button" aria-pressed={workFilter === 'financial'}
+                onClick={() => { setWorkFilter('financial'); setExpandedInvoice(null); setReviewPage(0) }}
+                className="min-h-12 rounded-lg bg-slate-100 px-3 text-sm font-semibold aria-pressed:bg-slate-200">
+                Facturas ({financialDocuments})
+              </button>
+            ) : null}
           </div>
           {notice ? <p role="status" className="mt-2 text-sm text-slate-600">{notice}</p> : null}
           {snapshot && workFilter === 'attention' && visibleWork.length > 0 ? (
@@ -305,43 +316,60 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
           {snapshot && visibleWork.length === 0 ? (
             <p className="py-3 text-sm text-slate-600">
               <Check size={15} className="mr-1 inline" />
-              {workFilter === 'processing' ? 'No hay documentos en proceso.' : 'No hay albaranes que requieran atención.'}
+              {workFilter === 'financial' ? 'No hay facturas en esta vista.'
+                : workFilter === 'processing' ? 'No hay documentos en proceso.' : 'No hay albaranes que requieran atención.'}
             </p>
           ) : null}
           {visibleWork.slice(workPage * PAGE_SIZE, (workPage + 1) * PAGE_SIZE).map(item => {
-            const lines = filteredReviews.filter(line => line.invoiceId === item.id)
+            const lines = item.financialDocument ? [] : filteredReviews.filter(line => line.invoiceId === item.id)
             const reason = item.reason ?? (item.status === 'ocr_failed' ? 'No se pudo leer el documento'
               : item.status === 'processing' ? 'Lectura o comprobación en curso'
               : lines[0]?.reason ?? 'Las líneas están pendientes de confirmar')
+            const expanded = expandedInvoice === item.id
             return (
-              <div key={item.id} className="grid gap-1 border-b border-slate-200 py-3 last:border-0 sm:grid-cols-[1fr_auto]">
-                <div className="min-w-0">
-                  <p className="text-sm font-bold">{item.supplier}{item.number ? ` · ${item.number}` : ''}</p>
-                  <p className="text-xs text-slate-600">{shortDate(item.date)} · {reason}</p>
+              <div key={item.id} className="border-b border-slate-200 last:border-0">
+                <button type="button" aria-expanded={expanded} aria-controls={`purchase-work-${item.id}`}
+                  onClick={() => setExpandedInvoice(expanded ? null : item.id)}
+                  className="flex min-h-12 w-full items-center justify-between gap-3 px-1 py-3 text-left">
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold">{item.supplier}{item.number && item.number !== 'PROCESANDO…' ? ` · ${item.number}` : ''}</span>
+                    <span className="block text-xs text-slate-600">{shortDate(item.date)} · {reason}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2 text-xs text-slate-600">
+                    {lines.length > 0 ? lines.length : null}
+                    <ChevronDown size={17} className={expanded ? 'rotate-180' : ''} />
+                  </span>
+                </button>
+                <div id={`purchase-work-${item.id}`} hidden={!expanded}>
+                  {expanded ? (
+                    <div className="space-y-2 pb-3">
+                      <div className="flex flex-wrap gap-2">
+                        <Link href={`/dashboard/albaranes?id=${encodeURIComponent(item.id)}`}
+                          className="flex min-h-12 items-center gap-2 rounded-lg bg-slate-100 px-3 text-sm font-semibold">
+                          <FileSearch size={16} /> {item.financialDocument ? 'Abrir factura' : 'Abrir albarán'}
+                        </Link>
+                        {item.status === 'ocr_failed' ? (
+                          <button type="button" disabled={retryingId !== null} onClick={() => void retryReading(item.id)}
+                            className="min-h-12 rounded-lg bg-slate-100 px-3 text-sm font-semibold disabled:opacity-50">
+                            {retryingId === item.id ? 'Enviando…' : 'Reintentar lectura'}
+                          </button>
+                        ) : null}
+                      </div>
+                      {item.status === 'pending_mapping' ? lines.map(line => (
+                        <button key={line.id} type="button" disabled={editorBusy} onClick={() => void openReview(line)}
+                          className="flex min-h-12 w-full items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50">
+                          <span><b>{line.name}</b><span className="block text-xs text-slate-600">{line.reason}</span></span>
+                          <span className="shrink-0 font-semibold">Corregir</span>
+                        </button>
+                      )) : null}
+                      {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : null}
+                    </div>
+                  ) : null}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                <Link href={`/dashboard/albaranes?id=${encodeURIComponent(item.id)}`}
-                  className="flex min-h-12 items-center gap-2 rounded-lg bg-slate-100 px-3 text-sm font-semibold">
-                  <FileSearch size={16} /> {item.status === 'processing' ? 'Ver albarán' : 'Abrir albarán'}
-                </Link>
-                {item.status === 'ocr_failed' ? (
-                  <button type="button" disabled={retryingId !== null} onClick={() => void retryReading(item.id)}
-                    className="min-h-12 rounded-lg bg-slate-100 px-3 text-sm font-semibold disabled:opacity-50">
-                    {retryingId === item.id ? 'Enviando…' : 'Reintentar lectura'}
-                  </button>
-                ) : null}
-                </div>
-                {item.status === 'pending_mapping' ? lines.map(line => (
-                  <button key={line.id} type="button" disabled={editorBusy} onClick={() => void openReview(line)}
-                    className="flex min-h-12 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-100 disabled:opacity-50 sm:col-span-2">
-                    <span><b>{line.name}</b><span className="block text-xs text-slate-600">{line.reason}</span></span>
-                    <span className="shrink-0 font-semibold">Corregir</span>
-                  </button>
-                )) : null}
               </div>
             )
           })}
-          {visibleWork.length > PAGE_SIZE ? <Pager total={visibleWork.length} page={workPage} onChange={setReviewPage} /> : null}
+          {visibleWork.length > PAGE_SIZE ? <Pager total={visibleWork.length} page={workPage} onChange={page => { setExpandedInvoice(null); setReviewPage(page) }} /> : null}
         </section>
 
         <button type="button" onClick={() => setAnalysisExpanded(value => !value)}
@@ -478,7 +506,7 @@ export default function ControlComprasClient({ initial }: { initial: Result }) {
         </div>
       </div>
       {editorBusy ? <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs shadow-lg"><Loader2 size={16} className="animate-spin" /> Abriendo revisión…</div> : null}
-      <LineMappingModal open={!!editorLine} line={editorLine}
+      <LineMappingModal standalone open={!!editorLine} line={editorLine}
         invoiceId={editorInvoice} supplierId={editorSupplier} stockApplied={stockApplied}
         onClose={() => { setEditorLine(null); setEditorInvoice(null) }}
         onSuccess={async () => { await refresh(period, true) }}

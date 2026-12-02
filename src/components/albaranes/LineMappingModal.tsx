@@ -102,6 +102,7 @@ export type LineMappingModalProps = {
   invoiceId: string | null
   supplierId: number | null
   stockApplied?: boolean
+  standalone?: boolean
   busy?: boolean
   onBackgroundStateChange?: (lineId: string, phase: 'review' | 'confirm' | null) => void
   onClose: () => void
@@ -119,6 +120,7 @@ export function LineMappingModal({
   invoiceId,
   supplierId,
   stockApplied = false,
+  standalone = false,
   busy = false,
   onBackgroundStateChange,
   onClose,
@@ -978,9 +980,9 @@ export function LineMappingModal({
       open={open && !ingredientEditOpen}
       onClose={handleClose}
       variant="work"
-      layer="derived"
+      layer={standalone ? "base" : "derived"}
       instance="albaran-line-mapping"
-      parentInstance="albaran-detail"
+      parentInstance={standalone ? undefined : "albaran-detail"}
       dismissScope="self"
       usageId="albaran-line-mapping"
       usageLabel="Revisar línea de albarán"
