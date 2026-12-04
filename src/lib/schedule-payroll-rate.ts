@@ -1,9 +1,11 @@
 /** Obtención de tarifas de planificación desde datos económicos INDIVIDUALES. */
+import { payrollCostForPeriod } from './read-models/labor-payroll-source.ts';
 import type { EmployeeBoundaryFacts } from './hours-engine/types.ts';
 
 export type SchedulePayrollRow = {
   period_ym: string;
   total_company_cost: number | string | null;
+  prior_period_company_cost?: number | string | null;
 };
 
 export type SchedulePayrollRate = {
@@ -45,7 +47,7 @@ export function rateFromEmployeePayroll(
     const list = byMonth.get(row.period_ym) ?? [];
     const raw = row.total_company_cost;
     // null explícito es distinto de cero; un importe faltante no se convierte en 0.
-    const n = raw == null ? NaN : Number(raw);
+    const n = raw == null ? NaN : payrollCostForPeriod({ ...row, total_company_cost: raw });
     list.push(n);
     byMonth.set(row.period_ym, list);
   }

@@ -89,13 +89,13 @@ En Master, el indicador ocupa el lugar de Tarjeta en Último cierre y de T. medi
 
 ---
 
-Cuando la nómina individual incluye atrasos de periodos anteriores, el cálculo operativo descuenta su coste de empresa verificado de la tarifa ordinaria del trabajador. Se aplica también al usar esa nómina como referencia provisional del mes siguiente. El resumen oficial y su conciliación conservan el importe íntegro.
+Cuando la nómina individual incluye atrasos de periodos anteriores, el cálculo operativo descuenta su coste de empresa verificado de la tarifa ordinaria del trabajador. El resumen de Mano de obra, su desglose y los indicadores de rentabilidad también descuentan ese importe del coste del periodo. El ajuste se aplica al usar esa nómina como referencia provisional del mes siguiente. El documento oficial, el total importado y su conciliación conservan el importe íntegro.
 
 ## 6. Invariantes
 
 Comprobables, y su incumplimiento es un defecto:
 
-1. La suma de costes ordinarios diarios de un periodo es igual al coste total de empresa de ese periodo.
+1. La suma del prorrateo ordinario del resumen de mano de obra es igual al coste de empresa atribuible al periodo.
 2. El importe de extras de una semana es idéntico en el historial de la persona, en la pantalla de horas extras y en el coste laboral.
 3. Filtrar por persona no cambia el coste ordinario del periodo.
 4. Sin resumen mensual, el coste ordinario se declara desconocido, nunca cero.

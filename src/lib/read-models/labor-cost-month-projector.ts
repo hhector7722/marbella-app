@@ -1,5 +1,5 @@
 /**
- * Resumen mensual: fuente oficial de gestoría (incluye bajas y descansos).
+ * Resumen mensual: coste de gestoría atribuible al periodo (incluye bajas y descansos).
  * Calendario diario: coste OPERATIVO de las horas realmente fichadas.
  * Ambos se ofrecen por separado; los totales mensuales NUNCA se sustituyen
  * por la suma de las jornadas operativas.
@@ -15,7 +15,7 @@ import { PLANTILLA_EMPLOYEE_SELECT } from '../staff/plantilla-employees.ts';
 import { allocatePayrollToNaturalDays } from '../hours-engine/payroll-ordinary-daily.ts';
 import { computePeriodReconciliation } from '../payroll/payroll-reconciliation-service.ts';
 import { loadOperationalMonth } from './labor-operational-cost.ts';
-import { resolveLaborPayrollSource } from './labor-payroll-source.ts';
+import { payrollCostForPeriod, resolveLaborPayrollSource } from './labor-payroll-source.ts';
 
 const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const HECTOR_EMAIL = 'hhector7722@gmail.com';
@@ -51,15 +51,21 @@ export class LaborCostMonthReadModelProjector {
     // La conciliación siempre usa exclusivamente nóminas y resumen oficiales.
     const reconciliation = computePeriodReconciliation({ summaryCost: officialCost, activeFacts });
 
-    // Mes corriente pendiente: el importe provisional es el total oficial del
-    // mes anterior; por trabajador se usan únicamente sus nóminas anteriores.
-    // Nunca se mezclan hechos parciales del mes en curso con esa proyección.
-    const fixedPeriodCost = isPayrollPending && !isPayrollEstimated ? 0 : workerFilter
-      ? calculationFacts.filter((fact) => fact.user_id === workerFilter)
-          .reduce((sum, fact) => sum + Number(fact.total_company_cost), 0)
-      : isPayrollEstimated ? payroll.estimatedCompanyCost! : officialCost!;
+    // El resumen conserva la parte sin asignar a fichas individuales y
+    // descuenta los atrasos verificados sobre la misma nómina de referencia.
+    const payrollIsAvailable = !isPayrollPending || isPayrollEstimated;
+    const periodFacts = workerFilter
+      ? calculationFacts.filter(fact => fact.user_id === workerFilter)
+      : calculationFacts;
+    const priorPeriodCost = periodFacts.reduce(
+      (sum, fact) => sum + Number(fact.prior_period_company_cost ?? 0), 0,
+    );
+    const companyCost = isPayrollEstimated ? payroll.estimatedCompanyCost : officialCost;
+    const fixedPeriodCost = !payrollIsAvailable ? 0 : workerFilter
+      ? cents(periodFacts.reduce((sum, fact) => sum + payrollCostForPeriod(fact), 0))
+      : cents((companyCost ?? 0) - priorPeriodCost);
 
-    const fixedByDate = !isPayrollPending || isPayrollEstimated
+    const fixedByDate = payrollIsAvailable
       ? allocatePayrollToNaturalDays(
           fixedPeriodCost,
           String(summaryRow?.period_start ?? startDate).slice(0, 10),
@@ -99,15 +105,14 @@ export class LaborCostMonthReadModelProjector {
       ? allocatePayrollToNaturalDays(HECTOR_MONTHLY_EXTRA_EUR, startDate, endDate)
       : {};
 
-    // Misma fuente y periodo que Nóminas: reparto individual por día.
+    // Reparto individual por día del coste atribuible al periodo.
     // El posible resto del resumen oficial (trabajadores aún sin ficha)
     // queda como "Costes sin asignar" en lugar de desaparecer.
     const payrollByUser = new Map<string, number>();
-    if (!isPayrollPending || isPayrollEstimated) {
-      for (const fact of calculationFacts) {
-        if (workerFilter && fact.user_id !== workerFilter) continue;
+    if (payrollIsAvailable) {
+      for (const fact of periodFacts) {
         payrollByUser.set(fact.user_id,
-          (payrollByUser.get(fact.user_id) ?? 0) + Number(fact.total_company_cost));
+          (payrollByUser.get(fact.user_id) ?? 0) + payrollCostForPeriod(fact));
       }
     }
     const payrollDailyByUser = Array.from(payrollByUser, ([userId, cost]) => ({

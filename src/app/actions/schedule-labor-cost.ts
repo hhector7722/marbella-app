@@ -68,7 +68,7 @@ export async function getScheduleLaborCostContext(
 
     const [payrollRes, shiftsRes, logsRes, weeklyRes, historicalOtRes, profilesCostRes] = await Promise.all([
       supabase.from('employee_payroll_facts')
-        .select('user_id, period_ym, total_company_cost')
+        .select('user_id, period_ym, total_company_cost, prior_period_company_cost')
         .eq('status', 'active').eq('settlement_type', 'ordinary')
         .gte('period_ym', earliestPayrollMonth).lte('period_ym', upperPayrollMonth)
         .order('period_ym', { ascending: false }),

@@ -28,6 +28,15 @@ export type LaborPayrollSource = {
   isPayrollEstimated: boolean;
 };
 
+export function payrollCostForPeriod(
+  fact: {
+    total_company_cost: number | string;
+    prior_period_company_cost?: number | string | null;
+  },
+): number {
+  return Number(fact.total_company_cost) - Number(fact.prior_period_company_cost ?? 0);
+}
+
 export function previousLaborMonthYm(periodYm: string): string {
   const [year, month] = periodYm.split('-').map(Number);
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {

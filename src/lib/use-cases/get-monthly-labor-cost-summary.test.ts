@@ -18,6 +18,33 @@ describe('Coste laboral mensual — SSOT gestoría', () => {
     assert.equal(dto.missingPayrollMonths.length, 0);
   });
 
+  it('descuenta atrasos del resumen y del desglose, también en el mes provisional', async () => {
+    const seed = {
+      ...payrollFixture,
+      employee_payroll_facts: payrollFixture.employee_payroll_facts.map(fact =>
+        fact.user_id === 'usr_active' ? { ...fact, prior_period_company_cost: 600 } : fact,
+      ),
+    };
+    const useCase = new GetMonthlyLaborCostSummaryUseCase(laborSupabaseFixture(seed));
+    const july = await useCase.execute({ startDate: '2026-07-01', endDate: '2026-07-31' });
+    assert.equal(july.totalFixed, 3500);
+    assert.equal(july.totalCost, 3500);
+    assert.equal(july.payrollBreakdown.find(row => row.userId === 'usr_active')?.amount, 2500);
+    assert.equal(july.reconciliation.totalSummary, 4100);
+    assert.equal(july.reconciliation.totalPayrolls, 4100);
+
+    const august = await useCase.execute({
+      startDate: '2026-08-01', endDate: '2026-08-31', todayYmd: '2026-08-03',
+    });
+    assert.deepEqual(august.estimatedPayrollMonths, ['2026-08']);
+    assert.equal(august.totalFixed, 3500);
+    assert.equal(august.payrollBreakdown.find(row => row.userId === 'usr_active')?.amount, 2500);
+    const filtered = await useCase.execute({
+      startDate: '2026-08-01', endDate: '2026-08-31', todayYmd: '2026-08-03', userId: 'usr_active',
+    });
+    assert.equal(filtered.totalFixed, 2500);
+  });
+
   it('el filtro por trabajador y el intervalo parcial prorratean correctamente', async () => {
     const useCase = new GetMonthlyLaborCostSummaryUseCase(laborSupabaseFixture(payrollFixture));
     const individual = await useCase.execute({

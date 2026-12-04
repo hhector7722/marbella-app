@@ -16,6 +16,7 @@ import { ContractTermsService } from '../payroll/contract-terms-service.ts';
 import { mondayOnOrBefore } from '../hours-engine/week-dates.ts';
 import type { CivilDate } from '../hours-engine/types.ts';
 import { formatYmdInMadrid, madridRangeUtcIso } from '../madrid-date-bounds.ts';
+import { payrollCostForPeriod } from './labor-payroll-source.ts';
 import type { EmployeePayrollFactRow } from '../../types/payroll-facts.ts';
 
 type Term = {
@@ -122,7 +123,7 @@ export function allocateOperationalMonth(input: {
 }): OperationalMonth {
   const byUserCost = new Map<string, number>();
   for (const fact of input.facts) {
-    const cost = Number(fact.total_company_cost) - Number(fact.prior_period_company_cost ?? 0);
+    const cost = payrollCostForPeriod(fact);
     byUserCost.set(fact.user_id, (byUserCost.get(fact.user_id) ?? 0) + cost);
   }
   const relevantDays = input.days.filter(d => d >= input.periodStart && d <= input.periodEnd);

@@ -181,7 +181,7 @@ export async function getHourlySalesVsLabor(
 
   // Ventas netas agregadas en PostgreSQL: incluye todos los tickets del periodo
   // sin el límite de filas de PostgREST. Misma regla de IVA que el PyG.
-  // Coste laboral oficial SSOT, prorrateado por peso de ventas (no por fichajes).
+  // Coste laboral atribuible al periodo, prorrateado por peso de ventas.
   const [salesRes, labor] = await Promise.all([
     gate.supabase.rpc('get_insights_hourly_ticket_sales', {
       p_date_from: from,
