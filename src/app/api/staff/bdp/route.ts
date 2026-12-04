@@ -4,6 +4,7 @@ import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, nativeBasePrice, parseNativeDraf
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
+import { readBdpTableOpenings } from '@/lib/staff/bdp-floorplan-status'
 import { bdpAccessMessage, canBdpOperation } from '@/lib/staff/bdp-access-policy'
 import { loadEventCartaMenu } from '@/lib/load-event-carta-menu'
 import { BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaConfig, type MobileCategory } from '@/lib/staff/bdp-mobile-catalog'
@@ -91,6 +92,13 @@ export async function GET(req:Request) {
     const database=db()
     const params=new URL(req.url).searchParams
     if(params.get('catalog')==='1'&&!params.has('requestKey'))return response(await catalog(database))
+    if(params.get('tables')==='1'&&!params.has('requestKey')) {
+      const {data,error}=await database.from('estado_sala').select('radiografia_completa,ultima_actualizacion').eq('id',1).maybeSingle()
+      if(error||!data?.ultima_actualizacion||!Array.isArray(data.radiografia_completa)) {
+        return response({error:'Estado de mesas no disponible'},503)
+      }
+      return response({openings:readBdpTableOpenings(data.radiografia_completa),now:Date.now()})
+    }
     const key=params.get('requestKey')
     if(key && !UUID.test(key))return response({error:'Petición inválida'},400)
     const [state,active,job]=await Promise.all([
