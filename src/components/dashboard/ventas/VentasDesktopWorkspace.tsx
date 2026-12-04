@@ -6,7 +6,6 @@ import { createPortal } from 'react-dom';
 import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, parseISO, startOfMonth, startOfWeek, subMonths, subWeeks } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Filter, FileText, CreditCard, CloudSun, Pencil, Plus, Minus, X } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
 import { formatTicketTimeMadrid } from '@/utils/date-utils';
 import { MonthCalendarFrame } from '@/components/time/MonthCalendarFrame';
@@ -996,7 +995,6 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
     const previewMode = embeddedMode ?? (preview === 'day' || preview === 'month' ? preview : null);
     const previewDate = embeddedDate ?? (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('date') : null);
     const supabase = useMemo(() => createClient(), []);
-    const router = useRouter();
     const [canEditClosings, setCanEditClosings] = useState(false);
     useEffect(() => {
         let alive = true;
@@ -2233,7 +2231,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                                 {isSingleDay && selectedClosing && selectedClosing.tpv_terminal !== 'HIST_BDP_PDF' && canEditClosings && (
                                     <button type="button"
                                         aria-label={'Editar cierre del ' + periodTitle} title="Editar cierre"
-                                        onClick={() => router.push(`/dashboard/history?closingId=${encodeURIComponent(selectedClosing.id)}&edit=1`)}
+                                        onClick={() => setEditingClosingId(selectedClosing.id)}
                                         className="inline-flex h-6 w-4 shrink-0 items-center justify-center border-0 bg-transparent p-0 font-normal text-white/65 shadow-none hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70">
                                         <Pencil size={13} strokeWidth={1.6} aria-hidden="true"/>
                                     </button>
