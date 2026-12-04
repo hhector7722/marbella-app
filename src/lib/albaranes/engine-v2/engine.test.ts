@@ -122,3 +122,31 @@ test('legal suffix on a second page does not create a different supplier',()=>{
  const r=planIntake(input([{hash:h(1),ordinal:1,primary:one},{hash:h(2),ordinal:2,primary:two}]))
  assert.equal(r.documents[0]?.status,'ready',JSON.stringify(r))
 })
+
+test('Fritz Ravich units and boxes disambiguate trusted presentations without multiplying twice',()=>{
+ const unit:PresentationMemory={...presentation,ingredientId:'oreo',observedName:'OREO 66G 20U',mappingVersionId:'u',purchaseUnit:'ud',baseUnit:'ud',lineBillingUnit:'ud',lineContentUnit:'ud',lineContentQty:'1',conversionFactor:'1',presentationSignature:'1|ud|1|ud'}
+ const box:PresentationMemory={...unit,mappingVersionId:'b',lineBillingUnit:'caja',lineContentQty:'20',conversionFactor:'20',presentationSignature:'20|caja|20|ud'}
+ const o=observation('A/001',{subtotal_raw:'34,40',tax_raw:'3,44',total_raw:'37,84',lines:[{...observation().lines[0]!,description_raw:'OREO 66G 20U',quantity_raw:'40',billing_unit_raw:null,package_count_raw:'2',unit_price_raw:'0,860',line_total_raw:'34,40'}]})
+ const r=planIntake(input([{hash:h(1),ordinal:1,primary:o}],{memory:{identities:[unit,box],presentations:[unit,box]}}))
+ assert.equal(r.documents[0]?.status,'ready',JSON.stringify(r))
+ assert.equal(r.documents[0]?.lines[0]?.normalized?.physicalQuantity,'40')
+ assert.equal(r.documents[0]?.lines[0]?.mappingVersionId,'u')
+})
+test('pack disambiguation cannot resolve two different ingredients',()=>{
+ const a:PresentationMemory={...presentation,mappingVersionId:'a',observedName:'OREO 66G 20U',purchaseUnit:'ud',baseUnit:'ud',lineBillingUnit:'ud',lineContentUnit:'ud',conversionFactor:'1',lineContentQty:'1'}
+ const b:PresentationMemory={...a,mappingVersionId:'b',ingredientId:'another',lineBillingUnit:'caja',lineContentQty:'20',conversionFactor:'20'}
+ const o=observation('A/001',{lines:[{...observation().lines[0]!,description_raw:'OREO 66G 20U',billing_unit_raw:null,quantity_raw:'20',package_count_raw:'1',unit_price_raw:'0,50'}]})
+ const r=planIntake(input([{hash:h(1),ordinal:1,primary:o}],{memory:{identities:[a,b],presentations:[a,b]}}))
+ assert.equal(r.documents[0]?.status,'retry')
+})
+test('billing unit and equivalent decimal spellings distinguish no real conversion difference',()=>{
+ const same:PresentationMemory={...presentation,mappingVersionId:'other',lineBillingUnit:'KG',lineContentQty:'1.0000',conversionFactor:'1.0000',presentationSignature:'1.0000|KG|1.0000|kg'}
+ const r=planIntake(input(undefined,{memory:{identities:[presentation,same],presentations:[presentation,same]}}))
+ assert.equal(r.documents[0]?.status,'ready',JSON.stringify(r))
+})
+test('unproven box ratio does not authorize either of the competing presentations',()=>{
+ const one:PresentationMemory={...presentation,observedName:'OREO 66G 20U',mappingVersionId:'u',purchaseUnit:'ud',baseUnit:'ud',lineBillingUnit:'ud',lineContentUnit:'ud',lineContentQty:'1',conversionFactor:'1',presentationSignature:'1|ud|1|ud'}
+ const box:PresentationMemory={...one,mappingVersionId:'b',lineBillingUnit:'caja',lineContentQty:'20',conversionFactor:'20',presentationSignature:'20|caja|20|ud'}
+ const o=observation('A/001',{lines:[{...observation().lines[0]!,description_raw:'OREO 66G 20U',quantity_raw:'25',package_count_raw:'1',billing_unit_raw:null,unit_price_raw:'0,40'}]})
+ assert.equal(planIntake(input([{hash:h(1),ordinal:1,primary:o}],{memory:{identities:[one,box],presentations:[one,box]}})).documents[0]?.status,'retry')
+})
