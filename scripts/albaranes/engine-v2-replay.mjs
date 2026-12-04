@@ -5,7 +5,7 @@
  */
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { planIntake } from '../../src/lib/albaranes/engine-v2/engine.ts'
+import { recoverIntake } from '../../src/lib/albaranes/engine-v2/recovery.ts'
 import { buildSupplierMemory } from '../../src/lib/albaranes/pipeline/memory.ts'
 
 const root=process.argv[2]
@@ -64,14 +64,19 @@ for(const row of sample){
  if(!h){reports.push({id:row.id,status:'retry',reasons:['source_hash_missing'],documents:[]});continue}
  evidence.push({hash:h,ordinal:evidence.length+1,primary:observation(m),alternative:observation(g)})
  const supplierName=supplierNames.get(row.supplier_id)
- const result=planIntake({supplierId:row.supplier_id,
+ const input={supplierId:row.supplier_id,
   // Hypothetical intake authorization: the sample's assigned supplier is not
   // an independently certified sender/header identity. No live posting.
   sourceVerified:!!supplierName,policy:['hielo fenix','vermut','otros'].includes(supplierName)?'economic_only':'delivery',
   expectedHashes:evidence.map(e=>e.hash),evidence,
   memory:{...memory,verifiedSkuRules:rules.filter(x=>x.supplier_id===row.supplier_id)},
-  knownDocumentKeys:[]})
- reports.push({id:row.id,supplierId:row.supplier_id,...result})
+  knownDocumentKeys:[]}
+ const focused=await maybe('focused-recovery-results/'+row.id+'.json')
+ const readings=[]
+ if(focused?.sha256===h&&observation(focused))readings.push({hash:h,source:'focused_mistral',observation:observation(focused)})
+ if(observation(g))readings.push({hash:h,source:'gemini',observation:observation(g)})
+ const recovered=recoverIntake(input,readings)
+ reports.push({id:row.id,supplierId:row.supplier_id,...recovered.final,initialStatuses:recovered.initial.documents.map(d=>d.status),recoveryDecisions:recovered.decisions})
 }
 const plans=reports.flatMap(r=>r.documents)
 const counts={},reasons={},lineReasons={}
@@ -87,6 +92,7 @@ const summary={sample:sample.length,plannedDocuments:plans.length,counts,reasons
  lineAssessments:plans.reduce((n,p)=>n+p.lines.length,0),
  individuallyReadyLines:plans.reduce((n,p)=>n+p.lines.filter(l=>l.status==='ready_for_review').length,0),
  fallbackResolved:plans.filter(p=>p.secondaryUsed).length,
+ recoveredDocuments:reports.reduce((n,r)=>n+(r.recoveryDecisions?.length??0),0),
  trustedPresentations:memory.presentations.length,
  limitations:['Historical current memory, not held-out ground truth.','Source authorization and absence of duplicate receipts simulated; no stock changes.','Ready means a pure receipt plan only; not a successful K4 transaction.','Cached source hashes checked during previous download, not fetched again by this script.']}
 await writeFile(path.join(root,'engine-v2-replay-report.json'),JSON.stringify({summary,reports},null,2),{mode:0o600})
