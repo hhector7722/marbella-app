@@ -27,9 +27,11 @@ Cómo llega a Marbella lo que ocurre en el punto de venta. Alimenta el radar de 
 
 Procedimiento de despliegue: [operacion/RUNBOOK-BDP-VENTAS](../operacion/RUNBOOK-BDP-VENTAS.md). Esquema del sistema ajeno: [`reference/legacy-bdp/`](../../../reference/legacy-bdp/README.md).
 
-### Piloto de anulación de una línea
+### Plano y anulaciones desde Bdp
 
-La API y la app solo ofrecen la anulación piloto si TPV1 anuncia la capacidad vigente. Se limita a la mesa 11, a un café ya enviado y al motivo «Proba». El agente comprueba que la cuenta coincide con la inspección y concilia la anulación con la cuenta y la auditoría de BDP antes de confirmarla. Una respuesta incierta requiere conciliación antes de repetir la operación.
+El plano muestra el estado de la mesa a partir de la lectura de sala de BDP. El círculo del número es azul con una mesa cerrada, verde con una mesa abierta y rojo cuando lleva más de una hora abierta. La aplicación consulta solo el número de la mesa y su hora de apertura para pintar los círculos.
+
+Los usuarios con permiso operativo en Bdp pueden solicitar una anulación de línea o de cuenta, con motivo, cuando TPV1 anuncia esas capacidades. El agente comprueba que la cuenta coincide con la inspección y concilia el saldo y la auditoría de BDP antes de confirmar. Las cuentas con pagos y las líneas que BDP no permite identificar de forma inequívoca requieren revisión en TPV1. Una respuesta incierta requiere conciliación antes de repetir la operación.
 
 ## Flujo de datos
 

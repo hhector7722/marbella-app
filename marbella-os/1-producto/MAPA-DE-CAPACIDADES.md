@@ -70,7 +70,7 @@ Entender lo que se está vendiendo, en vivo y en histórico.
 
 - **Actores**: responsable de operación, responsable del negocio.
 - **Superficies**: radar de sala en tiempo real, ventas por ticket, por producto y por tramo horario; acceso Bdp en el panel staff sujeto a los permisos de [ACTORES-Y-ROLES](ACTORES-Y-ROLES.md).
-- **Reglas propias**: el terminal de venta es el origen del dato y Marbella no lo modifica; los documentos que no son venta se excluyen de todo cálculo; el día de negocio no coincide con el día natural.
+- **Reglas propias**: el terminal de venta es el origen del dato y ejecuta las anulaciones solicitadas desde Bdp por usuarios autorizados. El plano indica el estado de cada mesa con el círculo azul para cerrada, verde para abierta y rojo después de una hora abierta. Los documentos que no son venta se excluyen de todo cálculo. El día de negocio no coincide con el día natural.
 - **Estado**: consolidada.
 - **Gobernada por**: [integración con el terminal de venta](../3-ingenieria/integraciones/BDP-TPV.md).
 - **Especificación**: pendiente.

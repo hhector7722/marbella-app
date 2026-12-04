@@ -14,6 +14,7 @@ import {
   type FloorplanRecord, type FloorplanTable, type FloorplanZone,
 } from '@/lib/staff/floorplan'
 import { saveStaffFloorplanAction } from '@/app/staff/mesas/actions'
+import { bdpTableStatus, type BdpTableOpenings, type BdpTableStatus } from '@/lib/staff/bdp-floorplan-status'
 import { BdpOrderView } from '@/components/staff/BdpOrderView'
 
 type Props = { record: FloorplanRecord; canEdit: boolean; storageScope: string | null }
@@ -33,7 +34,20 @@ const PHOTO_WIDTH: Record<FloorplanZone, number> = {
   alargadas: 1536, terraza: 1536, interior: 1104, individuales: 1248,
 }
 
-function TableMarker({ table }: { table: FloorplanTable }) {
+const MARKER_BACKGROUNDS: Record<BdpTableStatus, string> = {
+  closed: 'var(--color-informativo)',
+  open: 'var(--color-positivo)',
+  overdue: 'var(--color-critico)',
+  unknown: 'var(--color-envolvente-alto)',
+}
+const TABLE_STATUS_LABELS: Record<BdpTableStatus, string> = {
+  closed: 'Cerrada',
+  open: 'Abierta',
+  overdue: 'Abierta desde hace más de una hora',
+  unknown: 'Estado de BDP no disponible',
+}
+
+function TableMarker({ table, status = 'unknown' }: { table: FloorplanTable; status?: BdpTableStatus }) {
   const tabletop = table.zone === 'individuales' ? 246 : TABLETOP_DIAMETER[table.id]
   // Las secciones superior e inferior derecha necesitan más espacio visual.
   const markerScale = table.zone === 'alargadas' || table.zone === 'individuales' ? 0.65 : 1
@@ -46,8 +60,8 @@ function TableMarker({ table }: { table: FloorplanTable }) {
   const fontSize = `max(0px, calc(${relativeDiameter * fontRatio}cqw - ${4 * fontRatio}px))`
   return (
     <span aria-hidden="true" className="pointer-events-none box-border flex shrink-0 items-center justify-center rounded-full tabular-nums leading-none" style={{
-      width: diameter, height: diameter, border: '1px solid #FFFFFF',
-      backgroundColor: '#2563EB', color: '#FFFFFF', fontWeight: 600,
+      width: diameter, height: diameter, border: '1px solid var(--color-texto-invertido)',
+      backgroundColor: MARKER_BACKGROUNDS[status], color: 'var(--color-texto-invertido)', fontWeight: 600,
       fontSize,
     }}>{table.number ?? ''}</span>
   )
@@ -69,7 +83,7 @@ const ZONE_ASPECT: Record<FloorplanZone, string> = {
 }
 
 function ZonePhoto({
-  zone, layout, editing, selectedId, onSelect, onEmptySlot,
+  zone, layout, editing, selectedId, onSelect, onEmptySlot, openings, now,
 }: {
   zone: FloorplanZone
   layout: FloorplanLayout
@@ -77,6 +91,8 @@ function ZonePhoto({
   selectedId: string | null
   onSelect: (table: FloorplanTable) => void
   onEmptySlot?: (slot: number) => void
+  openings: BdpTableOpenings | null
+  now: number
 }) {
   const tables = layout.tables.filter((t) => t.zone === zone)
   return (
@@ -89,12 +105,14 @@ function ZonePhoto({
           return <button key={t.id} type="button" aria-label="Añadir número a esta posición" onClick={() => onEmptySlot?.(slot)} className="absolute z-10 rounded-lg focus-visible:outline-2 focus-visible:outline-white" style={{left:t.x+'%',top:t.y+'%',width:t.width+'%',height:t.height+'%'}}><span className="flex h-full w-full items-center justify-center"><TableMarker table={t}/></span></button>
         })}
         {tables.map((table) => {
+          const status = bdpTableStatus(openings, table.number, now)
           return (
             <button
               key={table.id}
               type="button"
               aria-label={table.number === null ? 'Mesa pendiente de numerar' : 'Mesa ' + table.number}
-              title={table.number === null ? 'Asignar número' : 'Mesa ' + table.number}
+              aria-description={editing ? undefined : TABLE_STATUS_LABELS[status]}
+              title={table.number === null ? 'Asignar número' : 'Mesa ' + table.number + ' · ' + TABLE_STATUS_LABELS[status]}
               onClick={() => onSelect(table)}
               aria-pressed={editing && table.id === selectedId}
               className="absolute z-10 flex items-center justify-center rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-sky-700"
@@ -103,7 +121,7 @@ function ZonePhoto({
                 width: table.width + '%', height: table.height + '%',
               }}
             >
-              {(editing || table.number !== null) && <TableMarker table={table}/>}
+              {(editing || table.number !== null) && <TableMarker table={table} status={status}/>}
             </button>
           )
         })}
@@ -148,6 +166,36 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
   // Start while the floorplan is visible; share one request and one snapshot
   // across table changes instead of mounting a separate fetch per table.
   useEffect(()=>{if(!editing)void loadCatalog()},[editing,orderTable,loadCatalog])
+  const [room, setRoom] = useState<{ openings: BdpTableOpenings | null; now: number }>({ openings: null, now: 0 })
+  useEffect(() => {
+    if (editing || orderTable !== null) return
+    const controller = new AbortController()
+    let loading = false
+    const refresh = async () => {
+      if (loading || document.visibilityState === 'hidden') return
+      loading = true
+      try {
+        const res = await fetch('/api/staff/bdp?tables=1', { cache: 'no-store', signal: controller.signal })
+        if (!res.ok) throw Error('Estado de mesas no disponible')
+        const data = await res.json()
+        if (!controller.signal.aborted) setRoom(data)
+      } catch {
+        if (!controller.signal.aborted) setRoom({ openings: null, now: 0 })
+      } finally {
+        loading = false
+      }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 12_000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [editing, orderTable])
   const [tableSearch, setTableSearch] = useState('')
   const [tableSearchFocused, setTableSearchFocused] = useState(false)
   const tableSearchRef = useRef<HTMLFormElement>(null)
@@ -339,11 +387,11 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
           <div className={editing ? 'flex shrink-0 flex-col gap-4' : 'flex h-full shrink-0 flex-col justify-evenly'} style={{width: editing
             ? 'min(100cqw, calc((100cqh - 32px) * 0.66))'
             : 'min(100cqw, max(0px, calc((100cqh - clamp(32px, 12cqh, 112px)) * 0.66)))'}}>
-            <ZonePhoto zone="alargadas" layout={displayed} editing={editing} selectedId={selectedId} onSelect={choose}/>
-            <ZonePhoto zone="terraza" layout={displayed} editing={editing} selectedId={selectedId} onSelect={choose}/>
+            <ZonePhoto zone="alargadas" layout={displayed} openings={room.openings} now={room.now} editing={editing} selectedId={selectedId} onSelect={choose}/>
+            <ZonePhoto zone="terraza" layout={displayed} openings={room.openings} now={room.now} editing={editing} selectedId={selectedId} onSelect={choose}/>
             <div className="grid min-h-0 grid-cols-2 items-center gap-2">
-              <ZonePhoto zone="interior" layout={displayed} editing={editing} selectedId={selectedId} onSelect={choose}/>
-              <ZonePhoto zone="individuales" layout={displayed} editing={editing} selectedId={selectedId} onSelect={choose} onEmptySlot={addIndividual}/>
+              <ZonePhoto zone="interior" layout={displayed} openings={room.openings} now={room.now} editing={editing} selectedId={selectedId} onSelect={choose}/>
+              <ZonePhoto zone="individuales" layout={displayed} openings={room.openings} now={room.now} editing={editing} selectedId={selectedId} onSelect={choose} onEmptySlot={addIndividual}/>
             </div>
           </div>
         </div>
