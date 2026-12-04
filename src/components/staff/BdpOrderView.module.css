@@ -425,6 +425,8 @@ button.orderHeading:focus-visible {
 }
 .orderUnitPrice { grid-column: 3; }
 .orderLinePrice { grid-column: 4; }
+.orderLine:not(:has(.orderUnitPrice)) { grid-template-columns: 22px minmax(0, 1fr) 58px; }
+.orderLine:not(:has(.orderUnitPrice)) .orderLinePrice { grid-column: 3; }
 .orderUnitPrice,
 .orderLinePrice {
   text-align: right;
@@ -596,7 +598,11 @@ button.orderHeading:focus-visible {
   background: var(--color-marca-intenso);
   color: var(--color-texto-invertido);
 }
+.orderHeaderRow[hidden]{display:none}
 .orderHeaderRow .orderHeading{flex:1 1 auto;width:auto}
+.orderPanel[data-expanded='false'] { padding-top: var(--espacio-1); }
+.orderPanel[data-expanded='false']:focus-visible { outline: 2px solid var(--color-marca); outline-offset: 2px; }
+.orderCollapsedWarning { color: var(--color-texto-fuerte); font-size: 11px; line-height: 1.2; }
 .orderNoteButton{flex:0 0 22px;height:22px;display:grid;place-items:center;background:transparent;color:inherit;border:0;padding:0;cursor:pointer}
 .orderNoteButton:disabled{opacity:.45}
 .orderEditLine{display:flex;gap:4px;align-items:center;width:100%;text-align:left;background:transparent;border:0;color:inherit;padding:5px 0;font:inherit;cursor:pointer;overflow-wrap:anywhere;flex-wrap:wrap}
@@ -628,7 +634,7 @@ button.orderHeading:focus-visible {
 .manageError{color:#a52a35;white-space:pre-wrap}.manageLines{display:flex;flex-direction:column;gap:4px;max-height:45dvh;overflow-y:auto}.manageLine{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid #d5dee5}.manageLine strong{font-size:12px}.manageDetail{color:#64748b;font-size:10px;margin-top:3px}.manageTrash{display:grid;place-items:center;background:#fbe9eb;border:0;border-radius:6px;color:#a52a35;height:28px}.manageTrash:disabled,.removeDraftLine:disabled{opacity:.5}.manageReason{display:flex;align-items:center;justify-content:space-between;gap:8px}.manageReason select{border:1px solid #d5dee5;border-radius:6px;padding:5px;color:#173a50;background:#fff}
 
 .orderLine[data-order-state='draft'],
-.orderLine[data-order-state='draft'] :is(.orderEditLine,.orderPortion,.orderLinePrice,.orderModifier) {
+.orderLine[data-order-state='draft'] :is(.orderEditLine,.orderPortion,.orderUnitPrice,.orderLinePrice,.orderModifier) {
   color: var(--color-positivo);
 }
 
@@ -667,7 +673,16 @@ button.orderHeading:focus-visible {
 .manageProduct { min-width: 0; overflow-wrap: anywhere; }
 .manageBody .manageProduct strong { font-size: 13px; }
 .manageProduct span { display:block; font-size: 11px; color: rgb(255 255 255 / 0.75); }
-.managePrice { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.managePrices { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--espacio-2); text-align: right; }
+.manageUnitPrice, .managePrice { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.manageUnitPrice { grid-column: 1; color: rgb(255 255 255 / 0.75); }
+.managePrice { grid-column: 2; font-weight: 600; }
+.manageLine[data-multiple='false'] .managePrices { grid-template-columns: auto; }
+.manageLine[data-multiple='false'] .managePrice { grid-column: 1; }
+@media (max-width: 520px) {
+  .manageBody .manageLine[data-multiple='true'] { grid-template-columns: 42px minmax(0, 1fr) auto; }
+  .manageLine[data-multiple='true'] .manageActions { grid-column: 2 / -1; }
+}
 .manageActions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .manageActions button[data-action='delete']:not(:disabled) { color: var(--color-negativo-fondo); }
 .manageBody .manageReason select { background: var(--color-envolvente); color: var(--color-texto-invertido); border-color: rgb(255 255 255 / 0.25); }

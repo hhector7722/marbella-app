@@ -164,10 +164,10 @@ export function BdpTableManager({tableNumber,storageScope,disabled,inspectReady,
              const separateUnits=ids.length>1
              const canDecrease=separateUnits?canCancelLine(line):extendedReady&&line.details.length===0
              const canRemove=separateUnits?cancelProductReady:canCancelLine(line)
-             return <div key={line.id} className={styles.manageLine}>
+             return <div key={line.id} className={styles.manageLine} data-multiple={quantity>1}>
                <span className={styles.managePhoto} aria-hidden="true">{product?.photo_url?<CartaMenuProductPhoto src={product.photo_url} alt="" articuloId={product.id} scale={product.carta_photo_scale} squareLayout/>:<ImageIcon size={17}/>}</span>
                <div className={styles.manageProduct}><strong>{quantity}× {line.name}</strong>{line.details.map((detail,index)=><span key={index}>{detail}</span>)}</div>
-               <span className={styles.managePrice}>{money(total)}</span>
+               <div className={styles.managePrices}>{quantity>1&&<span className={styles.manageUnitPrice} aria-label={'Precio unitario '+money(total/quantity)}>{money(total/quantity)}</span>}<span className={styles.managePrice} aria-label={'Total de línea '+money(total)}>{money(total)}</span></div>
                <div className={styles.manageActions}>
                  {quantity>1&&<button type="button" disabled={working||!canDecrease} title={canDecrease?'Restar una unidad':'TPV1 no admite restar esta unidad'} aria-label={'Restar una unidad de '+line.name} onClick={()=>separateUnits?start('cancel-line',line):start('change-quantity',line,-1)}><Minus size={17}/></button>}
                  <button type="button" data-action="delete" disabled={working||!canRemove} title={quantity>1?'Eliminar todas las unidades':'Eliminar producto'} aria-label={(quantity>1?'Eliminar todas las unidades de ':'Eliminar ')+line.name} onClick={()=>separateUnits?start('cancel-product',line,undefined,ids):start('cancel-line',line)}><Trash2 size={17}/></button>

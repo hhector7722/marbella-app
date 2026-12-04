@@ -50,7 +50,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const [accountBusy,setAccountBusy]=useState(false)
   const registered=account?.lines??[]
   const lineCount=items.length+registered.length
-  const canExpandOrder=lineCount>0
+  const canExpandOrder=tableNumber>0
   const expandedOrder=canExpandOrder&&orderExpanded
   const orderGesture=useRef<{x:number;y:number;listScrollTop:number}|null>(null)
   const suppressOrderClickUntil=useRef(0)
@@ -313,7 +313,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     suppressOrderClickUntil.current=0
     if(!canExpandOrder||event.touches.length!==1)return
     const target=event.target instanceof Element?event.target:null
-    if(target?.closest('button:not([aria-expanded])'))return
+    if(!target||!event.currentTarget.contains(target)||target.closest('button:not([aria-expanded])'))return
     const list=target?.closest('ul')
     const point=event.touches[0]
     orderGesture.current={x:point.clientX,y:point.clientY,listScrollTop:list?.scrollTop??0}
@@ -331,12 +331,12 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     if(expandedOrder&&dy>0&&start.listScrollTop<=1)setOrderExpanded(false)
   }
   const onOrderClickCapture=(event:MouseEvent<HTMLElement>)=>{
-    if(Date.now()<suppressOrderClickUntil.current){event.preventDefault();event.stopPropagation()}
+    if(event.target instanceof Node&&event.currentTarget.contains(event.target)&&Date.now()<suppressOrderClickUntil.current){event.preventDefault();event.stopPropagation()}
   }
   const onOrderClick=(event:MouseEvent<HTMLElement>)=>{
     if(!canExpandOrder||expandedOrder)return
     const target=event.target instanceof Element?event.target:null
-    if(!target?.closest('button'))setOrderExpanded(true)
+    if(target&&event.currentTarget.contains(target)&&!target.closest('button'))setOrderExpanded(true)
   }
   const nativeWarning=hasPlate&&!status?.packReady?'TPV1 no admite este pack por vía directa':nativeIssue||((needsNative&&!status?.nativeReady)?'TPV1 no admite esta combinación por vía directa':'')
   const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{nativeWarning&&<span role="status" title={nativeWarning} className={styles.orderHalfWarning}>{nativeWarning}</span>}</span>
@@ -416,8 +416,8 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
               {catalogError&&<div className="flex items-center justify-center gap-2 py-2 text-xs text-rose-200" role="alert"><span>No se pudo actualizar el catálogo.</span><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>}
           </div>}
         </div>
-        <footer ref={orderPanel} className={styles.orderPanel} data-expanded={expandedOrder} data-expandable={canExpandOrder} aria-label="Comanda actual" onTouchStart={onOrderTouchStart} onTouchEnd={onOrderTouchEnd} onTouchCancel={()=>{orderGesture.current=null}} onClickCapture={onOrderClickCapture} onClick={onOrderClick}>
-          <div className={styles.orderHeaderRow}>
+        <footer ref={orderPanel} className={styles.orderPanel} data-expanded={expandedOrder} data-expandable={canExpandOrder} aria-label="Comanda actual" tabIndex={expandedOrder?-1:0} onKeyDown={event=>{if(!expandedOrder&&event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setOrderExpanded(true)}}} onTouchStart={onOrderTouchStart} onTouchEnd={onOrderTouchEnd} onTouchCancel={()=>{orderGesture.current=null}} onClickCapture={onOrderClickCapture} onClick={onOrderClick}>
+          <div className={styles.orderHeaderRow} hidden={!expandedOrder}>
           {canExpandOrder?<button type="button" className={styles.orderHeading} aria-expanded={expandedOrder} aria-controls={`bdp-order-lines-${tableNumber}`} onClick={()=>setOrderExpanded(open=>!open)}>
             {orderHeadingContent}
             <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':lineCount>orderPreviewCount?`Ver ${lineCount-orderPreviewCount} más`:'Ver detalle'}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
@@ -426,6 +426,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
           {expandedOrder&&items.length>0&&<button type="button" disabled={locked} className={`${styles.orderNoteButton} ${styles.draftDelete}`} aria-label="Borrar comanda pendiente" onClick={clearDraft}><Trash2 size={15}/></button>}
           <button type="button" disabled={locked} className={styles.orderNoteButton} aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><MessageSquarePlus size={15}/></button>
           </div>
+          {!expandedOrder&&nativeWarning&&<span role="status" className={styles.orderCollapsedWarning}>{nativeWarning}</span>}
           <ul id={`bdp-order-lines-${tableNumber}`} className={styles.orderLines} aria-label="Productos de la comanda">
             {(expandedOrder?items:items.slice(0,orderPreviewCount)).map(line=>{
               const product=byId.get(line.plu)
@@ -435,7 +436,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
               return <li key={lineKey(line)} className={styles.orderLine} data-order-state="draft">
                 <span className={styles.orderLineQuantity}>{line.quantity}×</span>
                 <span className={styles.orderLineName} title={name+portion}>{expandedOrder&&!locked?<button type="button" className={styles.orderEditLine} onClick={()=>openLineEditor(line)}>{name}<span className={styles.orderPortion}>{portion}</span><Pencil size={11}/></button>:<>{name}<span className={styles.orderPortion}>{portion}</span></>}{expandedOrder&&line.note&&<span className={styles.orderModifier}> {line.note}</span>}{expandedOrder&&line.extras?.map(extra=><span key={extra.plu} className={styles.orderModifier}>+ {extra.quantity}× {byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu}</span>)}</span>
-                {line.quantity>1&&Number.isFinite(price)&&price>0&&money(price)!==money(price*line.quantity)&&<span className={styles.orderUnitPrice} aria-label={'Precio unitario '+money(price)}>{money(price)}</span>}
+                {line.quantity>1&&<span className={styles.orderUnitPrice} aria-label={Number.isFinite(price)&&price>0?'Precio unitario '+money(price):'Precio unitario no disponible'}>{Number.isFinite(price)&&price>0?money(price):'—'}</span>}
                 <span className={styles.orderLinePrice} aria-label={Number.isFinite(price)&&price>0?'Total de línea '+money(price*line.quantity):'Total no disponible'}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
               </li>
             })}
@@ -443,15 +444,16 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
               <li key={'bdp-'+line.id} className={styles.orderLine}>
                 <span className={styles.orderLineQuantity}>{line.quantity}×</span>
                 <span className={styles.orderLineName} title={line.name}>{line.name}{expandedOrder&&line.details.map((detail,index)=><span key={index} className={styles.orderModifier}>{detail}</span>)}</span>
-                <span className={styles.orderLinePrice}>{money(line.total)}</span>
+                {line.quantity>1&&<span className={styles.orderUnitPrice} aria-label={'Precio unitario '+money(line.total/line.quantity)}>{money(line.total/line.quantity)}</span>}
+                <span className={styles.orderLinePrice} aria-label={'Total de línea '+money(line.total)}>{money(line.total)}</span>
               </li>
             ))}
             {lineCount===0&&<li className={styles.orderEmpty}>{accountBusy?'Consultando BDP…':account?'Sin productos':'—'}</li>}
             {expandedOrder&&generalNote&&<li className={styles.generalNote}>General: {generalNote}</li>}
           </ul>
           <div className={styles.orderSummary}>
-            <div className={styles.orderTotal}><span>{units+registered.reduce((sum,line)=>sum+line.quantity,0)} uds.</span><strong>{money(total+(account?.total??0))}</strong></div>
-            {finished?<Button type="button" variant="primary" instance="bdp-order-reset" onClick={reset}>{current?.status==='confirmed'?'Nueva comanda':'Editar comanda'}</Button>:<Button type="button" variant="primary" instance="bdp-order-send" disabled={!canSend} loading={busy} onClick={()=>void send()}>{current?labels[current.status]:requestKey?'Consultar y reenviar':'Enviar a BDP'}</Button>}
+            <div className={styles.orderTotal}>{lineCount>0&&<><span>{units+registered.reduce((sum,line)=>sum+line.quantity,0)} uds.</span><strong>{money(total+(account?.total??0))}</strong></>}</div>
+            {finished?<Button type="button" variant="primary" instance="bdp-order-reset" onClick={reset}>{current?.status==='confirmed'?'Nueva comanda':'Editar comanda'}</Button>:<Button type="button" variant="primary" instance="bdp-order-send" disabled={!canSend} loading={busy} onClick={()=>void send()}>{current?labels[current.status]:requestKey?'Consultar y reenviar':'Enviar'}</Button>}
           </div>
         </footer>
       </div>
