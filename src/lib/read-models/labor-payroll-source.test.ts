@@ -79,3 +79,37 @@ test('enero utiliza diciembre del año anterior sin errores de calendario',()=>{
   assert.equal(previousLaborMonthYm('2027-01'),'2026-12');
   assert.equal(previousLaborMonthYm('2026-11'),'2026-10');
 });
+
+test('un ajuste temporal de coste modifica solo la estimación y su total', async () => {
+  const fact = { id: 'nov-one', user_id: 'one', period_ym: '2026-11', status: 'active',
+    settlement_type: 'ordinary', total_company_cost: 2000, prior_period_company_cost: 0 };
+  const supabase = laborSupabaseFixture({
+    employee_payroll_facts: [fact],
+    payroll_monthly_totals: [{ period_ym: '2026-11', total_company_cost: 5000 }],
+    labor_payroll_estimate_overrides: [
+      { period_ym: '2026-12', user_id: 'one', monthly_company_cost: 1562.5 },
+    ],
+  });
+  const repo = new PayrollFactRepository(supabase);
+  const december = await resolveLaborPayrollSource(supabase, repo, '2026-12', '2026-12-04');
+  assert.equal(december.isPayrollEstimated, true);
+  assert.equal(december.estimatedCompanyCost, 4562.5);
+  assert.equal(december.calculationFacts[0]?.total_company_cost, 1562.5);
+  assert.equal(fact.total_company_cost, 2000);
+  const november = await resolveLaborPayrollSource(supabase, repo, '2026-11', '2026-12-04');
+  assert.equal(november.calculationFacts[0]?.total_company_cost, 2000);
+  assert.equal(november.officialSummary?.total_company_cost, 5000);
+});
+
+test('la nómina oficial de diciembre prevalece sobre el ajuste temporal', async () => {
+  const supabase = laborSupabaseFixture({
+    employee_payroll_facts: [{ id: 'dec-one', user_id: 'one', period_ym: '2026-12',
+      status: 'active', settlement_type: 'ordinary', total_company_cost: 1700 }],
+    payroll_monthly_totals: [{ period_ym: '2026-12', total_company_cost: 5100 }],
+    labor_payroll_estimate_overrides: [{ period_ym: '2026-12', user_id: 'one', monthly_company_cost: 1562.5 }],
+  });
+  const result = await resolveLaborPayrollSource(supabase, new PayrollFactRepository(supabase), '2026-12', '2026-12-04');
+  assert.equal(result.isPayrollEstimated, false);
+  assert.equal(result.calculationFacts[0]?.total_company_cost, 1700);
+  assert.equal(result.officialSummary?.total_company_cost, 5100);
+});
