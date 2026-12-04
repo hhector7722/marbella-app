@@ -36,6 +36,7 @@ function tableCapabilities(state: {ready?:boolean;checked_at?:string;detail?:str
   return {
     inspectReady:manageReady||(ready&&detail.includes('[direct-local-v1]')),
     manageReady,
+    cancelProductReady: manageReady && detail.split(/\s+/).includes('[direct-cancel-product-v1]'),
     cancelLinePilotReady: owner && ready && detail.split(/\s+/).includes('[direct-cancel-line-pilot-v1]'),
     tableOpsReady:manageReady&&detail.includes('[direct-table-ops-v1]'),
   }
@@ -118,16 +119,23 @@ export async function GET(req:Request) {
 
 async function management(input:Record<string,unknown>,userId:string,owner:boolean) {
   const operation=input.operation
-  if(!['inspect','cancel-line','cancel-all','change-quantity','transfer-line','print-account'].includes(String(operation))||typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999)return response({error:'Operación de mesa inválida'},400)
-  const cancelling=operation==='cancel-line'||operation==='cancel-all'
+  if(!['inspect','cancel-line','cancel-all','cancel-product','change-quantity','transfer-line','print-account'].includes(String(operation))||typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999)return response({error:'Operación de mesa inválida'},400)
+  const cancelling=operation==='cancel-line'||operation==='cancel-all'||operation==='cancel-product'
   const lineAction=operation==='cancel-line'||operation==='change-quantity'||operation==='transfer-line'
   const extended=operation==='change-quantity'||operation==='transfer-line'||operation==='print-account'
   if(operation!=='inspect'&&(typeof input.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(input.fingerprint)))return response({error:'Cuenta desactualizada'},400)
   if(cancelling&&!['Error','Proba'].includes(String(input.reason)))return response({error:'Motivo inválido'},400)
   if(lineAction&&(typeof input.lineId!=='number'||!Number.isSafeInteger(input.lineId)||input.lineId<1))return response({error:'Línea inválida'},400)
+  let lineIds: number[] | undefined
+  if(operation==='cancel-product') {
+    if(!Array.isArray(input.lineIds)||input.lineIds.length<2||input.lineIds.length>30
+       ||input.lineIds.some(id=>typeof id!=='number'||!Number.isSafeInteger(id)||id<1)
+       ||new Set(input.lineIds).size!==input.lineIds.length)return response({error:'Líneas de producto inválidas'},400)
+    lineIds=[...input.lineIds].sort((a,b)=>a-b)
+  }
   if(operation==='change-quantity'&&(input.delta!==1&&input.delta!==-1||typeof input.printChange!=='boolean'))return response({error:'Cambio de cantidad inválido'},400)
   if(operation==='transfer-line'&&(typeof input.destination!=='number'||!Number.isSafeInteger(input.destination)||input.destination<1||input.destination>9999||input.destination===input.tableNumber||typeof input.destinationFingerprint!=='string'||!/^[a-f0-9]{64}$/.test(input.destinationFingerprint)))return response({error:'Destino inválido'},400)
-  const payload={native:3,operation,...(operation!=='inspect'?{fingerprint:input.fingerprint}:{}),...(cancelling?{reason:input.reason}:{}),...(lineAction?{lineId:input.lineId}:{}),...(operation==='change-quantity'?{delta:input.delta,printChange:input.printChange}:{}),...(operation==='transfer-line'?{destination:input.destination,destinationFingerprint:input.destinationFingerprint}:{})}
+  const payload={native:3,operation,...(operation!=='inspect'?{fingerprint:input.fingerprint}:{}),...(cancelling?{reason:input.reason}:{}),...(lineAction?{lineId:input.lineId}:{}),...(lineIds?{lineIds}:{}),...(operation==='change-quantity'?{delta:input.delta,printChange:input.printChange}:{}),...(operation==='transfer-line'?{destination:input.destination,destinationFingerprint:input.destinationFingerprint}:{})}
   const hash=createHash('sha256').update(JSON.stringify({table:input.tableNumber,payload})).digest('hex')
   const database=db()
   const lookup=()=>database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',input.requestKey).eq('created_by',userId).maybeSingle()
@@ -139,6 +147,7 @@ async function management(input:Record<string,unknown>,userId:string,owner:boole
   const capabilities=tableCapabilities(state.data,owner)
   const pilotAllowed = capabilities.cancelLinePilotReady && operation === 'cancel-line' && input.tableNumber === 11 && input.reason === 'Proba'
   if(operation==='inspect'?!capabilities.inspectReady:!(capabilities.manageReady || pilotAllowed))return response({error:'TPV1 no admite esta operación de mesa por vía directa'},503)
+  if(operation==='cancel-product'&&!capabilities.cancelProductReady)return response({error:'TPV1 no admite anular el producto agrupado'},503)
   if(extended&&!capabilities.tableOpsReady)return response({error:'Agente de operaciones ampliadas no disponible'},503)
   const {data,error}=await database.from('bdp_handy_jobs').insert({request_key:input.requestKey,created_by:userId,table_number:input.tableNumber,items:[{...payload,requestHash:hash}]}).select('id,status,table_number,result,items').single()
   if(error?.code==='23505'){

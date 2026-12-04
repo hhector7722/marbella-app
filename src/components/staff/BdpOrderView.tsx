@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Modal } from '@/components/ui/modal'
 import { toast } from 'sonner'
-import { BdpTableManager } from './BdpTableManager'
+import { BdpTableManager, type BdpAccountInspection } from './BdpTableManager'
 
 type Product=MobileCatalogProduct
 type Portion='entero'|'medio'
@@ -24,7 +24,7 @@ const modifiedLine=(line:Line)=>!!line.note?.trim()||!!line.extras?.length
 function toggleComment(note:string,option:string,max:number){const lines=note.split('\n').map(s=>s.trim()).filter(Boolean);const next=(lines.includes(option)?lines.filter(s=>s!==option):[...lines,option]).join('\n');return next.length<=max?next:note}
 const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrantes',principal:'Principales',guarnicion:'Guarniciones'}
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
-type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;packReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
+type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;packReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
 type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
@@ -46,7 +46,11 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const returnedRequest=useRef<string|null>(null)
   const [orderExpanded,setOrderExpanded]=useState(false)
   const orderPreviewCount=3
-  const canExpandOrder=items.length>0
+  const [account,setAccount]=useState<BdpAccountInspection|null>(null)
+  const [accountBusy,setAccountBusy]=useState(false)
+  const registered=account?.lines??[]
+  const lineCount=items.length+registered.length
+  const canExpandOrder=lineCount>0
   const expandedOrder=canExpandOrder&&orderExpanded
   const orderGesture=useRef<{x:number;y:number;listScrollTop:number}|null>(null)
   const suppressOrderClickUntil=useRef(0)
@@ -184,7 +188,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   useEffect(()=>{
     if(!operationAllowed){setEditGeneral(false);setEditLine(null);setExtraPicker(null);setPortionPicker(null);setPlatePicker(false)}
   },[operationAllowed])
-  const canSend=operationAllowed&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&(!hasPlate||!!status?.packReady)&&!nativeIssue&&(!needsNative||!!status?.nativeReady)
+  const canSend=operationAllowed&&!accountBusy&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&(!hasPlate||!!status?.packReady)&&!nativeIssue&&(!needsNative||!!status?.nativeReady)
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
@@ -416,9 +420,9 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
           <div className={styles.orderHeaderRow}>
           {canExpandOrder?<button type="button" className={styles.orderHeading} aria-expanded={expandedOrder} aria-controls={`bdp-order-lines-${tableNumber}`} onClick={()=>setOrderExpanded(open=>!open)}>
             {orderHeadingContent}
-            <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':items.length>orderPreviewCount?`Ver ${items.length-orderPreviewCount} más`:'Ver detalle'}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
+            <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':lineCount>orderPreviewCount?`Ver ${lineCount-orderPreviewCount} más`:'Ver detalle'}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
           </button>:<div className={styles.orderHeading}>{orderHeadingContent}</div>}
-          <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} disabled={busy} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={operationAllowed&&!!status?.manageReady} cancelLinePilotReady={operationAllowed&&!!status?.cancelLinePilotReady && tableNumber===11} extendedReady={operationAllowed&&!!status?.tableOpsReady}/>
+          <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} disabled={busy} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={operationAllowed&&!!status?.manageReady} cancelLinePilotReady={operationAllowed&&!!status?.cancelLinePilotReady && tableNumber===11} extendedReady={operationAllowed&&!!status?.tableOpsReady} cancelProductReady={operationAllowed&&!!status?.cancelProductReady} agentBusy={!!status?.active} products={byId} onInspection={setAccount} onBusyChange={setAccountBusy}/>
           {expandedOrder&&items.length>0&&<button type="button" disabled={locked} className={`${styles.orderNoteButton} ${styles.draftDelete}`} aria-label="Borrar comanda pendiente" onClick={clearDraft}><Trash2 size={15}/></button>}
           <button type="button" disabled={locked} className={styles.orderNoteButton} aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><MessageSquarePlus size={15}/></button>
           </div>
@@ -428,18 +432,25 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
               const price=product?Number(line.portion==='medio'?product.medio_price:product.precio_base)+extraUnitPrice(line):NaN
               const name=product?displayName(product):`PLU ${line.plu}`
               const portion=line.choices?' · '+BDP_MARBELLA_SLOTS.flatMap(slot=>{const selected=line.choices![slot];return (Array.isArray(selected)?selected:[selected]).map(id=>{const option=byId.get(id);return option?displayName(option):'PLU '+id})}).join(' / '):Number(product?.medio_price)>0||line.portion==='medio'?(' · '+bdpPortionLabel(line.plu,line.portion??'entero')):''
-              return <li key={lineKey(line)} className={styles.orderLine}>
+              return <li key={lineKey(line)} className={styles.orderLine} data-order-state="draft">
                 <span className={styles.orderLineQuantity}>{line.quantity}×</span>
                 <span className={styles.orderLineName} title={name+portion}>{expandedOrder&&!locked?<button type="button" className={styles.orderEditLine} onClick={()=>openLineEditor(line)}>{name}<span className={styles.orderPortion}>{portion}</span><Pencil size={11}/></button>:<>{name}<span className={styles.orderPortion}>{portion}</span></>}{expandedOrder&&line.note&&<span className={styles.orderModifier}> {line.note}</span>}{expandedOrder&&line.extras?.map(extra=><span key={extra.plu} className={styles.orderModifier}>+ {extra.quantity}× {byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu}</span>)}</span>
                 {line.quantity>1&&Number.isFinite(price)&&price>0&&money(price)!==money(price*line.quantity)&&<span className={styles.orderUnitPrice} aria-label={'Precio unitario '+money(price)}>{money(price)}</span>}
                 <span className={styles.orderLinePrice} aria-label={Number.isFinite(price)&&price>0?'Total de línea '+money(price*line.quantity):'Total no disponible'}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
               </li>
             })}
-            {items.length===0&&<li className={styles.orderEmpty}>Sin productos</li>}
+            {(expandedOrder?registered:registered.slice(0,Math.max(0,orderPreviewCount-items.length))).map(line=>(
+              <li key={'bdp-'+line.id} className={styles.orderLine}>
+                <span className={styles.orderLineQuantity}>{line.quantity}×</span>
+                <span className={styles.orderLineName} title={line.name}>{line.name}{expandedOrder&&line.details.map((detail,index)=><span key={index} className={styles.orderModifier}>{detail}</span>)}</span>
+                <span className={styles.orderLinePrice}>{money(line.total)}</span>
+              </li>
+            ))}
+            {lineCount===0&&<li className={styles.orderEmpty}>{accountBusy?'Consultando BDP…':account?'Sin productos':'—'}</li>}
             {expandedOrder&&generalNote&&<li className={styles.generalNote}>General: {generalNote}</li>}
           </ul>
           <div className={styles.orderSummary}>
-            <div className={styles.orderTotal}><span>{units} uds.</span><strong>{money(total)}</strong></div>
+            <div className={styles.orderTotal}><span>{units+registered.reduce((sum,line)=>sum+line.quantity,0)} uds.</span><strong>{money(total+(account?.total??0))}</strong></div>
             {finished?<Button type="button" variant="primary" instance="bdp-order-reset" onClick={reset}>{current?.status==='confirmed'?'Nueva comanda':'Editar comanda'}</Button>:<Button type="button" variant="primary" instance="bdp-order-send" disabled={!canSend} loading={busy} onClick={()=>void send()}>{current?labels[current.status]:requestKey?'Consultar y reenviar':'Enviar a BDP'}</Button>}
           </div>
         </footer>

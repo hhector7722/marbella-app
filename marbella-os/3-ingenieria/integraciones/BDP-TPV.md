@@ -31,6 +31,8 @@ Procedimiento de despliegue: [operacion/RUNBOOK-BDP-VENTAS](../operacion/RUNBOOK
 
 El plano muestra el estado de la mesa a partir de la lectura de sala de BDP. El círculo del número es azul con una mesa cerrada, verde con una mesa abierta y rojo cuando lleva más de una hora abierta. La aplicación consulta solo el número de la mesa y su hora de apertura para pintar los círculos.
 
+La bandeja inferior pone primero los productos pendientes de enviar, en verde, y continúa con las líneas registradas en BDP. «Cuenta BDP» permite actualizar la lectura desde la cabecera y muestra el total en el pie. Las líneas unitarias equivalentes se agrupan visualmente. El agente puede anular una unidad registrada por separado o todas las del grupo con el mismo motivo.
+
 Los usuarios con permiso operativo en Bdp pueden solicitar una anulación de línea o de cuenta, con motivo, cuando TPV1 anuncia esas capacidades. El agente comprueba que la cuenta coincide con la inspección y concilia el saldo y la auditoría de BDP antes de confirmar. Las cuentas con pagos y las líneas que BDP no permite identificar de forma inequívoca requieren revisión en TPV1. Una respuesta incierta requiere conciliación antes de repetir la operación.
 
 ## Flujo de datos
