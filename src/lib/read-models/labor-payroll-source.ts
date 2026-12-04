@@ -71,24 +71,45 @@ export async function resolveLaborPayrollSource(
   }
 
   const previousYm = previousLaborMonthYm(periodYm);
-  const [previousSummaryResult, previousFacts] = await Promise.all([
+  const [previousSummaryResult, previousFacts, overrideResult] = await Promise.all([
     supabase.from('payroll_monthly_totals')
       .select('total_company_cost')
       .eq('period_ym', previousYm).maybeSingle(),
     payrollRepo.getActiveFactsForPeriod(previousYm),
+    supabase.from('labor_payroll_estimate_overrides')
+      .select('user_id,monthly_company_cost').eq('period_ym', periodYm),
   ]);
   if (previousSummaryResult.error) {
     throw new Error('payroll_monthly_totals (mes anterior): ' + previousSummaryResult.error.message);
   }
 
+  if (overrideResult.error) {
+    throw new Error('labor_payroll_estimate_overrides: ' + overrideResult.error.message);
+  }
   const previousCost = previousSummaryResult.data?.total_company_cost;
   const estimate = previousCost == null ? null : Number(previousCost);
   const isPayrollEstimated = estimate !== null && Number.isFinite(estimate) && estimate >= 0;
+  // Solo modifica la estimación en memoria; los hechos oficiales permanecen intactos.
+  const overrides = new Map((overrideResult.data ?? []).map(row =>
+    [String(row.user_id), Number(row.monthly_company_cost)] as const));
+  let delta = 0;
+  const calculationFacts = isPayrollEstimated ? previousFacts.map(fact => {
+    const cost = overrides.get(fact.user_id);
+    if (cost === undefined || fact.settlement_type !== 'ordinary' ||
+        !Number.isFinite(cost) || cost < 0) return fact;
+    const previousOrdinaryCost = payrollCostForPeriod(fact);
+    delta += cost - previousOrdinaryCost;
+    return {
+      ...fact,
+      total_company_cost: Math.round((cost + Number(fact.prior_period_company_cost ?? 0)) * 100) / 100,
+    };
+  }) : officialFacts;
   return {
     officialFacts,
-    calculationFacts: isPayrollEstimated ? previousFacts : officialFacts,
+    calculationFacts,
     officialSummary,
-    estimatedCompanyCost: isPayrollEstimated ? estimate : null,
+    estimatedCompanyCost: isPayrollEstimated && estimate !== null
+      ? Math.round((estimate + delta) * 100) / 100 : null,
     isPayrollPending,
     isPayrollEstimated,
   };
