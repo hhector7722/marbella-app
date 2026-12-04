@@ -47,3 +47,20 @@ node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON -
 ```
 
 Limitaciones vigentes: la autorización del emisor y ausencia de duplicados del replay son simuladas. El histórico contiene un registro de Sant Aniol asignado a Ametller y correspondencias confirmadas que se contradicen (arroz/pimiento, naranja/cebolla); no se ha modificado esa memoria. La recuperación no autoriza cantidades discrepantes ni albaranes sin valoración; falta resolver esas rutas y la escritura transaccional antes de activar el sistema nuevo. Las relecturas de un mismo modelo no equivalen a evidencia independiente certificada.
+
+## Tercera fase: evidencia tabular y frontera transaccional
+
+- `table-evidence.ts` contrasta el hash del documento, su referencia, emisor, SKU y cantidades de la tabla OCR original. El formato Prat Munné / Sant Aniol con NO FACTURACION y NO COBRAMOS produce un plan exclusivamente físico: no exporta precio normalizado ni autoriza un cambio de coste. Se bloquea también el registro erróneamente asignado a Ametller.
+- El formato SERHS permite reconocer el cargo explícito SL de la tabla de IVA, separado de las líneas de mercancía, únicamente cuando las bases, cuotas y total coinciden. El cargo no es una entrada de stock.
+- `scripts/albaranes/engine-v2/atomic-receipt.candidate.sql` es un candidato, NO una migración aplicada. Usa la función económica existente `apply_receipt_line_automated_v2` sin falsificar procedencia ni quitar sus guardias. Exige todas las líneas activas, hash y número de documento, remitente confirmado, evidencia live, ausencia de recepción parcial y ausencia de duplicados. Revierte el preview y cualquier fallo de una línea en subtransacciones PostgreSQL. El primer adaptador se limita a entregas email de una sola fuente con propuestas K4 ya autorizadas: no cubre aún materialización de propuestas v2, entregas sin valoración, facturas, documentos múltiples o captura manual. No es seguro activarlo simultáneamente con escritores antiguos que no compartan el bloqueo documental.
+- Pruebas: 42/42 del motor TypeScript, 13/13 del candidato SQL en PostgreSQL embebido PGlite 0.6.1 con un doble del delegado K4. El doble simula escrituras en preview, fallos tras escribir, excepciones, duplicados, idempotencia, permisos y documentación incompleta. No son pruebas de integración con el K4 productivo.
+
+```bash
+node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/albaranes/engine-v2/*.test.ts
+npm ci --prefix scripts/albaranes/engine-v2/sql-test --ignore-scripts --no-audit --no-fund
+node scripts/albaranes/engine-v2/sql-test/atomic-receipt.test.mjs
+```
+
+Replay 50 registros, 51 documentos planificados: 18 planes de recepción valorada, 6 económicos ordinarios, 5 planes de recepción física sin precio y 3 planes económicos conciliados con cargo SL. Quedan 19 documentos sin resolver y 1 registro sin identidad suficiente. Las cinco entregas de agua suman 2.232 unidades en esta muestra histórica; no deben añadirse al stock actual. Los casos con correspondencias contradictorias no se han certificado como correctos automáticamente. No se ha modificado la base de producción. Las tablas OCR y observaciones privadas permanecen en el servidor.
+
+Para el corte faltan las rutas durables conectadas a entrada real, materialización v2 y escritor físico sin valoración, pruebas integradas con K4, resolver conflictos restantes y validación independiente. No desplegar este PR como reemplazo completo.
