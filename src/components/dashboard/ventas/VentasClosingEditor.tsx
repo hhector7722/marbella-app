@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { createClient } from '@/utils/supabase/client';
 import { Modal } from '@/components/ui/modal';
+import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { CashBreakdownModal } from '@/components/cash/CashBreakdownModal';
 
 type Closing = {
@@ -121,6 +122,7 @@ export default function VentasClosingEditor({ closingId, onClose, onSaved }: {
             <Modal open={closingId !== null} onClose={saving ? () => {} : onClose}
                 title="Editar cierre" subtitle={current?.closing_date ?? ''} scheme="dark"
                 variant="standard" instance="ventas-closing-edit">
+                {closingId && current?.id === closingId && !breakdownOpen ? <QuickCashTools calculator /> : null}
                 <div className="space-y-3 px-3 py-4 text-white">
                     {!current || current.id !== closingId ? <p className="py-10 text-center text-sm text-white/60">{loading ? 'Cargando cierre…' : 'Cargando datos…'}</p> : (
                         <>
