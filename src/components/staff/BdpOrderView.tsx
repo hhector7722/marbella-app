@@ -29,8 +29,8 @@ type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
 
-export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogError,onRetryCatalog}:{tableNumber:number;onBack:()=>void;catalog:MobileCatalog|null;catalogLoading:boolean;catalogError:string;onRetryCatalog:()=>void}){
-  const storageKey='marbella-bdp-order-'+tableNumber
+export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoading,catalogError,onRetryCatalog}:{tableNumber:number;storageScope:string|null;onBack:()=>void;catalog:MobileCatalog|null;catalogLoading:boolean;catalogError:string;onRetryCatalog:()=>void}){
+  const storageKey='marbella-bdp-order-'+(storageScope?storageScope+'-':'')+tableNumber
   const products=catalog?.products??[]
   const categories=catalog?.categories??[]
   const [search,setSearch]=useState('')
@@ -413,7 +413,7 @@ export function BdpOrderView({tableNumber,onBack,catalog,catalogLoading,catalogE
             {orderHeadingContent}
             <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':items.length>orderPreviewCount?`Ver ${items.length-orderPreviewCount} más`:'Ver detalle'}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
           </button>:<div className={styles.orderHeading}>{orderHeadingContent}</div>}
-          <BdpTableManager key={tableNumber} tableNumber={tableNumber} disabled={locked} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={!!status?.manageReady} extendedReady={!!status?.tableOpsReady}/>
+          <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} disabled={locked} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={!!status?.manageReady} extendedReady={!!status?.tableOpsReady}/>
           {expandedOrder&&items.length>0&&<button type="button" disabled={locked} className={`${styles.orderNoteButton} ${styles.draftDelete}`} aria-label="Borrar comanda pendiente" onClick={clearDraft}><Trash2 size={15}/></button>}
           <button type="button" disabled={locked} className={styles.orderNoteButton} aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><MessageSquarePlus size={15}/></button>
           </div>

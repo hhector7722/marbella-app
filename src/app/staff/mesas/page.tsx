@@ -1,24 +1,29 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { StaffFloorplanEditor } from '@/components/staff/StaffFloorplanEditor'
-import { isMasterDashboardUser } from '@/lib/master-dashboard'
+import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
+import { createClient as createAdminClient } from '@supabase/supabase-js'
 import type { FloorplanRecord } from '@/lib/staff/floorplan'
 
 export const dynamic = 'force-dynamic'
 
 export default async function StaffMesasPage() {
   const supabase = await createClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) redirect('/login')
-  if (!isMasterDashboardUser(user.email)) redirect('/dashboard')
-
-  const { data: floorplan, error: layoutError } = await supabase
+  const access = await resolveBdpAccess(supabase)
+  if (!access.user) redirect('/login')
+  if (access.reason) redirect('/staff/dashboard?bdp=' + access.reason)
+  // Los trabajadores reciben solo el plano publicado; las RLS de edición no cambian.
+  const reader = access.owner ? supabase : createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } },
+  )
+  const { data: floorplan, error: layoutError } = await reader
     .from('staff_floorplans')
     .select('id, draft, published, revision, updated_at')
     .eq('id', 'principal')
     .maybeSingle()
 
-  if (layoutError || !floorplan) {
+  if (layoutError || !floorplan || (!access.owner && !floorplan.published)) {
     return (
       <main className="flex min-h-[100dvh] items-center justify-center bg-slate-50 p-6">
         <div className="max-w-md rounded-2xl bg-white p-6 text-center shadow-sm">
@@ -32,12 +37,14 @@ export default async function StaffMesasPage() {
     )
   }
 
-  const canEdit = true
+  const canEdit = access.owner
+  const record = canEdit ? floorplan : { ...floorplan, draft: floorplan.published }
   return (
     <StaffFloorplanEditor
       key={floorplan.revision}
-      record={floorplan as unknown as FloorplanRecord}
+      record={record as unknown as FloorplanRecord}
       canEdit={canEdit}
+      storageScope={canEdit ? null : access.user.id}
     />
   )
 }

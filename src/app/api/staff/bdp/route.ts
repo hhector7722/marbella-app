@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server'
 import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, nativeBasePrice, parseNativeDraft, requiresNativeDraft } from '@/lib/staff/bdp-native-order'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
-import { isMasterDashboardUser } from '@/lib/master-dashboard'
+import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
+import { bdpAccessMessage } from '@/lib/staff/bdp-access-policy'
 import { loadEventCartaMenu } from '@/lib/load-event-carta-menu'
 import { BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaConfig, type MobileCategory } from '@/lib/staff/bdp-mobile-catalog'
 
@@ -20,10 +21,8 @@ function db() {
   if(!url || !key) throw new Error('BDP queue backend not configured')
   return createAdminClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}})
 }
-async function master() {
-  const supabase=await createClient()
-  const {data:{user},error}=await supabase.auth.getUser()
-  return !error && user && isMasterDashboardUser(user.email) ? user : null
+async function authorize() {
+  return resolveBdpAccess(await createClient())
 }
 function isFresh(state: {ready?:boolean;checked_at?:string;detail?:string|null}|null) {
   const age=Date.now()-Date.parse(state?.checked_at??'')
@@ -86,8 +85,9 @@ async function catalog(database:ReturnType<typeof db>) {
 }
 export async function GET(req:Request) {
   try {
-    const user=await master()
+    const {user,reason}=await authorize()
     if(!user) return response({error:'No autorizado'},401)
+    if(reason) return response({error:bdpAccessMessage(reason)},403)
     const database=db()
     const params=new URL(req.url).searchParams
     if(params.get('catalog')==='1'&&!params.has('requestKey'))return response(await catalog(database))
@@ -142,8 +142,9 @@ async function management(input:Record<string,unknown>,userId:string) {
 }
 export async function POST(req:Request) {
   try {
-    const user=await master()
+    const {user,reason}=await authorize()
     if(!user)return response({error:'No autorizado'},401)
+    if(reason)return response({error:bdpAccessMessage(reason)},403)
     const input=await req.json() as Record<string,unknown>
     if(input.operation!==undefined)return await management(input,user.id)
     if(typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999||!Array.isArray(input.items)||!input.items.length||input.items.length>20)return response({error:'Comanda inválida'},400)

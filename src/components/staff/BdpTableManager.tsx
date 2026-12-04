@@ -12,8 +12,8 @@ type Request={requestKey:string;tableNumber:number;operation:Operation;fingerpri
 type Job={status:'queued'|'executing'|'confirmed'|'rejected'|'expired'|'uncertain';table_number:number;result?:{detail?:string;inspection?:Inspection}}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 
-export function BdpTableManager({tableNumber,disabled,inspectReady,ready,extendedReady,onCancelled}:{tableNumber:number;disabled:boolean;inspectReady:boolean;ready:boolean;extendedReady:boolean;onCancelled?:()=>void}){
- const storageKey='marbella-bdp-management-'+tableNumber
+export function BdpTableManager({tableNumber,storageScope,disabled,inspectReady,ready,extendedReady,onCancelled}:{tableNumber:number;storageScope:string|null;disabled:boolean;inspectReady:boolean;ready:boolean;extendedReady:boolean;onCancelled?:()=>void}){
+ const storageKey='marbella-bdp-management-'+(storageScope?storageScope+'-':'')+tableNumber
  const [open,setOpen]=useState(false)
  const [view,setView]=useState<Inspection|null>(null)
  const [pending,setPending]=useState<Request|null>(null)

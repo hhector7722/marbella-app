@@ -16,7 +16,7 @@ import {
 import { saveStaffFloorplanAction } from '@/app/staff/mesas/actions'
 import { BdpOrderView } from '@/components/staff/BdpOrderView'
 
-type Props = { record: FloorplanRecord; canEdit: boolean }
+type Props = { record: FloorplanRecord; canEdit: boolean; storageScope: string | null }
 
 // Diámetro máximo inscrito en cada tablero, medido en píxeles de la foto
 // original desde el centro de la mesa. No incluye sillas ni área táctil.
@@ -112,7 +112,7 @@ function ZonePhoto({
   )
 }
 
-export function StaffFloorplanEditor({ record, canEdit }: Props) {
+export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
   const [layout, setLayout] = useState<FloorplanLayout>(() =>
     alignFloorplanToPhotos(record.draft ?? record.published ?? initialFloorplanLayout()))
   const [published, setPublished] = useState<FloorplanLayout|null>(() => record.published ? alignFloorplanToPhotos(record.published) : null)
@@ -259,10 +259,10 @@ export function StaffFloorplanEditor({ record, canEdit }: Props) {
 
   return (
     <main className="fixed inset-0 z-[120] isolate flex h-[100dvh] w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#153c65_0%,#06264c_45%,#031a39_100%)] px-2.5 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)]">
-      {orderTable !== null && !editing ? <BdpOrderView key={orderTable} tableNumber={orderTable} onBack={()=>setOrderTable(null)} catalog={catalog} catalogLoading={catalogLoading} catalogError={catalogError} onRetryCatalog={()=>void loadCatalog(true)}/> : <>
+      {orderTable !== null && !editing ? <BdpOrderView key={orderTable} tableNumber={orderTable} storageScope={storageScope} onBack={()=>setOrderTable(null)} catalog={catalog} catalogLoading={catalogLoading} catalogError={catalogError} onRetryCatalog={()=>void loadCatalog(true)}/> : <>
       <header className="relative z-40 grid w-full shrink-0 grid-cols-[80px_minmax(0,1fr)_80px] items-center gap-1">
       <div className="flex min-w-0 items-center justify-start">
-        <Link href="/master/dashboard" aria-label="Volver a Master" className="flex h-12 w-10 shrink-0 items-center justify-center text-white">
+        <Link href={canEdit ? "/master/dashboard" : "/staff/dashboard"} aria-label="Volver al inicio" className="flex h-12 w-10 shrink-0 items-center justify-center text-white">
           <ArrowLeft size={22}/>
         </Link>
         <img src="/icons/bdp.svg" alt="Bdp" className="size-8 shrink-0 rounded-lg object-contain"/>
@@ -297,7 +297,7 @@ export function StaffFloorplanEditor({ record, canEdit }: Props) {
             )}
           </form>
           <div className="flex items-center justify-center">
-            <Button variant="primary" instance="bdp-ventas" onClick={()=>setSalesPreview({mode:'current',date:formatYmdInMadrid(new Date())})}>Ventas</Button>
+            {canEdit && <Button variant="primary" instance="bdp-ventas" onClick={()=>setSalesPreview({mode:'current',date:formatYmdInMadrid(new Date())})}>Ventas</Button>}
           </div>
         </>
       ) : canEdit && (
