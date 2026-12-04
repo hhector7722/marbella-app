@@ -140,6 +140,32 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
   const [numberInput, setNumberInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [orderTable, setOrderTable] = useState<number|null>(null)
+  // Una mesa es una pantalla hija del plano, no un estado sin historial.
+  useEffect(()=>{
+    const sync=()=>{
+      const raw=new URL(window.location.href).searchParams.get('mesa')
+      const number=raw&&/^\d+$/.test(raw)?Number(raw):0
+      setOrderTable(Number.isSafeInteger(number)&&number>=1&&number<=9999?number:null)
+    }
+    sync()
+    window.addEventListener('popstate',sync)
+    return()=>window.removeEventListener('popstate',sync)
+  },[])
+  const openTable=useCallback((number:number)=>{
+    const url=new URL(window.location.href)
+    if(url.searchParams.get('mesa')!==String(number)){
+      url.searchParams.set('mesa',String(number))
+      window.history.pushState({bdpTable:number},'',url)
+    }
+    setOrderTable(number)
+  },[])
+  const closeTable=useCallback(()=>{
+    const url=new URL(window.location.href)
+    if(window.history.state?.bdpTable===orderTable){window.history.back();return}
+    url.searchParams.delete('mesa')
+    window.history.replaceState(null,'',url)
+    setOrderTable(null)
+  },[orderTable])
   const [catalog,setCatalog]=useState<MobileCatalog|null>(null)
   const [catalogError,setCatalogError]=useState('')
   const [catalogLoading,setCatalogLoading]=useState(true)
@@ -223,7 +249,7 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
     if(!publishedNumbers.includes(number) && number!==outsideNumber)return
     setTableSearch('')
     setTableSearchFocused(false)
-    setOrderTable(number)
+    openTable(number)
   }
   const submitTableSearch = () => {
     if(matchingNumbers.includes(exactNumber))openSearchedTable(exactNumber)
@@ -236,7 +262,7 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
 
   const choose = (table: FloorplanTable) => {
     if (!editing) {
-      if (table.number !== null) setOrderTable(table.number)
+      if (table.number !== null) openTable(table.number)
       return
     }
     setSelectedId(table.id)
@@ -307,7 +333,7 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
 
   return (
     <main className="fixed inset-0 z-[120] isolate flex h-[100dvh] w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#153c65_0%,#06264c_45%,#031a39_100%)] px-2.5 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)]">
-      {orderTable !== null && !editing ? <BdpOrderView key={orderTable} tableNumber={orderTable} storageScope={storageScope} onBack={()=>setOrderTable(null)} catalog={catalog} catalogLoading={catalogLoading} catalogError={catalogError} onRetryCatalog={()=>void loadCatalog(true)}/> : <>
+      {orderTable !== null && !editing ? <BdpOrderView key={orderTable} tableNumber={orderTable} storageScope={storageScope} onBack={closeTable} catalog={catalog} catalogLoading={catalogLoading} catalogError={catalogError} onRetryCatalog={()=>void loadCatalog(true)}/> : <>
       <header className="relative z-40 grid w-full shrink-0 grid-cols-[80px_minmax(0,1fr)_80px] items-center gap-1">
       <div className="flex min-w-0 items-center justify-start">
         <Link href={canEdit ? "/master/dashboard" : "/staff/dashboard"} aria-label="Volver al inicio" className="flex h-12 w-10 shrink-0 items-center justify-center text-white">

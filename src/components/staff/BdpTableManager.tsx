@@ -1,12 +1,12 @@
 'use client'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
-import {ReceiptText,Trash2,RefreshCw,Minus,ImageIcon} from 'lucide-react'
+import {ReceiptText,Trash2,RefreshCw,Minus} from 'lucide-react'
 import {Modal} from '@/components/ui/modal'
 import {Button} from '@/components/ui/button'
 import type { MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
-import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
+import { BdpAccountThumbnail } from './BdpAccountThumbnail'
 import styles from './BdpOrderView.module.css'
-import {groupBdpAccountLines,type BdpAccountLine as Line} from '@/lib/staff/bdp-account-lines'
+import {groupBdpAccountLines,bdpAccountDisplayName,type BdpAccountLine as Line} from '@/lib/staff/bdp-account-lines'
 
 export type BdpAccountInspection={fingerprint:string;total:number;lines:Line[]}
 type Operation='inspect'|'cancel-line'|'cancel-all'|'cancel-product'|'change-quantity'|'transfer-line'|'print-account'
@@ -47,6 +47,7 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
      const res=await fetch('/api/staff/bdp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)})
      const data=await res.json()
      if(!res.ok){
+       if(data.code==='BDP_DIRECT_UNAVAILABLE'&&!recovering){clear();return}
        if(res.status===400||res.status===401||(!recovering&&(data.code==='BDP_CLOCK_REQUIRED'||(next.operation==='inspect'&&res.status===409)))){clear()}
        throw Error(data.error??'No se pudo registrar la operación')
      }
@@ -151,7 +152,6 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
        {(working||(refreshPending&&inspectReady&&!error))&&<div role="status">{job?.status==='uncertain'?'Resultado incierto: revisar en TPV':job?.status==='executing'?'En TPV1…':job?.status==='queued'?'En cola…':'Consultando BDP…'}</div>}
        {error&&<p role="alert" className={styles.manageError}>{error}</p>}
        {working&&!job&&!sending&&pending&&<Button type="button" variant="secondary" instance="bdp-management-retry" onClick={()=>void submit(pending)}>Recuperar petición</Button>}
-       {!working&&!inspectReady&&<p>BDP no disponible.</p>}
        {draftCount>0&&<div className={styles.manageLines} aria-label="Productos pendientes de enviar">{draftRows}{draftNote&&<p className={styles.manageDraftNote}>General: {draftNote}</p>}</div>}
        {!draftCount&&view&&view.lines.length===0&&<p>Sin productos</p>}
        {view&&view.lines.length>0&&<>
@@ -165,13 +165,14 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
              const decreaseLine=unitLine??line
              const canDecrease=unitLine?canCancelLine(unitLine):extendedReady&&decreaseLine.details.length===0
              const canRemove=separateUnits?cancelProductReady&&lines.every(item=>item.quantity===1&&item.printed===line.printed)&&ids.length<=30:canCancelLine(line)
+             const name=bdpAccountDisplayName(line.plu,line.name)
              return <div key={line.id} className={styles.manageLine} data-element="bdp-account-line" data-order-state="sent" data-multiple={quantity>1} data-design-exception="surface:contenido de cuenta flotante sin tarjeta individual">
-               <span className={styles.managePhoto} aria-hidden="true">{product?.photo_url?<CartaMenuProductPhoto src={product.photo_url} alt="" articuloId={product.id} scale={product.carta_photo_scale} squareLayout/>:<ImageIcon size={17}/>}</span>
-               <div className={styles.manageProduct}><strong>{quantity}× {line.name}</strong>{line.details.map((detail,index)=><span key={index}>{detail}</span>)}</div>
+               <BdpAccountThumbnail product={product} quantity={quantity}/>
+               <div className={styles.manageProduct} title={[name,...line.details].join(' · ')}><strong>{name}</strong>{line.details.map((detail,index)=><span key={index}> · {detail}</span>)}</div>
                <div className={styles.managePrices}>{quantity>1&&<span className={styles.manageUnitPrice} aria-label={'Precio unitario '+money(total/quantity)}>{money(total/quantity)}</span>}<span className={styles.managePrice} aria-label={'Total de línea '+money(total)}>{money(total)}</span></div>
-               <div className={styles.manageActions}>
-                 {quantity>1&&<button type="button" disabled={working||!canDecrease} title={canDecrease?'Restar una unidad':'TPV1 no admite restar esta unidad'} aria-label={'Restar una unidad de '+line.name} onClick={()=>unitLine?start('cancel-line',unitLine):start('change-quantity',decreaseLine,-1)}><Minus size={17}/></button>}
-                 <button type="button" data-action="delete" disabled={working||!canRemove} title={!canRemove&&separateUnits?'BDP no admite anular este grupo completo':quantity>1?'Eliminar todas las unidades':'Eliminar producto'} aria-label={(quantity>1?'Eliminar todas las unidades de ':'Eliminar ')+line.name} onClick={()=>separateUnits?start('cancel-product',line,undefined,ids):start('cancel-line',line)}><Trash2 size={17}/></button>
+               <div className={styles.manageActions} data-design-exception="tactil-separacion:acciones compactas en una sola fila de cuenta">
+                 {quantity>1&&<button type="button" disabled={working||!canDecrease} title='Restar una unidad' aria-label={'Restar una unidad de '+line.name} onClick={()=>unitLine?start('cancel-line',unitLine):start('change-quantity',decreaseLine,-1)}><Minus size={17}/></button>}
+                 <button type="button" data-action="delete" disabled={working||!canRemove} title={quantity>1?'Eliminar todas las unidades':'Eliminar producto'} aria-label={(quantity>1?'Eliminar todas las unidades de ':'Eliminar ')+line.name} onClick={()=>separateUnits?start('cancel-product',line,undefined,ids):start('cancel-line',line)}><Trash2 size={17}/></button>
                  {extendedReady&&<button type="button" disabled={working} aria-label={'Traspasar '+line.quantity+' × '+line.name} onClick={()=>{setTransferLine(line);setDestination('');setDestinationView(null)}}>↗</button>}
                </div>
              </div>

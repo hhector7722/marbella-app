@@ -146,9 +146,9 @@ async function management(input:Record<string,unknown>,userId:string,owner:boole
   if(state.error)throw state.error
   const capabilities=tableCapabilities(state.data,owner)
   const pilotAllowed = capabilities.cancelLinePilotReady && operation === 'cancel-line' && input.tableNumber === 11 && input.reason === 'Proba'
-  if(operation==='inspect'?!capabilities.inspectReady:!(capabilities.manageReady || pilotAllowed))return response({error:'TPV1 no admite esta operación de mesa por vía directa'},503)
-  if(operation==='cancel-product'&&!capabilities.cancelProductReady)return response({error:'TPV1 no admite anular el producto agrupado'},503)
-  if(extended&&!capabilities.tableOpsReady)return response({error:'Agente de operaciones ampliadas no disponible'},503)
+  if(operation==='inspect'?!capabilities.inspectReady:!(capabilities.manageReady || pilotAllowed))return response({error:'TPV1 no admite esta operación de mesa por vía directa',code:'BDP_DIRECT_UNAVAILABLE'},503)
+  if(operation==='cancel-product'&&!capabilities.cancelProductReady)return response({error:'TPV1 no admite anular el producto agrupado',code:'BDP_DIRECT_UNAVAILABLE'},503)
+  if(extended&&!capabilities.tableOpsReady)return response({error:'Agente de operaciones ampliadas no disponible',code:'BDP_DIRECT_UNAVAILABLE'},503)
   const {data,error}=await database.from('bdp_handy_jobs').insert({request_key:input.requestKey,created_by:userId,table_number:input.tableNumber,items:[{...payload,requestHash:hash}]}).select('id,status,table_number,result,items').single()
   if(error?.code==='23505'){
     const retry=await lookup()
@@ -194,9 +194,9 @@ export async function POST(req:Request) {
     const published=plan.data?.published as {tables?:{number?:number}[]}|null
     if(!Array.isArray(published?.tables))return response({error:'Plano no publicado'},400)
     if(!published.tables.some(t=>t.number===input.tableNumber)&&input.tableNumber>999)return response({error:'Número fuera del rango configurado en BDP'},400)
-    if(!isFresh(state.data))return response({error:'El agente directo de TPV1 no está disponible. No se ha enviado la comanda.'},503)
-    if(native&&!String(state.data?.detail??'').includes('[direct-native-v2]'))return response({error:'TPV1 no admite esta combinación por vía directa.'},503)
-    if(draft.lines.some(x=>x.pack)&&!String(state.data?.detail??'').includes('[direct-pack-v1]'))return response({error:'TPV1 no admite este pack por vía directa.'},503)
+    if(!isFresh(state.data))return response({error:'El agente directo de TPV1 no está disponible. No se ha enviado la comanda.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+    if(native&&!String(state.data?.detail??'').includes('[direct-native-v2]'))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+    if(draft.lines.some(x=>x.pack)&&!String(state.data?.detail??'').includes('[direct-pack-v1]'))return response({error:'TPV1 no admite este pack por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     const componentIds=[...new Set(draft.lines.flatMap(x=>(x.pack??[]).map(e=>e.plu)))]
     const components=componentIds.length?await database.from('bdp_articulos').select('id,nombre').in('id',componentIds):{data:[],error:null}
     if(components.error)throw components.error
