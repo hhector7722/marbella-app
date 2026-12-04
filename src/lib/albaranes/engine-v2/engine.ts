@@ -3,9 +3,10 @@ import type { CanonicalDocument } from '../extractors/canonical.ts'
 import { assessDocument, type PresentationMemory, type VerifiedSkuRule } from '../pipeline/assess.ts'
 import type { SupplierProductMemory } from '../pipeline/matcher.ts'
 import { parseObservedDecimal, validateObservedDocument } from '../pipeline/validate.ts'
+import { assessWithPresentationEvidence } from './presentation-evidence.ts'
 
 /** Independent document-level planner. Never writes stock, prices or receipts. */
-export const ENGINE_VERSION = 'delivery-engine-v2-shadow-1'
+export const ENGINE_VERSION = 'delivery-engine-v2-shadow-2'
 export type Kind = 'delivery_note' | 'invoice' | 'other' | 'uncertain'
 export type Observation = CanonicalDocument & { document_kind: Kind }
 export type Evidence = { hash: string; ordinal: number; primary: Observation | null; alternative?: Observation | null }
@@ -131,7 +132,7 @@ function cleaned(observation:Observation):CanonicalDocument{
  * multiply a physical unit count a second time. Original evidence is retained
  * in the immutable observation; only the calculation copy is modified. */
 function resolvePackageBasis(doc:CanonicalDocument,input:Intake){
-  const first=assessDocument({document:doc,supplierId:input.supplierId,memory:input.memory.identities,presentations:input.memory.presentations,verifiedSkuRules:input.memory.verifiedSkuRules})
+  const first=assessWithPresentationEvidence(doc,input.supplierId,input.memory)
   const issues:string[]=[]
   const adjustments:Array<{rowIndex:number;from:string;to:string;reason:string}>=[]
   const lines=doc.lines.map(x=>({...x}))
@@ -218,7 +219,7 @@ function planGroup(input:Intake,parts:Array<{e:Evidence;o:Observation;secondaryU
   const packageResolution=resolvePackageBasis(combined,input)
   const canonical=packageResolution.canonical
   reasons.push(...packageResolution.issues)
-  const assessment=assessDocument({document:canonical,supplierId:input.supplierId,memory:input.memory.identities,presentations:input.memory.presentations,verifiedSkuRules:input.memory.verifiedSkuRules})
+  const assessment=assessWithPresentationEvidence(canonical,input.supplierId,input.memory)
   const check=validateObservedDocument(canonical)
   const subtotal=parseObservedDecimal(canonical.subtotal_raw),tax=parseObservedDecimal(canonical.tax_raw),total=parseObservedDecimal(canonical.total_raw)
   // No automatic economic posting if the complete document has no independently
