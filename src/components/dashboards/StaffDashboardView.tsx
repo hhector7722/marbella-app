@@ -78,8 +78,6 @@ import { useModalUsageTracking } from '@/hooks/useModalUsageTracking';
 import { useTrackModalApply } from '@/hooks/useTrackModalApply';
 import { getPendingStaffClockMessages, type StaffClockMessage } from '@/app/actions/staff-clock-messages';
 import { ClockMessagePrompt } from '@/components/staff/ClockMessagePrompt';
-import { isMasterDashboardUser } from '@/lib/master-dashboard';
-import { bdpAccessMessage, isBdpWeekday, type BdpAccessReason } from '@/lib/staff/bdp-access-policy';
 import { trackGeofenceRejection } from '@/lib/usage/client';
 
 const CONTACTS_DATA = [
@@ -330,18 +328,7 @@ export default function StaffDashboardView({
     const [userEmail, setUserEmail] = useState<string>(() => initialEmail ?? '');
     const [status, setStatus] = useState<WorkStatus>('idle');
     const [todayLog, setTodayLog] = useState<TimeLogRow | null>(null);
-    const [bdpDay, setBdpDay] = useState(() => formatYmdInMadrid(new Date()));
     const [isStockModalOpen, setIsStockModalOpen] = useState(false);
-    const bdpOwner = isMasterDashboardUser(userEmail);
-    const bdpFinished = status === 'finished' && !!todayLog?.clock_in &&
-        formatYmdInMadrid(todayLog.clock_in) === bdpDay;
-    const showBdp = bdpOwner || (isBdpWeekday(new Date()) && !bdpFinished);
-    useEffect(() => {
-        const updateDay = () => setBdpDay(formatYmdInMadrid(new Date()));
-        const timer = window.setInterval(updateDay, 30_000);
-        window.addEventListener('focus', updateDay);
-        return () => { window.clearInterval(timer); window.removeEventListener('focus', updateDay); };
-    }, []);
     const clockPreviewUserId = identity?.isViewingAs
         ? identity.effectiveUserId
         : (initialUserId ?? userId);
@@ -480,15 +467,6 @@ export default function StaffDashboardView({
     const [isDayDetailModalOpen, setIsDayDetailModalOpen] = useState(false);
     const [selectedDayDate, setSelectedDayDate] = useState<Date | null>(null);
     const searchParams = useSearchParams();
-    const bdpDenied = searchParams.get('bdp');
-    useEffect(() => {
-        if (!bdpDenied || !['clock-in', 'clock-out', 'weekend', 'unavailable'].includes(bdpDenied)) return;
-        toast.error(bdpAccessMessage(bdpDenied as BdpAccessReason), { id: 'staff-bdp-access' });
-        if (bdpDenied === 'clock-out') setStatus('finished');
-        const url = new URL(window.location.href);
-        url.searchParams.delete('bdp');
-        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    }, [bdpDenied]);
 
     useEffect(() => {
         const isActive = () => document.querySelector('.dashboard-mosaic-switcher')?.getAttribute('data-active-view') === 'staff';
@@ -1132,19 +1110,17 @@ export default function StaffDashboardView({
                         }}
                     />
                 </HomeScreenSlot>
-                {showBdp && (
-                    <HomeScreenSlot size="icon" instance="staff-bdp">
-                        <DashboardShortcut
-                            instance="staff-bdp"
-                            label="Bdp"
-                            img="/icons/bdp.svg"
-                            onClick={() => {
-                                trackStaffShortcut('Bdp');
-                                router.push('/staff/mesas');
-                            }}
-                        />
-                    </HomeScreenSlot>
-                )}
+                <HomeScreenSlot size="icon" instance="staff-bdp">
+                    <DashboardShortcut
+                        instance="staff-bdp"
+                        label="Bdp"
+                        img="/icons/bdp.svg"
+                        onClick={() => {
+                            trackStaffShortcut('Bdp');
+                            router.push('/staff/mesas');
+                        }}
+                    />
+                </HomeScreenSlot>
                 <HomeScreenSlot size="icon" instance="staff-calendario">
                     <DashboardShortcut
                         instance="staff-calendario"

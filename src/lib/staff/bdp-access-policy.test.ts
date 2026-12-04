@@ -1,22 +1,24 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bdpAccessReason, isBdpWeekday } from './bdp-access-policy.ts'
-const friday = new Date('2026-12-04T10:00:00Z')
-const saturdayMadrid = new Date('2026-12-04T23:00:00Z')
-const mondayMadrid = new Date('2026-12-06T23:00:00Z')
-test('Madrid: viernes y lunes, no sábado ni domingo', () => {
-  assert.equal(isBdpWeekday(friday), true)
-  assert.equal(isBdpWeekday(saturdayMadrid), false)
-  assert.equal(isBdpWeekday(new Date('2026-12-06T11:00:00Z')), false)
-  assert.equal(isBdpWeekday(mondayMadrid), true)
+import { bdpAccessReason, canBdpOperation } from './bdp-access-policy.ts'
+test('sin fichaje, solo consultas', () => {
+  const reason=bdpAccessReason(false,null)
+  assert.equal(reason,'clock-in')
+  assert.equal(canBdpOperation(reason,'inspect'),true)
+  for(const operation of [undefined,'cancel-line','cancel-all','change-quantity','transfer-line','print-account','unknown'])
+    assert.equal(canBdpOperation(reason,operation),false)
 })
-test('sin fichaje, jornada activa y salida', () => {
-  assert.equal(bdpAccessReason(friday, false, null), 'clock-in')
-  assert.equal(bdpAccessReason(friday, false, { clock_out: null }), null)
-  assert.equal(bdpAccessReason(friday, false, { clock_out: '2026-12-04T10:00:00Z' }), 'clock-out')
-  assert.equal(bdpAccessReason(saturdayMadrid, false, { clock_out: null }), 'weekend')
+test('entrada abierta permite operar todos los días; salida vuelve a consulta', () => {
+  assert.equal(bdpAccessReason(false,{clock_out:null}),null)
+  assert.equal(canBdpOperation(null,undefined),true)
+  const reason=bdpAccessReason(false,{clock_out:'2026-12-04T10:00:00Z'})
+  assert.equal(reason,'clock-out')
+  assert.equal(canBdpOperation(reason,'inspect'),true)
+  assert.equal(canBdpOperation(reason,'print-account'),false)
 })
-test('master tiene acceso permanente', () => {
-  assert.equal(bdpAccessReason(saturdayMadrid, true, null), null)
-  assert.equal(bdpAccessReason(friday, true, { clock_out: '2026-12-04T10:00:00Z' }), null)
+test('master sin restricciones; error de fichaje solo consulta', () => {
+  assert.equal(bdpAccessReason(true,null),null)
+  assert.equal(bdpAccessReason(true,{clock_out:'2026-12-04T10:00:00Z'}),null)
+  assert.equal(canBdpOperation('unavailable','inspect'),true)
+  assert.equal(canBdpOperation('unavailable',undefined),false)
 })

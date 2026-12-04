@@ -4,7 +4,7 @@ import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, nativeBasePrice, parseNativeDraf
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
-import { bdpAccessMessage } from '@/lib/staff/bdp-access-policy'
+import { bdpAccessMessage, canBdpOperation } from '@/lib/staff/bdp-access-policy'
 import { loadEventCartaMenu } from '@/lib/load-event-carta-menu'
 import { BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaConfig, type MobileCategory } from '@/lib/staff/bdp-mobile-catalog'
 
@@ -88,7 +88,6 @@ export async function GET(req:Request) {
   try {
     const {user,reason,owner}=await authorize()
     if(!user) return response({error:'No autorizado'},401)
-    if(reason) return response({error:bdpAccessMessage(reason)},403)
     const database=db()
     const params=new URL(req.url).searchParams
     if(params.get('catalog')==='1'&&!params.has('requestKey'))return response(await catalog(database))
@@ -100,7 +99,7 @@ export async function GET(req:Request) {
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,job:job.data}
+    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -146,8 +145,8 @@ export async function POST(req:Request) {
   try {
     const {user,reason,owner}=await authorize()
     if(!user)return response({error:'No autorizado'},401)
-    if(reason)return response({error:bdpAccessMessage(reason)},403)
     const input=await req.json() as Record<string,unknown>
+    if(reason&&!canBdpOperation(reason,input.operation))return response({error:bdpAccessMessage(reason),code:'BDP_CLOCK_REQUIRED'},403)
     if(input.operation!==undefined)return await management(input,user.id,owner)
     if(typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999||!Array.isArray(input.items)||!input.items.length||input.items.length>20)return response({error:'Comanda inválida'},400)
     let draft:ReturnType<typeof parseNativeDraft>

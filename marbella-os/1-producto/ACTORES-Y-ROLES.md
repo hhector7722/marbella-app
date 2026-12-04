@@ -111,7 +111,7 @@ El token de un encargo es la única credencial: quien tiene el enlace, tiene acc
 - **`admin` y `manager`**: panel de gestión completo, ventas, sala, cocina, caja, tesorería, libro mayor, coste laboral, horas extras, inventario, compras, recetas, carta, importaciones.
 - **Solo `manager` y `admin`**: análisis de negocio.
 - **`staff` y `supervisor`**: dentro del panel de gestión solo alcanzan propinas, albaranes, escáner, eventos y el recuento de inventario. La reposición visual de neveras es un piloto restringido exclusivamente a `hhector7722@gmail.com`. En inventario cuentan y guardan; solo `manager` y `admin` certifican el recuento. Cualquier otra ruta les devuelve a su panel de equipo.
-- **Bdp**: el personal accede al plano publicado y a las operaciones de mesa de lunes a viernes (calendario Europe/Madrid), únicamente con fichaje de entrada del día y hasta el fichaje de salida. La cuenta master conserva acceso permanente y edición exclusiva del plano y catálogo. El servidor aplica la autorización también a las peticiones directas.
+- **Bdp**: el personal puede consultar el plano publicado, catálogo y cuentas de mesa todos los días sin fichar. Las operaciones que modifican BDP o imprimen requieren fichaje de entrada del día (calendario Europe/Madrid) abierto; tras la salida vuelve al modo consulta. La cuenta master conserva acceso permanente y edición exclusiva del plano y catálogo. El servidor aplica la autorización también a las peticiones directas.
 - **Master**: todo lo anterior más analítica de uso, analítica web, panel maestro, edición de condiciones de contrato y edición de la ficha de personal (datos personales, contacto y datos bancarios).
 
 #### Supervisor frente a staff

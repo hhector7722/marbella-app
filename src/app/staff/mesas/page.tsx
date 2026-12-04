@@ -11,7 +11,6 @@ export default async function StaffMesasPage() {
   const supabase = await createClient()
   const access = await resolveBdpAccess(supabase)
   if (!access.user) redirect('/login')
-  if (access.reason) redirect('/staff/dashboard?bdp=' + access.reason)
   // Los trabajadores reciben solo el plano publicado; las RLS de edición no cambian.
   const reader = access.owner ? supabase : createAdminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!,

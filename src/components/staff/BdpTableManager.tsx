@@ -37,13 +37,15 @@ export function BdpTableManager({tableNumber,storageScope,disabled,inspectReady,
  }
  const submit=async(next:Request)=>{
    if(inflight.current)return
+   if(next.operation!=='inspect'&&!ready&&!cancelLinePilotReady){setError('Las modificaciones de cuenta no están disponibles.');return}
+   const recovering=pendingRef.current?.requestKey===next.requestKey
    inflight.current=true;setSending(true);setError('')
    try{
      localStorage.setItem(storageKey,JSON.stringify(next));received(next)
      const res=await fetch('/api/staff/bdp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)})
      const data=await res.json()
      if(!res.ok){
-       if(res.status===400||res.status===401){clear()}
+       if(res.status===400||res.status===401||(!recovering&&data.code==='BDP_CLOCK_REQUIRED')){clear()}
        throw Error(data.error??'No se pudo registrar la operación')
      }
      setJob(data.job)
@@ -141,7 +143,7 @@ export function BdpTableManager({tableNumber,storageScope,disabled,inspectReady,
            <button className={styles.removeDraftLine} type="button" disabled={working||!ready} onClick={()=>start('cancel-all')}><Trash2 size={15}/> Anular toda la cuenta de BDP</button>
          </>}
        </>}
-       {transferLine&&view&&<div className={styles.modifierEditor}><strong>Traspasar {transferLine.quantity}× {transferLine.name}</strong><label className={styles.manageReason}>Mesa destino <input className={styles.modifierInput} inputMode="numeric" value={destination} disabled={working} onChange={e=>{setDestination(e.target.value.replace(/\D/g,''));setDestinationView(null)}}/></label><Button type="button" variant="secondary" instance="bdp-transfer-check" disabled={working} onClick={inspectDestination}>Consultar destino</Button>{destinationView&&<><p>Mesa {destinationView.table}: {money(destinationView.view.total)}. {destinationView.view.lines.length===0?'Sin productos; permite separar esta línea en una cuenta nueva.':'Cuenta existente.'}</p><Button type="button" variant="primary" instance="bdp-transfer-confirm" disabled={working} onClick={()=>start('transfer-line',transferLine)}>Traspasar línea completa</Button></>}<Button type="button" variant="secondary" instance="bdp-transfer-cancel" disabled={working} onClick={()=>setTransferLine(null)}>Cancelar</Button></div>}
+       {transferLine&&view&&<div className={styles.modifierEditor}><strong>Traspasar {transferLine.quantity}× {transferLine.name}</strong><label className={styles.manageReason}>Mesa destino <input className={styles.modifierInput} inputMode="numeric" value={destination} disabled={working} onChange={e=>{setDestination(e.target.value.replace(/\D/g,''));setDestinationView(null)}}/></label><Button type="button" variant="secondary" instance="bdp-transfer-check" disabled={working} onClick={inspectDestination}>Consultar destino</Button>{destinationView&&<><p>Mesa {destinationView.table}: {money(destinationView.view.total)}. {destinationView.view.lines.length===0?'Sin productos; permite separar esta línea en una cuenta nueva.':'Cuenta existente.'}</p><Button type="button" variant="primary" instance="bdp-transfer-confirm" disabled={working||!extendedReady} onClick={()=>start('transfer-line',transferLine)}>Traspasar línea completa</Button></>}<Button type="button" variant="secondary" instance="bdp-transfer-cancel" disabled={working} onClick={()=>setTransferLine(null)}>Cancelar</Button></div>}
        <p className={styles.plateNotice}>Esta cuenta muestra los productos ya registrados en BDP.</p>
      </div>
    </Modal>
