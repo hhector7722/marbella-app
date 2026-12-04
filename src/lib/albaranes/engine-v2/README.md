@@ -32,3 +32,18 @@ Resultado verificado en Marbella Server con Node 22: 20/20 pruebas unitarias. So
 5. Validar la autonomía con documentos completos, independientes y de todos los proveedores. No desplegar ni desactivar el motor anterior con la cobertura actual.
 
 El objetivo es que la recuperación la ejecute el servicio, no el propietario. Los casos sin evidencia recuperable se conservan sin inventar cantidades, precios o IVA. Esta fase es un núcleo y una prueba real, no el reemplazo operativo completo.
+
+## Segunda fase: recuperación contrastada (shadow-2)
+
+- `recovery.ts` usa una segunda lectura ligada al mismo hash del original. Puede recuperar la interpretación de columnas y bases de IVA cuando se conservan emisor, número, fecha, identidad de filas, cantidades, importes de línea y total bruto. Rechaza conflictos y no altera los documentos que ya pasaron las validaciones.
+- `presentation-evidence.ts` selecciona únicamente presentaciones existentes y reutilizables del mismo ingrediente. Diferencia unidades de cajas mediante sus cantidades impresas, la presentación conocida y la aritmética. No elige entre ingredientes contradictorios.
+- El replay incorpora las relecturas guardadas en `focused-recovery-results/` y las observaciones Gemini existentes. Se han ejecutado 34 relecturas focalizadas con Mistral en los registros inicialmente bloqueados. Los originales, resultados y credenciales permanecen en el servidor privado.
+- Verificación Node 22: 34/34 pruebas superadas. Replay: 51 documentos planificados, 19 preparados para stock (72 líneas), 6 económicos, 26 pendientes y un registro adicional sin identidad suficiente. En 194 líneas evaluadas, 165 listas individualmente. Dos documentos recuperados mediante la segunda lectura contrastada y cinco por la mejora de presentaciones. Son planes de prueba sin efectos económicos, no recepciones confirmadas.
+
+Ejecutar todas las pruebas del núcleo:
+
+```bash
+node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/albaranes/engine-v2/*.test.ts
+```
+
+Limitaciones vigentes: la autorización del emisor y ausencia de duplicados del replay son simuladas. El histórico contiene un registro de Sant Aniol asignado a Ametller y correspondencias confirmadas que se contradicen (arroz/pimiento, naranja/cebolla); no se ha modificado esa memoria. La recuperación no autoriza cantidades discrepantes ni albaranes sin valoración; falta resolver esas rutas y la escritura transaccional antes de activar el sistema nuevo. Las relecturas de un mismo modelo no equivalen a evidencia independiente certificada.
