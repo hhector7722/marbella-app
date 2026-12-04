@@ -89,6 +89,8 @@ En Master, el indicador ocupa el lugar de Tarjeta en Último cierre y de T. medi
 
 ---
 
+Cuando la nómina individual incluye atrasos de periodos anteriores, el cálculo operativo descuenta su coste de empresa verificado de la tarifa ordinaria del trabajador. Se aplica también al usar esa nómina como referencia provisional del mes siguiente. El resumen oficial y su conciliación conservan el importe íntegro.
+
 ## 6. Invariantes
 
 Comprobables, y su incumplimiento es un defecto:

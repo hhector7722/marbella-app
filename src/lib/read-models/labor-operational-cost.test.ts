@@ -30,6 +30,22 @@ test('tarifa deriva de coste empresa y horas contractuales, no de calendario nat
   assert.equal(projected[days[2]!]!.incomplete,false);
 });
 
+test('los atrasos de otros periodos se excluyen del coste operativo individual', () => {
+  const fact = { user_id: 'a', total_company_cost: 300, prior_period_company_cost: 150 };
+  const projected = allocateOperationalMonth({
+    days,
+    periodStart: days[0]!,
+    periodEnd: days[2]!,
+    facts: [fact, { user_id: 'b', total_company_cost: 150 }],
+    terms,
+    logs: [log('a', days[0]!, 5), log('b', days[0]!, 5)],
+    extraHours: [],
+    payrollPending: false,
+  });
+  assert.equal(projected[days[0]!]!.fixed, 100);
+  assert.equal(fact.total_company_cost, 300);
+});
+
 test('contrato parcial en el mes o cambio de jornada altera denominador real',()=>{
   const t=[...terms.filter(x=>x.user_id==='b'),
     {user_id:'a',effective_from:days[0]!,effective_to:days[1]!,weekly_hours:35},

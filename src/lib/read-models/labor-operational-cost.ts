@@ -2,7 +2,8 @@
  * Reparto OPERATIVO de la nómina oficial: jornadas fichadas y jornada ordinaria fija del propietario.
  *
  * Las horas ordinarias se valoran con la nómina individual de empresa dividida
- * entre las horas contractuales del periodo. Las horas extra usan exclusivamente
+ * entre las horas contractuales del periodo, descontando los atrasos imputables
+ * a otros periodos. Las horas extra usan exclusivamente
  * el importe diario ya persistido por el Writer en weekly_snapshot_days.
  *
  * Si falta tarifa ordinaria o proyección válida de extras, esa parte se valora
@@ -109,7 +110,7 @@ export function allocateOperationalMonth(input: {
   days: readonly string[];
   periodStart: string;
   periodEnd: string;
-  facts: readonly Pick<EmployeePayrollFactRow, 'user_id' | 'total_company_cost'>[];
+  facts: readonly Pick<EmployeePayrollFactRow, 'user_id' | 'total_company_cost' | 'prior_period_company_cost'>[];
   terms: readonly Term[];
   logs: readonly Log[];
   extraHours: readonly ExtraHours[];
@@ -121,7 +122,8 @@ export function allocateOperationalMonth(input: {
 }): OperationalMonth {
   const byUserCost = new Map<string, number>();
   for (const fact of input.facts) {
-    byUserCost.set(fact.user_id, (byUserCost.get(fact.user_id) ?? 0) + Number(fact.total_company_cost));
+    const cost = Number(fact.total_company_cost) - Number(fact.prior_period_company_cost ?? 0);
+    byUserCost.set(fact.user_id, (byUserCost.get(fact.user_id) ?? 0) + cost);
   }
   const relevantDays = input.days.filter(d => d >= input.periodStart && d <= input.periodEnd);
   const hourlyCost = new Map<string, number>();

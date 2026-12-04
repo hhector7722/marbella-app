@@ -13,6 +13,7 @@ export type EmployeePayrollFactRow = {
   version: number;
   status: FactStatus;
   total_company_cost: number;
+  prior_period_company_cost?: number | null;
   document_id: string | null;
   superseded_at: string | null;
   superseded_by: string | null;
