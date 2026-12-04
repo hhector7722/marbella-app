@@ -206,6 +206,7 @@ function planGroup(input:Intake,parts:Array<{e:Evidence;o:Observation;secondaryU
   const fail=(extra:string[]):DocumentPlan=>({...base,status:'retry',reasons:uniq([...reasons,...extra]),lines:[],canonical:null})
   if(!number||kind==='uncertain')return fail(['document_identity_unverified'])
   if(!input.sourceVerified||!Number.isSafeInteger(input.supplierId)||input.supplierId<=0)return fail(['supplier_source_unverified'])
+  if(suppliers.some(s=>s.startsWith('PRAT MUNNE'))&&input.supplierId!==11)return fail(['supplier_header_conflicts_with_catalog'])
   if(input.knownDocumentKeys.includes(key))return {...base,status:'duplicate',reasons:[],lines:[],canonical:null}
   const pageSignatures=parts.map(p=>hash(p.o.lines.map(l=>[nameKey(l.description_raw),...lineFields.map(f=>l[f])])))
   if(new Set(pageSignatures).size!==pageSignatures.length)return fail(['duplicate_page_suspected'])
@@ -233,6 +234,10 @@ function planGroup(input:Intake,parts:Array<{e:Evidence;o:Observation;secondaryU
     return {...base,status:reasons.length?'retry':'economic_only',reasons:uniq(reasons),lines:[],canonical}
   }
   if(!assessment.lines.length)reasons.push('no_product_lines')
+  // Prat Munné's zero-price form may represent a later-billed delivery.
+  // Require the printed NO FACTURACION / NO COBRAMOS table evidence; it
+  // must never update the ingredient price to zero through the priced path.
+  if(input.supplierId===11&&suppliers.some(s=>s.startsWith('PRAT MUNNE'))&&assessment.lines.some(l=>l.observedUnitPrice===0))reasons.push('unvalued_delivery_requires_physical_path')
   for(const l of assessment.lines){
     if(l.status!=='ready_for_review'||!l.normalized||!l.mappingVersionId||!l.ingredientId)reasons.push(...l.reasons,'unresolved_product_line')
     if(!['code','exact_name','alias'].includes(l.matchSource)||l.matchScore<0.95)reasons.push('identity_not_proven')
