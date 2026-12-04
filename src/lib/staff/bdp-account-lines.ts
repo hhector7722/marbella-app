@@ -21,3 +21,15 @@ export function groupBdpAccountLines(lines:readonly BdpAccountLine[]):BdpAccount
  }
  return groups
 }
+
+// Native bocadillo portions use 1/2. or ENT. in BDP. Only the display
+// label is normalized; native grouping and operations keep the original name.
+export function isBdpAccountSandwich(plu:number):boolean{
+ return (plu>=79&&plu<=84&&plu!==82)||(plu>=94&&plu<=104)
+}
+export function bdpAccountDisplayName(plu:number,name:string,portion?:'entero'|'medio'):string{
+ if(!isBdpAccountSandwich(plu))return name
+ const half=portion==='medio'||(portion===undefined&&/^\s*1\s*\/\s*2(?:[.\s]|$)/.test(name))
+ const clean=name.replace(/^\s*(?:1\s*\/\s*2[.\s]*|ENT(?:ERO)?[.\s]+)\s*/i,'').trim()
+ return half?'1/2 '+clean:clean
+}

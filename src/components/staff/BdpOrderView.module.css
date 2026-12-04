@@ -602,7 +602,6 @@ button.orderHeading:focus-visible {
 .orderHeaderRow .orderHeading{flex:1 1 auto;width:auto}
 .orderPanel[data-expanded='false'] { padding-top: var(--espacio-1); }
 .orderPanel[data-expanded='false']:focus-visible { outline: 2px solid var(--color-marca); outline-offset: 2px; }
-.orderCollapsedWarning { color: var(--color-texto-fuerte); font-size: 11px; line-height: 1.2; }
 .orderNoteButton{flex:0 0 22px;height:22px;display:grid;place-items:center;background:transparent;color:inherit;border:0;padding:0;cursor:pointer}
 .orderNoteButton:disabled{opacity:.45}
 .orderEditLine{display:flex;gap:4px;align-items:center;width:100%;text-align:left;background:transparent;border:0;color:inherit;padding:5px 0;font:inherit;cursor:pointer;overflow-wrap:anywhere;flex-wrap:wrap}
@@ -633,8 +632,7 @@ button.orderHeading:focus-visible {
 
 .manageError{color:#a52a35;white-space:pre-wrap}.manageLines{display:flex;flex-direction:column;gap:4px;max-height:45dvh;overflow-y:auto}.manageLine{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid #d5dee5}.manageLine strong{font-size:12px}.manageDetail{color:#64748b;font-size:10px;margin-top:3px}.manageTrash{display:grid;place-items:center;background:#fbe9eb;border:0;border-radius:6px;color:#a52a35;height:28px}.manageTrash:disabled,.removeDraftLine:disabled{opacity:.5}.manageReason{display:flex;align-items:center;justify-content:space-between;gap:8px}.manageReason select{border:1px solid #d5dee5;border-radius:6px;padding:5px;color:#173a50;background:#fff}
 
-.orderLine[data-order-state='draft'],
-.orderLine[data-order-state='draft'] :is(.orderEditLine,.orderPortion,.orderUnitPrice,.orderLinePrice,.orderModifier) {
+.orderLine[data-order-state='draft'] .orderProductName {
   color: var(--color-positivo);
 }
 
@@ -654,37 +652,74 @@ button.orderHeading:focus-visible {
 .manageHeaderRefresh:disabled, .manageActions button:disabled, .manageCancelAccount:disabled { opacity: .42; }
 .manageBody .manageLines { gap: var(--espacio-2); max-height: none; overflow: visible; }
 .manageBody .manageLine {
-  grid-template-columns: 42px minmax(0, 1fr) auto auto;
-  gap: var(--espacio-2);
-  padding: var(--espacio-2) 0;
+  grid-template-columns: 36px minmax(0, 1fr) max-content max-content;
+  gap: var(--espacio-1);
+  min-height: var(--tactil-minimo);
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 .managePhoto {
+  display: block;
+  position: relative;
+  width: 36px;
+  height: 36px;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+}
+.managePhotoImage {
   display: grid;
   place-items: center;
-  position: relative;
-  aspect-ratio: 1;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   border-radius: var(--espacio-2);
-  background: transparent;
+  background: var(--color-texto-invertido);
+  color: var(--color-texto-fuerte);
 }
-.manageProduct { min-width: 0; overflow-wrap: anywhere; }
-.manageBody .manageProduct strong { font-size: 13px; }
-.manageProduct span { display:block; font-size: 11px; color: rgb(255 255 255 / 0.75); }
-.managePrices { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--espacio-2); text-align: right; }
-.manageUnitPrice, .managePrice { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.managePhotoImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: scale-down;
+  transform: none !important;
+}
+.manageQuantity {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 2px;
+  border-radius: 999px;
+  background: var(--color-negativo);
+  color: var(--color-texto-invertido);
+  font-size: 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.manageProduct {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+}
+.manageBody .manageProduct strong { font-size: 11px; }
+.manageProduct span { display:inline; font-size: 10px; color: rgb(255 255 255 / 0.75); }
+.managePrices { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: var(--espacio-1); text-align: right; }
+.manageUnitPrice, .managePrice { font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .manageUnitPrice { grid-column: 1; color: rgb(255 255 255 / 0.75); }
 .managePrice { grid-column: 2; font-weight: 600; }
 .manageLine[data-multiple='false'] .managePrices { grid-template-columns: auto; }
 .manageLine[data-multiple='false'] .managePrice { grid-column: 1; }
-@media (max-width: 520px) {
-  .manageBody .manageLine[data-multiple='true'] { grid-template-columns: 42px minmax(0, 1fr) auto; }
-  .manageLine[data-multiple='true'] .manageActions { grid-column: 2 / -1; }
-}
-.manageActions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.manageActions { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 2px; }
+.manageActions button { min-width: 28px; width: 28px; height: var(--tactil-minimo); padding: 0; flex-shrink: 0; }
+.manageActions button svg { width: 15px; height: 15px; }
 .manageActions button[data-action='delete']:not(:disabled) { color: var(--color-negativo-fondo); }
 .manageBody .manageReason select { background: var(--color-envolvente); color: var(--color-texto-invertido); border-color: rgb(255 255 255 / 0.25); }
 .manageFooter { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-2); width: 100%; }
@@ -703,12 +738,10 @@ button.orderHeading:focus-visible {
 .orderPanel[data-expandable='true'][data-expanded='false'],
 .orderPanel[data-expandable='true'] .orderTotal { touch-action: manipulation; }
 .orderSummary { min-height: 28px; }
-.manageLine[data-order-state='draft'],
-.manageLine[data-order-state='draft'] :is(.manageProduct span,.manageUnitPrice,.managePrice,.manageActions button) {
+.manageLine[data-order-state='draft'] .manageProduct strong {
   color: #86efac;
 }
-.manageLine[data-order-state='draft'] .manageActions button[data-action='delete']:not(:disabled) { color: #86efac; }
-.manageDraftNote { color: #86efac; margin: 0; font-size: 12px; }
+.manageDraftNote { color: var(--color-texto-invertido); margin: 0; font-size: 12px; }
 .manageFooter { flex-wrap: wrap; }
 :global([data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"] [data-element="footer-actions"]) > .manageFooter { flex-wrap: wrap; }
 .manageHeaderRefresh { min-width: var(--modal-header-height); min-height: var(--modal-header-height); }
