@@ -6,6 +6,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { recoverIntake } from '../../src/lib/albaranes/engine-v2/recovery.ts'
+import { resolveTableEvidence } from '../../src/lib/albaranes/engine-v2/table-evidence.ts'
 import { buildSupplierMemory } from '../../src/lib/albaranes/pipeline/memory.ts'
 
 const root=process.argv[2]
@@ -76,7 +77,9 @@ for(const row of sample){
  if(focused?.sha256===h&&observation(focused))readings.push({hash:h,source:'focused_mistral',observation:observation(focused)})
  if(observation(g))readings.push({hash:h,source:'gemini',observation:observation(g)})
  const recovered=recoverIntake(input,readings)
- reports.push({id:row.id,supplierId:row.supplier_id,...recovered.final,initialStatuses:recovered.initial.documents.map(d=>d.status),recoveryDecisions:recovered.decisions})
+ const tableSource=await maybe('table-evidence/'+row.id+'.json')
+ const tableResolutions=tableSource?.sha256===h?resolveTableEvidence(input,recovered.final,[tableSource]):[]
+ reports.push({id:row.id,supplierId:row.supplier_id,...recovered.final,initialStatuses:recovered.initial.documents.map(d=>d.status),recoveryDecisions:recovered.decisions,tableResolutions})
 }
 const plans=reports.flatMap(r=>r.documents)
 const counts={},reasons={},lineReasons={}
@@ -93,6 +96,8 @@ const summary={sample:sample.length,plannedDocuments:plans.length,counts,reasons
  individuallyReadyLines:plans.reduce((n,p)=>n+p.lines.filter(l=>l.status==='ready_for_review').length,0),
  fallbackResolved:plans.filter(p=>p.secondaryUsed).length,
  recoveredDocuments:reports.reduce((n,r)=>n+(r.recoveryDecisions?.length??0),0),
+ tableResolutions:reports.flatMap(r=>r.tableResolutions??[]).reduce((a,r)=>(a[r.kind]=(a[r.kind]??0)+1,a),{}),
+ unresolvedAfterTableEvidence:plans.filter(p=>p.status==='retry'&&!reports.some(r=>r.tableResolutions?.some(t=>t.documentKey===p.documentKey))).length,
  trustedPresentations:memory.presentations.length,
  limitations:['Historical current memory, not held-out ground truth.','Source authorization and absence of duplicate receipts simulated; no stock changes.','Ready means a pure receipt plan only; not a successful K4 transaction.','Cached source hashes checked during previous download, not fetched again by this script.']}
 await writeFile(path.join(root,'engine-v2-replay-report.json'),JSON.stringify({summary,reports},null,2),{mode:0o600})
