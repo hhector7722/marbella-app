@@ -79,6 +79,8 @@ Excepción visual local de Ventas ([ADR-0024](../4-decisiones/ADR-0024-excepcion
 | `ventas.premium.kpi-alto` | 84 px | Altura mínima de Ventas y Venta neta en escritorio | adoptado (`--ventas-premium-kpi-height`) |
 | `ventas.premium.kpi-ancho` | 180 px | Ancho máximo igualado de ambas tarjetas en escritorio | adoptado (`--ventas-premium-kpi-max-width`) |
 
+El detalle semanal de horas extra de Admin y Master comparte exactamente la superficie satinada de Horarios. Sus KPI Total y Pagado reutilizan los rellenos opacos de Ventas y Venta neta del mosaico; Pendiente usa el degradado local naranja `#A45B20` → `#874719`, con tinta blanca. Las filas de consulta no tienen relleno.
+
 ### Excepción local: mensual de Ventas en escritorio (Fire TV)
 
 **Alcance estricto:** `HistoryDesktopWorkspace[data-page='ventas-consolidated'] .history-desktop-summary` con viewport de al menos 1024 px. Solo el aspecto del contenedor mensual y sus subpaneles ya existentes (cifras, producto y horas); no afecta a ficha diaria, calendario, facturas, página móvil, sus dimensiones ni comportamiento. Excepción visual expresamente solicitada por propiedad, conforme a ADR-0024. Se evita `backdrop-filter` y la animación continua, como en el Fire TV.

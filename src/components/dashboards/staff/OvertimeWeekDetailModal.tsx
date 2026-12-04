@@ -252,29 +252,30 @@ export function OvertimeWeekDetailModal({
                 </form>
             ) : (
                 <>
-                    <dl className="mb-3 grid grid-cols-3 gap-2">
+                    <dl data-element="overtime-summary" className="mb-3 grid grid-cols-3 items-stretch gap-2">
                         {[
-                            ['Total', total],
-                            ['Pagado', total - outstanding],
-                            ['Pendiente', outstanding],
-                        ].map(([label, amount]) => (
-                            <div key={label} className="rounded-[var(--radio-superficie)] bg-ds-superficie px-2 py-3 text-center text-ds-texto-fuerte">
-                                <dt className="text-xs">{label}</dt>
-                                <dd className="font-semibold tabular-nums">{money(Number(amount))}</dd>
+                            { label: 'Total', amount: total, tone: 'sales' },
+                            { label: 'Pagado', amount: total - outstanding, tone: 'net' },
+                            { label: 'Pendiente', amount: outstanding, tone: 'pending' },
+                        ].map(({ label, amount, tone }) => (
+                            <div key={label} data-kpi-tone={tone} className="ventas-kpi-primary flex min-w-0 flex-col items-center justify-center rounded-lg border px-2 py-2">
+                                <div className="flex w-fit max-w-full min-w-0 flex-col items-start text-left">
+                                    <dt className="text-xs font-medium leading-tight text-white">{label}</dt>
+                                    <dd className="max-w-full break-words text-[clamp(14px,1.35vw,24px)] font-bold leading-tight tracking-tight tabular-nums text-white">{money(amount)}</dd>
+                                </div>
                             </div>
                         ))}
                     </dl>
-                    {/* El tema oscuro invierte los tonos zinc de WorkerPersonRow. Estas filas usan papel blanco. */}
-                    <div className="space-y-2">
+                    <div data-element="overtime-workers">
                         {workers.map((worker) => (
-                            <div key={worker.id} className="rounded-[var(--radio-superficie)] bg-ds-superficie px-3 [&_:is(.text-zinc-900,.text-zinc-700,.text-zinc-500)]:!text-ds-texto-fuerte">
+                            <div key={worker.id} data-element="overtime-worker-row">
                                 <WorkerPersonRow
                                     name={worker.name}
                                     value={money(costCents(worker))}
                                     subtitle={pending(worker) === 0 ? 'Pagado' : worker.cashPaidCents ? `Pendiente ${money(pending(worker))}` : undefined}
                                     onClick={() => onWorker(worker.id)}
                                     trailing={canPay && !worker.cashPaidCents ? (
-                                        <button type="button" className="grid min-h-12 min-w-12 place-items-center text-ds-texto-fuerte"
+                                        <button type="button" className="grid min-h-12 min-w-12 place-items-center text-white"
                                             aria-label={worker.isPaid ? 'Marcar como pendiente' : 'Marcar como pagado sin crear salida'}
                                             onClick={(event) => onTogglePaid(event, worker.id, !worker.isPaid)}>
                                             {worker.isPaid ? <Check size={18} /> : <Circle size={18} />}
