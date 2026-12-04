@@ -656,10 +656,11 @@ button.orderHeading:focus-visible {
 .manageBody .manageLine {
   grid-template-columns: 42px minmax(0, 1fr) auto auto;
   gap: var(--espacio-2);
-  padding: var(--espacio-2);
+  padding: var(--espacio-2) 0;
   border: 0;
-  border-radius: var(--radio-control);
-  background: rgb(255 255 255 / 0.08);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .managePhoto {
   display: grid;
@@ -668,7 +669,7 @@ button.orderHeading:focus-visible {
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--espacio-2);
-  background: rgb(255 255 255 / 0.1);
+  background: transparent;
 }
 .manageProduct { min-width: 0; overflow-wrap: anywhere; }
 .manageBody .manageProduct strong { font-size: 13px; }
@@ -697,3 +698,17 @@ button.orderHeading:focus-visible {
   color: var(--color-negativo-fondo);
   font-size: 12px;
 }
+
+/* Only the compact preview remains below; the account is a single continuous surface. */
+.orderPanel[data-expandable='true'][data-expanded='false'],
+.orderPanel[data-expandable='true'] .orderTotal { touch-action: manipulation; }
+.orderSummary { min-height: 28px; }
+.manageLine[data-order-state='draft'],
+.manageLine[data-order-state='draft'] :is(.manageProduct span,.manageUnitPrice,.managePrice,.manageActions button) {
+  color: #86efac;
+}
+.manageLine[data-order-state='draft'] .manageActions button[data-action='delete']:not(:disabled) { color: #86efac; }
+.manageDraftNote { color: #86efac; margin: 0; font-size: 12px; }
+.manageFooter { flex-wrap: wrap; }
+:global([data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"] [data-element="footer-actions"]) > .manageFooter { flex-wrap: wrap; }
+.manageHeaderRefresh { min-width: var(--modal-header-height); min-height: var(--modal-header-height); }
