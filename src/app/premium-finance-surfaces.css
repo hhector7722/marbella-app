@@ -4,7 +4,7 @@
  *  - tres resúmenes SalesPreviewModal [home-sales-preview];
  *  - página /dashboard/ventas y contenido compartido de los resúmenes;
  *  - StaffScheduleModal SOLO cuando se abre desde StaffWeekScheduleBlock;
- *  - Cuenta BDP: mismo acabado que el modal de horario del widget.
+ *  - Cuenta BDP y detalle semanal de horas extras en Admin/Master: mismo acabado que el modal de horario del widget.
  * Nunca se modifican rejillas, datos, acciones ni otros modales.
  */
 :where(
@@ -13,6 +13,8 @@
   [data-component='Modal'][data-instance='staff-schedule'].schedule-widget-premium > [data-element='frame']
     [role='dialog'] > [data-element='container'],
   [data-component='Modal'][data-instance='bdp-table-management'] > [data-element='frame']
+    [role='dialog'] > [data-element='container'],
+  [data-component='Modal']:is([data-instance='admin-overtime-week-detail'], [data-instance='master-overtime-week-detail']) > [data-element='frame']
     [role='dialog'] > [data-element='container']
 ) {
   background-color: #1d385b !important;
@@ -27,17 +29,41 @@
 }
 [data-component='Modal'][data-instance='home-sales-preview'] [data-element='container'] > [data-element='header'],
 [data-component='Modal'][data-instance='staff-schedule'].schedule-widget-premium [data-element='container'] > [data-element='header'],
-[data-component='Modal'][data-instance='bdp-table-management'] [data-element='container'] > [data-element='header'] {
+[data-component='Modal'][data-instance='bdp-table-management'] [data-element='container'] > [data-element='header'],
+[data-component='Modal']:is([data-instance='admin-overtime-week-detail'], [data-instance='master-overtime-week-detail']) [data-element='container'] > [data-element='header'] {
   background: linear-gradient(150deg, rgba(83, 130, 177, .16), rgba(24, 55, 86, .06)) !important;
   border-bottom-color: rgba(201, 225, 250, .17) !important;
 }
 /* Mismo degradado continuo del contenedor desde la tabla hasta las notas:
    el footer no debe pintar una segunda capa ni una línea de separación. */
 [data-component='Modal'][data-instance='staff-schedule'].schedule-widget-premium [data-element='container'] > [data-element='footer'],
-[data-component='Modal'][data-instance='bdp-table-management'] [data-element='container'] > [data-element='footer'] {
+[data-component='Modal'][data-instance='bdp-table-management'] [data-element='container'] > [data-element='footer'],
+[data-component='Modal']:is([data-instance='admin-overtime-week-detail'], [data-instance='master-overtime-week-detail']) [data-element='container'] > [data-element='footer'] {
   background: transparent !important;
   border-top: 0 !important;
   box-shadow: none !important;
+}
+
+/* Detalle semanal de extras: mismos KPI de ventas del mosaico, con
+   un tono pendiente local. Las filas de consulta flotan sobre el modal. */
+[data-element='overtime-summary'] .ventas-kpi-primary[data-kpi-tone='pending'] {
+  background-color: #a45b20;
+  background-image: linear-gradient(180deg, #a45b20 0%, #874719 100%);
+  border-color: transparent;
+  box-shadow: none;
+}
+[data-element='overtime-worker-row'] > div {
+  border: 0;
+  background: transparent;
+}
+[data-element='overtime-worker-row'] > div:hover {
+  background: transparent;
+}
+[data-element='overtime-worker-row'] :is(.text-zinc-900, .text-zinc-700, .text-zinc-500) {
+  color: #fff !important;
+}
+[data-element='overtime-worker-row'] .bg-zinc-100 {
+  background: rgba(255, 255, 255, .10) !important;
 }
 
 /* Los tres modales incrustan el mismo workspace de Ventas:
@@ -155,7 +181,8 @@
   }
   [data-component='Modal'][data-instance='home-sales-preview'] [data-element='container'],
   [data-component='Modal'][data-instance='staff-schedule'].schedule-widget-premium [data-element='container'],
-  [data-component='Modal'][data-instance='bdp-table-management'] [data-element='container'] {
+  [data-component='Modal'][data-instance='bdp-table-management'] [data-element='container'],
+  [data-component='Modal']:is([data-instance='admin-overtime-week-detail'], [data-instance='master-overtime-week-detail']) [data-element='container'] {
     border-radius: 15px;
   }
 }
