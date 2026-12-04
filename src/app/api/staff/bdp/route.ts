@@ -28,13 +28,14 @@ function isFresh(state: {ready?:boolean;checked_at?:string;detail?:string|null}|
   const age=Date.now()-Date.parse(state?.checked_at??'')
   return state?.ready===true && state.detail?.split(/\s+/).includes('[direct-only-v1]')===true && Number.isFinite(age) && age>=-5000 && age<15000
 }
-function tableCapabilities(state: {ready?:boolean;checked_at?:string;detail?:string|null}|null) {
+function tableCapabilities(state: {ready?:boolean;checked_at?:string;detail?:string|null}|null, owner: boolean) {
   const ready=isFresh(state)
   const detail=state?.detail??''
   const manageReady=ready&&detail.includes('[direct-manage-v1]')
   return {
     inspectReady:manageReady||(ready&&detail.includes('[direct-local-v1]')),
     manageReady,
+    cancelLinePilotReady: owner && ready && detail.split(/\s+/).includes('[direct-cancel-line-pilot-v1]'),
     tableOpsReady:manageReady&&detail.includes('[direct-table-ops-v1]'),
   }
 }
@@ -85,7 +86,7 @@ async function catalog(database:ReturnType<typeof db>) {
 }
 export async function GET(req:Request) {
   try {
-    const {user,reason}=await authorize()
+    const {user,reason,owner}=await authorize()
     if(!user) return response({error:'No autorizado'},401)
     if(reason) return response({error:bdpAccessMessage(reason)},403)
     const database=db()
@@ -99,7 +100,7 @@ export async function GET(req:Request) {
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),...tableCapabilities(state.data),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,job:job.data}
+    const data={ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -108,7 +109,7 @@ export async function GET(req:Request) {
   }
 }
 
-async function management(input:Record<string,unknown>,userId:string) {
+async function management(input:Record<string,unknown>,userId:string,owner:boolean) {
   const operation=input.operation
   if(!['inspect','cancel-line','cancel-all','change-quantity','transfer-line','print-account'].includes(String(operation))||typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999)return response({error:'Operación de mesa inválida'},400)
   const cancelling=operation==='cancel-line'||operation==='cancel-all'
@@ -128,8 +129,9 @@ async function management(input:Record<string,unknown>,userId:string) {
   if(existing.data)return existing.data.table_number===input.tableNumber&&existing.data.items?.[0]?.requestHash===hash?response({job:existing.data}):response({error:'Identificador de operación ya utilizado'},409)
   const state=await database.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle()
   if(state.error)throw state.error
-  const capabilities=tableCapabilities(state.data)
-  if(operation==='inspect'?!capabilities.inspectReady:!capabilities.manageReady)return response({error:'TPV1 no admite esta operación de mesa por vía directa'},503)
+  const capabilities=tableCapabilities(state.data,owner)
+  const pilotAllowed = capabilities.cancelLinePilotReady && operation === 'cancel-line' && input.tableNumber === 11 && input.reason === 'Proba'
+  if(operation==='inspect'?!capabilities.inspectReady:!(capabilities.manageReady || pilotAllowed))return response({error:'TPV1 no admite esta operación de mesa por vía directa'},503)
   if(extended&&!capabilities.tableOpsReady)return response({error:'Agente de operaciones ampliadas no disponible'},503)
   const {data,error}=await database.from('bdp_handy_jobs').insert({request_key:input.requestKey,created_by:userId,table_number:input.tableNumber,items:[{...payload,requestHash:hash}]}).select('id,status,table_number,result,items').single()
   if(error?.code==='23505'){
@@ -142,11 +144,11 @@ async function management(input:Record<string,unknown>,userId:string) {
 }
 export async function POST(req:Request) {
   try {
-    const {user,reason}=await authorize()
+    const {user,reason,owner}=await authorize()
     if(!user)return response({error:'No autorizado'},401)
     if(reason)return response({error:bdpAccessMessage(reason)},403)
     const input=await req.json() as Record<string,unknown>
-    if(input.operation!==undefined)return await management(input,user.id)
+    if(input.operation!==undefined)return await management(input,user.id,owner)
     if(typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999||!Array.isArray(input.items)||!input.items.length||input.items.length>20)return response({error:'Comanda inválida'},400)
     let draft:ReturnType<typeof parseNativeDraft>
     try{draft=parseNativeDraft(input.items,input.generalNote)}catch(e){return response({error:e instanceof Error?e.message:'Comanda inválida'},400)}

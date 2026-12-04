@@ -15,7 +15,7 @@ supersede: context/ARQUITECTURA_SYNC_KDS.md
 
 Cómo llega a Marbella lo que ocurre en el punto de venta. Alimenta el radar de sala y la pantalla de cocina.
 
-**El punto de venta no se sustituye.** Marbella lee de él y no escribe en él. Es una decisión de producto declarada en [VISION](../../1-producto/VISION.md).
+**BDP conserva la autoridad sobre ventas y comandas.** La telemetría se obtiene por lectura. En el piloto de «Bdp», Marbella envía operaciones al agente de TPV1 y BDP las ejecuta mediante su protocolo nativo. La escritura directa a su base de datos queda fuera de esta integración.
 
 | Rol | Ubicación |
 |-----|-----------|
@@ -26,6 +26,10 @@ Cómo llega a Marbella lo que ocurre en el punto de venta. Alimenta el radar de 
 | Extractor en el equipo del punto de venta | [`integrations/tpv-bridge/index.js`](../../../integrations/tpv-bridge/index.js) |
 
 Procedimiento de despliegue: [operacion/RUNBOOK-BDP-VENTAS](../operacion/RUNBOOK-BDP-VENTAS.md). Esquema del sistema ajeno: [`reference/legacy-bdp/`](../../../reference/legacy-bdp/README.md).
+
+### Piloto de anulación de una línea
+
+La API y la app solo ofrecen la anulación piloto si TPV1 anuncia la capacidad vigente. Se limita a la mesa 11, a un café ya enviado y al motivo «Proba». El agente comprueba que la cuenta coincide con la inspección y concilia la anulación con la cuenta y la auditoría de BDP antes de confirmarla. Una respuesta incierta requiere conciliación antes de repetir la operación.
 
 ## Flujo de datos
 
