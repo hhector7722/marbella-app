@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type TouchEvent, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, splitHandyNotes } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
-import { ArrowLeft, Check, ChevronUp, LayoutGrid, Search, Pencil, MessageSquarePlus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, LayoutGrid, Search, MessageSquarePlus, Trash2, Minus, ImageIcon } from 'lucide-react'
 import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
 import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, resolveMobileChild, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, emptyBdpMarbellaChoices, bdpMarbellaSelectionCount, toggleBdpMarbellaChoice, isBdpMarbellaComplete, type BdpMarbellaChoices, type BdpMarbellaStoredChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
@@ -14,6 +14,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Modal } from '@/components/ui/modal'
 import { toast } from 'sonner'
 import { BdpTableManager, type BdpAccountInspection } from './BdpTableManager'
+import { groupBdpAccountLines } from '@/lib/staff/bdp-account-lines'
 
 type Product=MobileCatalogProduct
 type Portion='entero'|'medio'
@@ -40,20 +41,18 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const [generalNote,setGeneralNote]=useState('')
   const [editGeneral,setEditGeneral]=useState(false)
   const [noteDraft,setNoteDraft]=useState('')
-  const [editLine,setEditLine]=useState<{key:string;note:string;extras:Extra[];applyAll:boolean}|null>(null)
+  const [editLine,setEditLine]=useState<{key:string;note:string;extras:Extra[];count:number}|null>(null)
   const [extraPicker,setExtraPicker]=useState<Product|null>(null)
   const [portionPicker,setPortionPicker]=useState<{plu:number;delta:1|-1}|null>(null)
   const returnedRequest=useRef<string|null>(null)
-  const [orderExpanded,setOrderExpanded]=useState(false)
+  const [accountOpen,setAccountOpen]=useState(false)
+  const [accountRefresh,setAccountRefresh]=useState(0)
+  const [accountRefreshing,setAccountRefreshing]=useState(false)
   const orderPreviewCount=3
   const [account,setAccount]=useState<BdpAccountInspection|null>(null)
   const [accountBusy,setAccountBusy]=useState(false)
-  const registered=account?.lines??[]
+  const registered=groupBdpAccountLines(account?.lines??[]).map(group=>({...group.line,quantity:group.quantity,total:group.total}))
   const lineCount=items.length+registered.length
-  const canExpandOrder=tableNumber>0
-  const expandedOrder=canExpandOrder&&orderExpanded
-  const orderGesture=useRef<{x:number;y:number;listScrollTop:number}|null>(null)
-  const suppressOrderClickUntil=useRef(0)
   const [platePicker,setPlatePicker]=useState(false)
   const [plateChoices,setPlateChoices]=useState<BdpMarbellaChoices>(emptyBdpMarbellaChoices)
   const [requestKey,setRequestKey]=useState<string|null>(null)
@@ -71,7 +70,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     const measure=()=>{
       const clearance=panel.offsetHeight+12
       setOrderSpace(old=>{
-        const collapsed=expandedOrder?old.collapsed:clearance
+        const collapsed=clearance
         return old.current===clearance&&old.collapsed===collapsed?old:{current:clearance,collapsed}
       })
     }
@@ -79,7 +78,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     const observer=new ResizeObserver(measure)
     observer.observe(panel)
     return()=>observer.disconnect()
-  },[expandedOrder])
+  },[])
   const [viewport,setViewport]=useState({width:0,height:0})
   useLayoutEffect(()=>{
     const element=productViewport.current
@@ -94,8 +93,8 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     return()=>observer.disconnect()
   },[])
 
-  useEffect(()=>{setOrderExpanded(false)},[storageKey])
-  useEffect(()=>{if(!canExpandOrder)setOrderExpanded(false)},[canExpandOrder])
+  useEffect(()=>{setAccountOpen(false)},[storageKey])
+  useEffect(()=>{if(account&&accountRefreshing)setAccountRefreshing(false)},[account,accountRefreshing])
 
   useEffect(()=>{
     try{
@@ -188,14 +187,17 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   useEffect(()=>{
     if(!operationAllowed){setEditGeneral(false);setEditLine(null);setExtraPicker(null);setPortionPicker(null);setPlatePicker(false)}
   },[operationAllowed])
-  const canSend=operationAllowed&&!accountBusy&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&(!hasPlate||!!status?.packReady)&&!nativeIssue&&(!needsNative||!!status?.nativeReady)
+  const canSend=operationAllowed&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&(!hasPlate||!!status?.packReady)&&!nativeIssue&&(!needsNative||!!status?.nativeReady)
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
     try{localStorage.removeItem(storageKey)}catch{}
     toast.success('Comanda confirmada en BDP')
-    onBack()
-  },[requestKey,status?.job?.status,status?.job?.table_number,storageKey,tableNumber,onBack])
+    if(!accountOpen){onBack();return}
+    setItems([]);setGeneralNote('');setRequestKey(null);setError('')
+    setAccount(null);setAccountRefreshing(true);setAccountRefresh(n=>n+1)
+    setStatus(old=>old?{...old,job:null}:null)
+  },[requestKey,status?.job?.status,status?.job?.table_number,storageKey,tableNumber,onBack,accountOpen])
   const change=(plu:number,delta:number,portion:Portion='entero')=>{
     if(!operationAllowed||requestKey||busy||plu===BDP_MARBELLA_PLU||!(Number(byId.get(plu)?.precio_base)>0))return
     if(portion==='medio'&&!(Number(byId.get(plu)?.medio_price)>0))return
@@ -213,16 +215,16 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     })
   }
   const removeDraftLine=(key:string)=>{if(!operationAllowed||requestKey||busy)return;setItems(old=>old.filter(x=>lineKey(x)!==key));setEditLine(null)}
-  const clearDraft=()=>{if(!operationAllowed||requestKey||busy||!items.length)return;if(!window.confirm('¿Borrar todos los productos pendientes de enviar? No se modificará la mesa en BDP.'))return;setItems([]);setGeneralNote('');setError('');setOrderExpanded(false)}
+  const clearDraft=()=>{if(!operationAllowed||requestKey||busy||!items.length)return;if(!window.confirm('¿Borrar todos los productos pendientes de enviar? No se modificará la mesa en BDP.'))return;setItems([]);setGeneralNote('');setError('')}
   const openLineEditor=(line:Line)=>{
     if(!operationAllowed||requestKey||busy)return
-    setEditLine({key:lineKey(line),note:line.note??'',extras:(line.extras??[]).map(x=>({...x})),applyAll:line.quantity===1})
+    setEditLine({key:lineKey(line),note:line.note??'',extras:(line.extras??[]).map(x=>({...x})),count:1})
   }
   const saveLineEditor=()=>{
     if(!operationAllowed||!editLine||requestKey||busy)return
     const target=items.find(line=>lineKey(line)===editLine.key)
     if(!target)return
-    const count=editLine.applyAll?target.quantity:1
+    const count=Math.min(target.quantity,Math.max(1,editLine.count))
     const additional=editLine.extras.reduce((n,x)=>n+x.quantity,0)
     const previous=(target.extras??[]).reduce((n,x)=>n+x.quantity,0)
     if(units+(additional-previous)*count>20){toast.error('Máximo 20 unidades en el piloto');return}
@@ -300,7 +302,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const reset=()=>{
     if(!finished)return
     localStorage.removeItem(storageKey)
-    setRequestKey(null);if(current?.status==='confirmed'){setItems([]);setGeneralNote('');setOrderExpanded(false)};setError('')
+    setRequestKey(null);if(current?.status==='confirmed'){setItems([]);setGeneralNote('')};setError('')
     setStatus(old=>old?{...old,job:null}:null)
   }
   const goBack=()=>{
@@ -308,38 +310,41 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   }
   const handyLabel=status?.ready?'TPV1 conectado':'TPV1 no disponible'
   const locked=!operationAllowed||!!requestKey||busy
-  const onOrderTouchStart=(event:TouchEvent<HTMLElement>)=>{
-    orderGesture.current=null
-    suppressOrderClickUntil.current=0
-    if(!canExpandOrder||event.touches.length!==1)return
-    const target=event.target instanceof Element?event.target:null
-    if(!target||!event.currentTarget.contains(target)||target.closest('button:not([aria-expanded])'))return
-    const list=target?.closest('ul')
-    const point=event.touches[0]
-    orderGesture.current={x:point.clientX,y:point.clientY,listScrollTop:list?.scrollTop??0}
-  }
-  const onOrderTouchEnd=(event:TouchEvent<HTMLElement>)=>{
-    const start=orderGesture.current
-    orderGesture.current=null
-    if(!start||event.changedTouches.length!==1||event.touches.length!==0)return
-    const point=event.changedTouches[0]
-    const dx=point.clientX-start.x,dy=point.clientY-start.y
-    if(Math.abs(dy)<28||Math.abs(dy)<=Math.abs(dx)*1.2)return
-    // Prevent the synthetic click from reversing the swipe or opening an action.
-    suppressOrderClickUntil.current=Date.now()+450
-    if(!expandedOrder&&dy<0)setOrderExpanded(true)
-    if(expandedOrder&&dy>0&&start.listScrollTop<=1)setOrderExpanded(false)
-  }
-  const onOrderClickCapture=(event:MouseEvent<HTMLElement>)=>{
-    if(event.target instanceof Node&&event.currentTarget.contains(event.target)&&Date.now()<suppressOrderClickUntil.current){event.preventDefault();event.stopPropagation()}
-  }
   const onOrderClick=(event:MouseEvent<HTMLElement>)=>{
-    if(!canExpandOrder||expandedOrder)return
     const target=event.target instanceof Element?event.target:null
-    if(target&&event.currentTarget.contains(target)&&!target.closest('button'))setOrderExpanded(true)
+    if(tableNumber>0&&target&&event.currentTarget.contains(target)&&!target.closest('button'))setAccountOpen(true)
   }
   const nativeWarning=hasPlate&&!status?.packReady?'TPV1 no admite este pack por vía directa':nativeIssue||((needsNative&&!status?.nativeReady)?'TPV1 no admite esta combinación por vía directa':'')
-  const orderHeadingContent=<span className={styles.orderHeadingTitle}>Comanda{nativeWarning&&<span role="status" title={nativeWarning} className={styles.orderHalfWarning}>{nativeWarning}</span>}</span>
+  const draftDescription=(line:Line)=>{
+    const product=byId.get(line.plu)
+    const price=product?Number(line.portion==='medio'?product.medio_price:product.precio_base)+extraUnitPrice(line):NaN
+    const name=product?displayName(product):`PLU ${line.plu}`
+    const portion=line.choices?' · '+BDP_MARBELLA_SLOTS.flatMap(slot=>{const selected=line.choices![slot];return (Array.isArray(selected)?selected:[selected]).map(id=>{const option=byId.get(id);return option?displayName(option):'PLU '+id})}).join(' / '):Number(product?.medio_price)>0||line.portion==='medio'?(' · '+bdpPortionLabel(line.plu,line.portion??'entero')):''
+    return {product,price,name,portion}
+  }
+  const decreaseDraftLine=(key:string)=>{
+    if(locked)return
+    setItems(old=>old.flatMap(line=>lineKey(line)!==key?[line]:line.quantity>1?[{...line,quantity:line.quantity-1}]:[]))
+  }
+  const sendAction=(instance:string)=>items.length>0&&(finished?<Button type="button" variant="primary" instance={instance+'-reset'} onClick={reset}>Editar comanda</Button>:<Button type="button" variant="primary" instance={instance} disabled={!canSend} loading={busy} onClick={()=>void send()}>{current?labels[current.status]:requestKey?'Consultar y reenviar':'Enviar'}</Button>)
+  const pendingRows=items.map(line=>{
+    const {product,price,name,portion}=draftDescription(line)
+    const unit=Number.isFinite(price)&&price>0?money(price):'—'
+    return <div key={lineKey(line)} className={styles.manageLine} data-element="bdp-account-line" data-order-state="draft" data-multiple={line.quantity>1}>
+      <span className={styles.managePhoto} aria-hidden="true">{product?.photo_url?<CartaMenuProductPhoto src={product.photo_url} alt="" articuloId={product.id} scale={product.carta_photo_scale} squareLayout/>:<ImageIcon size={17}/>}</span>
+      <div className={styles.manageProduct}>
+        <strong>{line.quantity}× {name}{portion}</strong>
+        {line.note&&<span>{line.note}</span>}
+        {line.extras?.map(extra=><span key={extra.plu}>+ {extra.quantity}× {byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu}</span>)}
+      </div>
+      <div className={styles.managePrices}>{line.quantity>1&&<span className={styles.manageUnitPrice}>{unit}</span>}<span className={styles.managePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span></div>
+      <div className={styles.manageActions}>
+        <button type="button" disabled={locked} aria-label={'Comentario de '+name} onClick={()=>openLineEditor(line)}><MessageSquarePlus size={17}/></button>
+        {line.quantity>1&&<button type="button" disabled={locked} aria-label={'Restar una unidad pendiente de '+name} onClick={()=>decreaseDraftLine(lineKey(line))}><Minus size={17}/></button>}
+        <button type="button" data-action="delete" disabled={locked} aria-label={'Eliminar producto pendiente '+name} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>
+      </div>
+    </div>
+  })
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
       <div className={`${styles.orderHost} flex h-full min-h-0 w-full flex-col gap-1.5`} inert={portionPicker!==null}>
@@ -416,61 +421,49 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
               {catalogError&&<div className="flex items-center justify-center gap-2 py-2 text-xs text-rose-200" role="alert"><span>No se pudo actualizar el catálogo.</span><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>}
           </div>}
         </div>
-        <footer ref={orderPanel} className={styles.orderPanel} data-expanded={expandedOrder} data-expandable={canExpandOrder} aria-label="Comanda actual" tabIndex={expandedOrder?-1:0} onKeyDown={event=>{if(!expandedOrder&&event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setOrderExpanded(true)}}} onTouchStart={onOrderTouchStart} onTouchEnd={onOrderTouchEnd} onTouchCancel={()=>{orderGesture.current=null}} onClickCapture={onOrderClickCapture} onClick={onOrderClick}>
-          <div className={styles.orderHeaderRow} hidden={!expandedOrder}>
-          {canExpandOrder?<button type="button" className={styles.orderHeading} aria-expanded={expandedOrder} aria-controls={`bdp-order-lines-${tableNumber}`} onClick={()=>setOrderExpanded(open=>!open)}>
-            {orderHeadingContent}
-            <span className={styles.orderExpandLabel}>{expandedOrder?'Plegar':lineCount>orderPreviewCount?`Ver ${lineCount-orderPreviewCount} más`:'Ver detalle'}<ChevronUp aria-hidden="true" size={16} className={styles.orderChevron}/></span>
-          </button>:<div className={styles.orderHeading}>{orderHeadingContent}</div>}
-          <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} disabled={busy} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={operationAllowed&&!!status?.manageReady} cancelLinePilotReady={operationAllowed&&!!status?.cancelLinePilotReady && tableNumber===11} extendedReady={operationAllowed&&!!status?.tableOpsReady} cancelProductReady={operationAllowed&&!!status?.cancelProductReady} agentBusy={!!status?.active} products={byId} onInspection={setAccount} onBusyChange={setAccountBusy}/>
-          {expandedOrder&&items.length>0&&<button type="button" disabled={locked} className={`${styles.orderNoteButton} ${styles.draftDelete}`} aria-label="Borrar comanda pendiente" onClick={clearDraft}><Trash2 size={15}/></button>}
-          <button type="button" disabled={locked} className={styles.orderNoteButton} aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><MessageSquarePlus size={15}/></button>
-          </div>
-          {!expandedOrder&&nativeWarning&&<span role="status" className={styles.orderCollapsedWarning}>{nativeWarning}</span>}
-          <ul id={`bdp-order-lines-${tableNumber}`} className={styles.orderLines} aria-label="Productos de la comanda">
-            {(expandedOrder?items:items.slice(0,orderPreviewCount)).map(line=>{
-              const product=byId.get(line.plu)
-              const price=product?Number(line.portion==='medio'?product.medio_price:product.precio_base)+extraUnitPrice(line):NaN
-              const name=product?displayName(product):`PLU ${line.plu}`
-              const portion=line.choices?' · '+BDP_MARBELLA_SLOTS.flatMap(slot=>{const selected=line.choices![slot];return (Array.isArray(selected)?selected:[selected]).map(id=>{const option=byId.get(id);return option?displayName(option):'PLU '+id})}).join(' / '):Number(product?.medio_price)>0||line.portion==='medio'?(' · '+bdpPortionLabel(line.plu,line.portion??'entero')):''
+        <footer ref={orderPanel} className={styles.orderPanel} data-expanded={false} data-expandable={tableNumber>0} aria-label="Abrir cuenta de la mesa" aria-haspopup="dialog" tabIndex={0} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setAccountOpen(true)}}} onClick={onOrderClick}>
+          {nativeWarning&&<span role="status" className={styles.orderCollapsedWarning}>{nativeWarning}</span>}
+          <ul className={styles.orderLines} aria-label="Productos de la comanda">
+            {items.slice(0,orderPreviewCount).map(line=>{
+              const {price,name,portion}=draftDescription(line)
               return <li key={lineKey(line)} className={styles.orderLine} data-order-state="draft">
                 <span className={styles.orderLineQuantity}>{line.quantity}×</span>
-                <span className={styles.orderLineName} title={name+portion}>{expandedOrder&&!locked?<button type="button" className={styles.orderEditLine} onClick={()=>openLineEditor(line)}>{name}<span className={styles.orderPortion}>{portion}</span><Pencil size={11}/></button>:<>{name}<span className={styles.orderPortion}>{portion}</span></>}{expandedOrder&&line.note&&<span className={styles.orderModifier}> {line.note}</span>}{expandedOrder&&line.extras?.map(extra=><span key={extra.plu} className={styles.orderModifier}>+ {extra.quantity}× {byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu}</span>)}</span>
-                {line.quantity>1&&<span className={styles.orderUnitPrice} aria-label={Number.isFinite(price)&&price>0?'Precio unitario '+money(price):'Precio unitario no disponible'}>{Number.isFinite(price)&&price>0?money(price):'—'}</span>}
-                <span className={styles.orderLinePrice} aria-label={Number.isFinite(price)&&price>0?'Total de línea '+money(price*line.quantity):'Total no disponible'}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
+                <span className={styles.orderLineName} title={name+portion}>{name}<span className={styles.orderPortion}>{portion}</span></span>
+                {line.quantity>1&&<span className={styles.orderUnitPrice}>{Number.isFinite(price)&&price>0?money(price):'—'}</span>}
+                <span className={styles.orderLinePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
               </li>
             })}
-            {(expandedOrder?registered:registered.slice(0,Math.max(0,orderPreviewCount-items.length))).map(line=>(
+            {registered.slice(0,Math.max(0,orderPreviewCount-items.length)).map(line=>(
               <li key={'bdp-'+line.id} className={styles.orderLine}>
                 <span className={styles.orderLineQuantity}>{line.quantity}×</span>
-                <span className={styles.orderLineName} title={line.name}>{line.name}{expandedOrder&&line.details.map((detail,index)=><span key={index} className={styles.orderModifier}>{detail}</span>)}</span>
-                {line.quantity>1&&<span className={styles.orderUnitPrice} aria-label={'Precio unitario '+money(line.total/line.quantity)}>{money(line.total/line.quantity)}</span>}
-                <span className={styles.orderLinePrice} aria-label={'Total de línea '+money(line.total)}>{money(line.total)}</span>
+                <span className={styles.orderLineName} title={line.name}>{line.name}</span>
+                {line.quantity>1&&<span className={styles.orderUnitPrice}>{money(line.total/line.quantity)}</span>}
+                <span className={styles.orderLinePrice}>{money(line.total)}</span>
               </li>
             ))}
-            {lineCount===0&&<li className={styles.orderEmpty}>{accountBusy?'Consultando BDP…':account?'Sin productos':'—'}</li>}
-            {expandedOrder&&generalNote&&<li className={styles.generalNote}>General: {generalNote}</li>}
+            {lineCount===0&&<li className={styles.orderEmpty}>{accountBusy||accountRefreshing?'Consultando BDP…':account?'Sin productos':'—'}</li>}
           </ul>
           <div className={styles.orderSummary}>
             <div className={styles.orderTotal}>{lineCount>0&&<><span>{units+registered.reduce((sum,line)=>sum+line.quantity,0)} uds.</span><strong>{money(total+(account?.total??0))}</strong></>}</div>
-            {finished?<Button type="button" variant="primary" instance="bdp-order-reset" onClick={reset}>{current?.status==='confirmed'?'Nueva comanda':'Editar comanda'}</Button>:<Button type="button" variant="primary" instance="bdp-order-send" disabled={!canSend} loading={busy} onClick={()=>void send()}>{current?labels[current.status]:requestKey?'Consultar y reenviar':'Enviar'}</Button>}
+            {sendAction('bdp-order-send')}
           </div>
         </footer>
       </div>
-      <Modal open={editGeneral} onClose={()=>setEditGeneral(false)} title="Comentario general" variant="compact" instance="bdp-general-note" footer={<Button type="button" variant="primary" instance="bdp-save-general-note" disabled={locked} onClick={()=>{const note=normalizeHandyText(noteDraft.replace(/\r?\n/g,' / '));try{parseNativeDraft([],note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}if(note!==noteDraft.trim())toast.message('Comentario adaptado a Handy');setGeneralNote(note);setEditGeneral(false)}}>Guardar</Button>}>
+      <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} open={accountOpen} onClose={()=>setAccountOpen(false)} refreshToken={accountRefresh} refreshPending={accountRefreshing} disabled={busy||!!requestKey} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={operationAllowed&&!locked&&!accountRefreshing&&!!status?.manageReady} cancelLinePilotReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelLinePilotReady && tableNumber===11} extendedReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.tableOpsReady} cancelProductReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelProductReady} agentBusy={!!status?.active} products={byId} onInspection={setAccount} onBusyChange={setAccountBusy} draftRows={pendingRows} draftCount={items.length} draftTotal={total} draftStatus={<>{nativeWarning&&<p role="status">{nativeWarning}</p>}{error&&<p role="alert" className={styles.manageError}>{error}</p>}{current?.result?.detail&&<p role="status">{current.result.detail}</p>}</>} draftNote={generalNote} draftActions={<>{items.length>0&&<button type="button" disabled={locked} className={styles.manageHeaderRefresh} aria-label="Borrar comanda pendiente" onClick={clearDraft}><Trash2 size={15}/></button>}<button type="button" disabled={locked} className={styles.manageHeaderRefresh} title="Comentario general" aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><MessageSquarePlus size={17}/></button></>} sendAction={sendAction('bdp-account-send')}/>
+      <Modal open={editGeneral} onClose={()=>setEditGeneral(false)} title="Comentario general" variant="compact" instance="bdp-general-note" parentInstance="bdp-table-management" footer={<Button type="button" variant="primary" instance="bdp-save-general-note" disabled={locked} onClick={()=>{const note=normalizeHandyText(noteDraft.replace(/\r?\n/g,' / '));try{parseNativeDraft([],note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}if(note!==noteDraft.trim())toast.message('Comentario adaptado a Handy');setGeneralNote(note);setEditGeneral(false)}}>Guardar</Button>}>
         <div className={styles.commentChips}>{catalog?.generalCommentOptions?.map(note=><button type="button" key={note} aria-pressed={noteDraft.split('\n').includes(note)} onClick={()=>setNoteDraft(old=>toggleComment(old,note,500))}>{note}</button>)}</div>
         <textarea className={styles.modifierInput} rows={4} maxLength={120} placeholder="Observaciones para barra y cocina…" value={noteDraft} onChange={event=>setNoteDraft(event.target.value)}/>
         <p className={styles.plateNotice}>BDP imprime la observación como «GENERAL» junto a una línea nueva de cada destino cuando puede identificarla sin ambigüedad. Si no es posible, utiliza su aviso separado habitual. El texto se adapta a BDP.</p>
       </Modal>
-      <Modal open={editLine!==null} onClose={()=>setEditLine(null)} title="Editar producto" variant="compact" instance="bdp-line-editor" footer={<Button type="button" variant="primary" instance="bdp-save-line" disabled={locked} onClick={saveLineEditor}>Guardar</Button>}>
+      <Modal open={editLine!==null} onClose={()=>setEditLine(null)} title="Editar producto" variant="compact" instance="bdp-line-editor" parentInstance="bdp-table-management" footer={<Button type="button" variant="primary" instance="bdp-save-line" disabled={locked} onClick={saveLineEditor}>Guardar</Button>}>
         {editLine&&(()=>{const target=items.find(x=>lineKey(x)===editLine.key);if(!target)return null;return <div className={styles.modifierEditor}>
           <strong>{byId.get(target.plu)?displayName(byId.get(target.plu)!):'PLU '+target.plu}</strong>
           <button className={styles.removeDraftLine} type="button" disabled={locked} onClick={()=>removeDraftLine(lineKey(target))}><Trash2 size={15}/> Eliminar producto de la comanda pendiente</button>
-          {target.quantity>1&&<label className={styles.modifierScope}><input type="checkbox" checked={editLine.applyAll} onChange={e=>setEditLine(old=>old?{...old,applyAll:e.target.checked}:old)}/> Aplicar a las {target.quantity} unidades (si no, solo a una)</label>}
+          {target.quantity>1&&<label className={styles.modifierScope}>Aplicar a <select value={editLine.count} onChange={e=>setEditLine(old=>old?{...old,count:Number(e.target.value)}:old)}>{Array.from({length:target.quantity},(_,i)=><option key={i+1} value={i+1}>{i+1} de {target.quantity} unidades</option>)}</select></label>}
           <label>Comentario</label><div className={styles.commentChips}>{byId.get(target.plu)?.commentOptions?.map(note=><button type="button" key={note} aria-pressed={editLine.note.split('\n').includes(note)} onClick={()=>setEditLine(old=>old?{...old,note:toggleComment(old.note,note,250)}:old)}>{note}</button>)}</div><textarea className={styles.modifierInput} rows={3} maxLength={250} value={editLine.note} placeholder="Observación de este producto…" onChange={e=>setEditLine(old=>old?{...old,note:e.target.value}:old)}/>
           <strong>Suplementos por unidad</strong>
           {extraProducts.filter(p=>p.id!==target.plu).map(p=>{const qty=editLine.extras.find(x=>x.plu===p.id)?.quantity??0;return <div key={p.id} className={styles.modifierExtra}><span>{displayName(p)} · {money(Number(p.precio_base))}</span><button type="button" disabled={qty===0} onClick={()=>setEditLine(old=>old?{...old,extras:old.extras.flatMap(x=>x.plu!==p.id?[x]:x.quantity>1?[{...x,quantity:x.quantity-1}]:[])}:old)}>−</button><span>{qty}</span><button type="button" disabled={qty>=20} onClick={()=>setEditLine(old=>old?{...old,extras:qty>0?old.extras.map(x=>x.plu===p.id?{...x,quantity:x.quantity+1}:x):[...old.extras,{plu:p.id,quantity:1}]}:old)}>+</button></div>})}
-          <p className={styles.plateNotice}>Los comentarios de más de 40 caracteres se dividen en varias líneas. En el piloto, una unidad modificada por artículo y ración en cada envío.</p>
+          <p className={styles.plateNotice}>Los comentarios de más de 40 caracteres se dividen en varias líneas. BDP todavía limita el envío a una unidad modificada por artículo y ración. Las combinaciones no admitidas se bloquean antes de enviarse.</p>
         </div>})()}
       </Modal>
       <Modal open={portionPicker!==null} onClose={()=>{ /* Solo una elección explícita o Cancelar cierra el selector. */ }} closeOnBackdrop={false} dismissScope="self" hideHeader hideCloseButton title={portionPicker&&byId.get(portionPicker.plu)?displayName(byId.get(portionPicker.plu)!):'Seleccionar formato'} variant="compact" instance="bdp-portion-picker">
