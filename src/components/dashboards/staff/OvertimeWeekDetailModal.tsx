@@ -228,7 +228,7 @@ export function OvertimeWeekDetailModal({
                                             <div className="mb-3 flex flex-wrap items-end gap-2">
                                                 <label className="flex flex-col gap-1 text-sm">
                                                     Importe a pagar
-                                                    <input className="min-h-12 w-28 rounded-lg bg-white px-3 text-ds-texto-fuerte"
+                                                    <input className="min-h-12 w-28 rounded-lg bg-ds-superficie px-3 text-ds-texto-fuerte"
                                                         inputMode="decimal" value={draft.amount}
                                                         onChange={(event) => updateDraft(worker.id, { amount: event.target.value })} />
                                                 </label>
@@ -258,15 +258,16 @@ export function OvertimeWeekDetailModal({
                             ['Pagado', total - outstanding],
                             ['Pendiente', outstanding],
                         ].map(([label, amount]) => (
-                            <div key={label} className="rounded-[var(--radio-superficie)] bg-white/10 px-2 py-3 text-center">
-                                <dt className="text-xs text-white/75">{label}</dt>
+                            <div key={label} className="rounded-[var(--radio-superficie)] bg-ds-superficie px-2 py-3 text-center text-ds-texto-fuerte">
+                                <dt className="text-xs">{label}</dt>
                                 <dd className="font-semibold tabular-nums">{money(Number(amount))}</dd>
                             </div>
                         ))}
                     </dl>
+                    {/* El tema oscuro invierte los tonos zinc de WorkerPersonRow. Estas filas usan papel blanco. */}
                     <div className="space-y-2">
                         {workers.map((worker) => (
-                            <div key={worker.id} className="rounded-[var(--radio-superficie)] bg-ds-superficie px-3">
+                            <div key={worker.id} className="rounded-[var(--radio-superficie)] bg-ds-superficie px-3 [&_:is(.text-zinc-900,.text-zinc-700,.text-zinc-500)]:!text-ds-texto-fuerte">
                                 <WorkerPersonRow
                                     name={worker.name}
                                     value={money(costCents(worker))}
