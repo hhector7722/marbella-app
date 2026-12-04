@@ -12,7 +12,7 @@ type Request={requestKey:string;tableNumber:number;operation:Operation;fingerpri
 type Job={status:'queued'|'executing'|'confirmed'|'rejected'|'expired'|'uncertain';table_number:number;result?:{detail?:string;inspection?:Inspection}}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 
-export function BdpTableManager({tableNumber,storageScope,disabled,inspectReady,ready,extendedReady,onCancelled}:{tableNumber:number;storageScope:string|null;disabled:boolean;inspectReady:boolean;ready:boolean;extendedReady:boolean;onCancelled?:()=>void}){
+export function BdpTableManager({tableNumber,storageScope,disabled,inspectReady,ready,cancelLinePilotReady,extendedReady,onCancelled}:{tableNumber:number;storageScope:string|null;disabled:boolean;inspectReady:boolean;ready:boolean;cancelLinePilotReady:boolean;extendedReady:boolean;onCancelled?:()=>void}){
  const storageKey='marbella-bdp-management-'+(storageScope?storageScope+'-':'')+tableNumber
  const [open,setOpen]=useState(false)
  const [view,setView]=useState<Inspection|null>(null)
@@ -50,17 +50,21 @@ export function BdpTableManager({tableNumber,storageScope,disabled,inspectReady,
    }catch(e){setError(e instanceof Error?e.message:'No se pudo comprobar el estado de la operación.')}
    finally{inflight.current=false;setSending(false)}
  }
+ const testLine = view?.lines.length === 1 ? view.lines[0] : null
+ const pilotCanCancel = cancelLinePilotReady && testLine?.plu === 1 && testLine.quantity === 1 && testLine.printed && testLine.details.length === 0 && testLine.total === 1.6 && view?.total === 1.6
+ const cancellationReason = ready ? reason : 'Proba'
+ const canCancelLine = (line?:Line) => ready || (pilotCanCancel && line?.id === testLine?.id)
  const start=(operation:Operation,line?:Line,delta?:1|-1)=>{
-   if((operation==='inspect'?!inspectReady:!ready)||inflight.current||pendingRef.current)return
+   if((operation==='inspect'?!inspectReady:operation==='cancel-line'?!canCancelLine(line):!ready)||inflight.current||pendingRef.current)return
    if(operation!=='inspect'){
       if(!view||!view.lines.length)return
       if(['change-quantity','transfer-line','print-account'].includes(operation)&&!extendedReady)return
       if(operation==='transfer-line'&&(!destinationView||!line||destinationView.table!==Number(destination)||!view.lines.some(x=>x.id===line.id&&JSON.stringify(x)===JSON.stringify(line)))){setError('La línea ha cambiado. Selecciona de nuevo el producto.');setTransferLine(null);setDestinationView(null);return}
-      const msg=operation==='cancel-all'?'¿Anular TODOS los productos de la mesa '+tableNumber+' por '+reason+'? BDP registrará las anulaciones.':operation==='cancel-line'?'¿Anular '+line?.quantity+' × '+line?.name+' por '+reason+'?':operation==='change-quantity'?'¿Cambiar '+line?.name+' a '+((line?.quantity??0)+(delta??0))+' unidades?':operation==='transfer-line'?'¿Traspasar '+line?.quantity+' × '+line?.name+' a la mesa '+destination+'?':'¿Solicitar el comprobante de la mesa '+tableNumber+' a BDP?'
+      const msg=operation==='cancel-all'?'¿Anular TODOS los productos de la mesa '+tableNumber+' por '+reason+'? BDP registrará las anulaciones.':operation==='cancel-line'?'¿Anular '+line?.quantity+' × '+line?.name+' por '+cancellationReason+'?':operation==='change-quantity'?'¿Cambiar '+line?.name+' a '+((line?.quantity??0)+(delta??0))+' unidades?':operation==='transfer-line'?'¿Traspasar '+line?.quantity+' × '+line?.name+' a la mesa '+destination+'?':'¿Solicitar el comprobante de la mesa '+tableNumber+' a BDP?'
       if(!window.confirm(msg))return
    }
    setJob(null)
-   const next:Request={requestKey:crypto.randomUUID(),tableNumber,operation,...(operation!=='inspect'?{fingerprint:view!.fingerprint}:{}),...(operation==='cancel-all'||operation==='cancel-line'?{reason}:{}),...(line?{lineId:line.id}:{}),...(operation==='change-quantity'?{delta,printChange}:{}),...(operation==='transfer-line'?{destination:Number(destination),destinationFingerprint:destinationView!.view.fingerprint}:{})}
+   const next:Request={requestKey:crypto.randomUUID(),tableNumber,operation,...(operation!=='inspect'?{fingerprint:view!.fingerprint}:{}),...(operation==='cancel-all'||operation==='cancel-line'?{reason:cancellationReason}:{}),...(line?{lineId:line.id}:{}),...(operation==='change-quantity'?{delta,printChange}:{}),...(operation==='transfer-line'?{destination:Number(destination),destinationFingerprint:destinationView!.view.fingerprint}:{})}
    void submit(next)
  }
  const inspectDestination=()=>{
@@ -120,17 +124,18 @@ export function BdpTableManager({tableNumber,storageScope,disabled,inspectReady,
        {error&&<p role="alert" className={styles.manageError}>{error}</p>}
        {working&&!job&&!sending&&pending&&<Button type="button" variant="secondary" instance="bdp-management-retry" onClick={()=>void submit(pending)}>Consultar / recuperar petición</Button>}
        {!working&&!inspectReady&&<p>Consulta de BDP no disponible.</p>}
-       {!working&&inspectReady&&!ready&&<p>Las modificaciones de cuenta no están disponibles.</p>}
+       {!working&&inspectReady&&!ready&&!cancelLinePilotReady&&<p>Las modificaciones de cuenta no están disponibles.</p>}
        {!working&&<Button type="button" variant="secondary" instance="bdp-management-refresh" disabled={!inspectReady} onClick={()=>start('inspect')}><RefreshCw size={14}/> Actualizar cuenta</Button>}
        {view&&<><strong>Total registrado: {money(view.total)}</strong>
          {extendedReady&&view.lines.length>0&&<><Button type="button" variant="secondary" instance="bdp-print-account" disabled={working} onClick={()=>start('print-account')}><ReceiptText size={14}/> Imprimir comprobante</Button><label className={styles.manageReason}><input type="checkbox" checked={printChange} onChange={e=>setPrintChange(e.target.checked)} disabled={working}/> Avisar a impresoras al cambiar cantidades</label></>}
          {view.lines.length===0?<p>Mesa sin productos registrados.</p>:<>
-           <label className={styles.manageReason}>Motivo de anulación <select value={reason} onChange={e=>setReason(e.target.value as 'Error'|'Proba')} disabled={working}><option>Error</option><option>Proba</option></select></label>
+           {cancelLinePilotReady&&!ready&&<p>Prueba de anulación de un café enviado. Motivo «Proba».</p>}
+           {ready&&<label className={styles.manageReason}>Motivo de anulación <select value={reason} onChange={e=>setReason(e.target.value as 'Error'|'Proba')} disabled={working}><option>Error</option><option>Proba</option></select></label>}
            <div className={styles.manageLines}>
              {view.lines.map(line=><div key={line.id} className={styles.manageLine}>
                <div><strong>{line.quantity}× {line.name}</strong>{line.details.map((d,i)=><div key={i} className={styles.manageDetail}>{d}</div>)}<div className={styles.manageDetail}>{line.printed?'Enviado a cocina/barra':'Registrado en BDP'}</div></div>
                <span>{money(line.total)}</span>
-               <div className="flex flex-col gap-1"><button type="button" className={styles.manageTrash} disabled={working||!ready} aria-label={'Anular '+line.name} onClick={()=>start('cancel-line',line)}><Trash2 size={16}/></button>{extendedReady&&<><button type="button" className={styles.manageTrash} disabled={working||line.details.length>0||line.quantity>=20} aria-label={'Añadir unidad a '+line.name} onClick={()=>start('change-quantity',line,1)}>+</button><button type="button" className={styles.manageTrash} disabled={working||line.details.length>0||line.quantity<=1} aria-label={'Quitar unidad a '+line.name} onClick={()=>start('change-quantity',line,-1)}>−</button><button type="button" className={styles.manageTrash} disabled={working} aria-label={'Traspasar '+line.name} onClick={()=>{setTransferLine(line);setDestination('');setDestinationView(null)}}>↗</button></>}</div>
+               <div className="flex flex-col gap-1"><button type="button" className={styles.manageTrash} disabled={working||!canCancelLine(line)} aria-label={'Anular '+line.name} onClick={()=>start('cancel-line',line)}><Trash2 size={16}/></button>{extendedReady&&<><button type="button" className={styles.manageTrash} disabled={working||line.details.length>0||line.quantity>=20} aria-label={'Añadir unidad a '+line.name} onClick={()=>start('change-quantity',line,1)}>+</button><button type="button" className={styles.manageTrash} disabled={working||line.details.length>0||line.quantity<=1} aria-label={'Quitar unidad a '+line.name} onClick={()=>start('change-quantity',line,-1)}>−</button><button type="button" className={styles.manageTrash} disabled={working} aria-label={'Traspasar '+line.name} onClick={()=>{setTransferLine(line);setDestination('');setDestinationView(null)}}>↗</button></>}</div>
              </div>)}
            </div>
            <button className={styles.removeDraftLine} type="button" disabled={working||!ready} onClick={()=>start('cancel-all')}><Trash2 size={15}/> Anular toda la cuenta de BDP</button>
