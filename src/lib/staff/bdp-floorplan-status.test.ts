@@ -29,3 +29,14 @@ test('normalizes table numbers and keeps the oldest active opening when a table 
   ])
   assert.deepEqual(rows, { 11: Date.parse(earlier) })
 })
+
+test('falls back to the earliest product time when the bridge omits the header opening', () => {
+  const oldest = '2026-12-04T10:51:51.000Z'
+  const openings = readBdpTableOpenings([
+    { mesa: 9, timestamp_tpv: null, productos: [{ hora: '2026-12-04T14:00:00Z' }, { hora: oldest }] },
+    { mesa: 12, timestamp_tpv: '2026-12-04T14:00:00Z', productos: [{ Hora: oldest }] },
+  ])
+  assert.equal(openings[9], Date.parse(oldest))
+  assert.equal(openings[12], Date.parse('2026-12-04T14:00:00Z'))
+  assert.equal(bdpTableStatus(openings, 9, Date.parse('2026-12-04T14:30:00Z')), 'overdue')
+})
