@@ -46,11 +46,15 @@
 
 /* Detalle semanal de extras: mismos KPI de ventas del mosaico, con
    un tono pendiente local. Las filas de consulta flotan sobre el modal. */
+[data-element='overtime-summary'] .ventas-kpi-primary[data-kpi-tone] {
+  border-radius: 9px;
+}
 [data-element='overtime-summary'] .ventas-kpi-primary[data-kpi-tone='pending'] {
-  background-color: #a45b20;
-  background-image: linear-gradient(180deg, #a45b20 0%, #874719 100%);
-  border-color: transparent;
-  box-shadow: none;
+  background: linear-gradient(153deg, #bd8539 0%, #a45b20 75%, #874719 100%) !important;
+  border: 1px solid rgba(217, 241, 255, .22) !important;
+  box-shadow: inset 0 1px 0 rgba(247, 253, 255, .19),
+              inset 0 -1px 2px rgba(5, 24, 41, .23),
+              0 5px 10px rgba(0, 13, 35, .24) !important;
 }
 [data-element='overtime-worker-row'] > div {
   border: 0;
@@ -101,7 +105,8 @@
 :is(
   [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'],
   [data-component='HistoryMobileWorkspace'][data-page='ventas-consolidated']
-) [data-kpi-tone='sales'] {
+) [data-kpi-tone='sales'],
+[data-element='overtime-summary'] .ventas-kpi-primary[data-kpi-tone='sales'] {
   background: linear-gradient(153deg, #3783b6 0%, #245f91 75%, #205381 100%) !important;
   border: 1px solid rgba(217, 241, 255, .22) !important;
   box-shadow: inset 0 1px 0 rgba(247, 253, 255, .19),
@@ -111,7 +116,8 @@
 :is(
   [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'],
   [data-component='HistoryMobileWorkspace'][data-page='ventas-consolidated']
-) [data-kpi-tone='net'] {
+) [data-kpi-tone='net'],
+[data-element='overtime-summary'] .ventas-kpi-primary[data-kpi-tone='net'] {
   background: linear-gradient(151deg, #37a27f 0%, #1e7e61 76%, #17664f 100%) !important;
   border: 1px solid rgba(217, 241, 255, .22) !important;
   box-shadow: inset 0 1px 0 rgba(247, 253, 255, .19),

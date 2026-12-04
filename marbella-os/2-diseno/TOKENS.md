@@ -79,7 +79,7 @@ Excepción visual local de Ventas ([ADR-0024](../4-decisiones/ADR-0024-excepcion
 | `ventas.premium.kpi-alto` | 84 px | Altura mínima de Ventas y Venta neta en escritorio | adoptado (`--ventas-premium-kpi-height`) |
 | `ventas.premium.kpi-ancho` | 180 px | Ancho máximo igualado de ambas tarjetas en escritorio | adoptado (`--ventas-premium-kpi-max-width`) |
 
-El detalle semanal de horas extra de Admin y Master comparte exactamente la superficie satinada de Horarios. Sus KPI Total y Pagado reutilizan los rellenos opacos de Ventas y Venta neta del mosaico; Pendiente usa el degradado local naranja `#A45B20` → `#874719`, con tinta blanca. Las filas de consulta no tienen relleno.
+El detalle semanal de horas extra de Admin y Master comparte exactamente la superficie satinada de Horarios. Sus KPI Total y Pagado reutilizan exactamente los degradados satinados de Ventas y Venta neta del mosaico; los tres KPI comparten el bisel luminoso, la sombra interior y exterior y el radio de 9 px del mosaico. Pendiente usa el degradado local naranja `#BD8539` → `#A45B20` → `#874719`, con tinta blanca. Las filas de consulta no tienen relleno.
 
 ### Excepción local: mensual de Ventas en escritorio (Fire TV)
 

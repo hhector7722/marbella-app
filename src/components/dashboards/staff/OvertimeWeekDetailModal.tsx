@@ -14,6 +14,7 @@ import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { DENOMINATIONS } from '@/lib/constants';
 import { greedyCashBreakdown } from '@/lib/greedy-cash-breakdown';
 import { randomId } from '@/lib/random-id';
+import { firstGivenName } from '@/lib/utils';
 import { createClient } from '@/utils/supabase/client';
 
 type Worker = {
@@ -216,7 +217,7 @@ export function OvertimeWeekDetailModal({
                                 <div key={worker.id} className="rounded-[var(--radio-superficie)] bg-white/10 px-3">
                                     <label className="flex min-h-12 cursor-pointer items-center gap-3">
                                         <input type="checkbox" checked={!!draft} onChange={() => toggleWorker(worker)} className="size-5 shrink-0" />
-                                        <span className="flex-1">{worker.name}</span>
+                                        <span className="flex-1">{firstGivenName(worker.name, "—")}</span>
                                         <span className="text-sm tabular-nums text-white/75">{money(pending(worker))}</span>
                                     </label>
                                     {draft && (
@@ -270,7 +271,7 @@ export function OvertimeWeekDetailModal({
                         {workers.map((worker) => (
                             <div key={worker.id} data-element="overtime-worker-row">
                                 <WorkerPersonRow
-                                    name={worker.name}
+                                    name={firstGivenName(worker.name, "—")}
                                     value={money(costCents(worker))}
                                     subtitle={pending(worker) === 0 ? 'Pagado' : worker.cashPaidCents ? `Pendiente ${money(pending(worker))}` : undefined}
                                     onClick={() => onWorker(worker.id)}
