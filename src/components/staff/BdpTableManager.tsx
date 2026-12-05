@@ -6,6 +6,7 @@ import {Button} from '@/components/ui/button'
 import type { MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { BdpAccountThumbnail } from './BdpAccountThumbnail'
 import styles from './BdpOrderView.module.css'
+import './bdp-table-management-footer.css';
 import {groupBdpAccountLines,bdpAccountDisplayName,type BdpAccountLine as Line} from '@/lib/staff/bdp-account-lines'
 
 export type BdpAccountInspection={fingerprint:string;total:number;lines:Line[]}

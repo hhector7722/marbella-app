@@ -129,12 +129,13 @@ export function PavilionActivityPdfViewer({ url, className, fitPage = false }: P
         const buffer = await res.arrayBuffer();
         // pdfjs-dist needs DOMMatrix at module initialization. Import it only
         // inside the browser effect so SSR of dashboard routes cannot crash.
-        const { getDocument, GlobalWorkerOptions } =
+        const { getDocument, GlobalWorkerOptions, version } =
           await import('pdfjs-dist/legacy/build/pdf.mjs');
-        // Bundle the exact worker version used by this PDF.js build; no CDN.
-        GlobalWorkerOptions.workerSrc = new URL(
-          'pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url,
-        ).toString();
+        // The pnpm-locked production version is served locally. Other builds
+        // must not use a worker with a mismatched PDF.js protocol.
+        GlobalWorkerOptions.workerSrc = version === '5.7.284'
+          ? '/pdfjs/pdf.worker.min.mjs'
+          : `https://unpkg.com/pdfjs-dist@${version}/legacy/build/pdf.worker.min.mjs`;
         const pdfDoc = await getDocument({ data: new Uint8Array(buffer) }).promise;
         if (cancelled) {
           if (typeof pdfDoc.destroy === 'function') pdfDoc.destroy();
