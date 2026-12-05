@@ -335,21 +335,16 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const pendingRows=items.map(line=>{
     const {product,price,name,portion}=draftDescription(line)
     const unit=Number.isFinite(price)&&price>0?money(price):'—'
-    return <div key={lineKey(line)} className={styles.manageLine} data-element="bdp-account-line" data-order-state="draft" data-multiple={line.quantity>1}>
+    return <button type="button" key={lineKey(line)} onClick={()=>openLineEditor(line)} disabled={locked} aria-label={'Editar producto pendiente '+name} className={styles.manageLine} data-element="bdp-account-line" data-order-state="draft" data-multiple={line.quantity>1}>
       <BdpAccountThumbnail product={product} quantity={line.quantity}/>
-      <div className={styles.manageProduct} title={[name+portion,line.note,...(line.extras??[]).map(extra=>'+ '+extra.quantity+'× '+(byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu))].filter(Boolean).join(' · ')}>
+      <span className={styles.manageProduct} title={[name+portion,line.note,...(line.extras??[]).map(extra=>'+ '+extra.quantity+'× '+(byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu))].filter(Boolean).join(' · ')}>
         <strong>{name}</strong>
         {portion&&<span>{portion}</span>}
         {line.note&&<span> · {line.note}</span>}
         {line.extras?.map(extra=><span key={extra.plu}> · + {extra.quantity}× {byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu}</span>)}
-      </div>
-      <div className={styles.managePrices}>{line.quantity>1&&<span className={styles.manageUnitPrice}>{unit}</span>}<span className={styles.managePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span></div>
-      <div className={styles.manageActions} data-design-exception="tactil-separacion:acciones compactas en una sola fila de cuenta">
-        <button type="button" disabled={locked} aria-label={'Comentario de '+name} onClick={()=>openLineEditor(line)}><MessageSquarePlus size={17}/></button>
-        {line.quantity>1&&<button type="button" disabled={locked} aria-label={'Restar una unidad pendiente de '+name} onClick={()=>decreaseDraftLine(lineKey(line))}><Minus size={17}/></button>}
-        <button type="button" data-action="delete" disabled={locked} aria-label={'Eliminar producto pendiente '+name} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>
-      </div>
-    </div>
+      </span>
+      <span className={styles.managePrices}>{line.quantity>1&&<span className={styles.manageUnitPrice}>{unit}</span>}<span className={styles.managePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span></span>
+    </button>
   })
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
@@ -457,9 +452,10 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
         <textarea className={styles.modifierInput} rows={4} maxLength={120} placeholder="Observaciones para barra y cocina…" value={noteDraft} onChange={event=>setNoteDraft(event.target.value)}/>
         <p className={styles.plateNotice}>BDP imprime la observación como «GENERAL» junto a una línea nueva de cada destino cuando puede identificarla sin ambigüedad. Si no es posible, utiliza su aviso separado habitual. El texto se adapta a BDP.</p>
       </Modal>
-      <Modal open={editLine!==null} onClose={()=>setEditLine(null)} title="Editar producto" variant="compact" instance="bdp-line-editor" parentInstance="bdp-table-management" footer={<Button type="button" variant="primary" instance="bdp-save-line" disabled={locked} onClick={saveLineEditor}>Guardar</Button>}>
+      <Modal open={editLine!==null} onClose={()=>setEditLine(null)} title="Detalle del producto" variant="compact" instance="bdp-line-editor" parentInstance="bdp-table-management" footer={<Button type="button" variant="primary" instance="bdp-save-line" disabled={locked} onClick={saveLineEditor}>Guardar</Button>}>
         {editLine&&(()=>{const target=items.find(x=>lineKey(x)===editLine.key);if(!target)return null;return <div className={styles.modifierEditor}>
-          <strong>{byId.get(target.plu)?displayName(byId.get(target.plu)!):'PLU '+target.plu}</strong>
+          <div className={styles.manageRowSummary}><BdpAccountThumbnail product={byId.get(target.plu)} quantity={target.quantity}/><strong>{draftDescription(target).name}{draftDescription(target).portion}</strong><span>{Number.isFinite(draftDescription(target).price)?money(draftDescription(target).price*target.quantity):'—'}</span></div>
+          {target.quantity>1&&<Button type="button" variant="secondary" instance="bdp-draft-decrease" disabled={locked} onClick={()=>{decreaseDraftLine(lineKey(target));setEditLine(null)}}><Minus size={17}/> Restar una unidad</Button>}
           <button className={styles.removeDraftLine} type="button" disabled={locked} onClick={()=>removeDraftLine(lineKey(target))}><Trash2 size={15}/> Eliminar producto de la comanda pendiente</button>
           {target.quantity>1&&<label className={styles.modifierScope}>Aplicar a <select value={editLine.count} onChange={e=>setEditLine(old=>old?{...old,count:Number(e.target.value)}:old)}>{Array.from({length:target.quantity},(_,i)=><option key={i+1} value={i+1}>{i+1} de {target.quantity} unidades</option>)}</select></label>}
           <label>Comentario</label><div className={styles.commentChips}>{byId.get(target.plu)?.commentOptions?.map(note=><button type="button" key={note} aria-pressed={editLine.note.split('\n').includes(note)} onClick={()=>setEditLine(old=>old?{...old,note:toggleComment(old.note,note,250)}:old)}>{note}</button>)}</div><textarea className={styles.modifierInput} rows={3} maxLength={250} value={editLine.note} placeholder="Observación de este producto…" onChange={e=>setEditLine(old=>old?{...old,note:e.target.value}:old)}/>

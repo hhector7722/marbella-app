@@ -652,8 +652,13 @@ button.orderHeading:focus-visible {
 .manageHeaderRefresh:disabled, .manageActions button:disabled, .manageCancelAccount:disabled { opacity: .42; }
 .manageBody .manageLines { gap: var(--espacio-2); max-height: none; overflow: visible; }
 .manageBody .manageLine {
-  grid-template-columns: 36px minmax(0, 1fr) max-content max-content;
-  gap: var(--espacio-1);
+  grid-template-columns: 36px minmax(0, 1fr) max-content;
+  gap: 12px;
+  width: 100%;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
   min-height: var(--tactil-minimo);
   padding: 0;
   border: 0;
@@ -670,6 +675,7 @@ button.orderHeading:focus-visible {
   flex-shrink: 0;
 }
 .managePhotoImage {
+  position: relative;
   display: grid;
   place-items: center;
   width: 100%;
@@ -679,16 +685,25 @@ button.orderHeading:focus-visible {
   background: var(--color-texto-invertido);
   color: var(--color-texto-fuerte);
 }
-.managePhotoImage img {
+.managePhotoImage .managePhotoAsset {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: scale-down;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain !important;
+  object-position: center;
   transform: none !important;
+  scale: none !important;
 }
 .manageQuantity {
   position: absolute;
-  top: -4px;
-  right: -3px;
+  top: -7px;
+  right: -6px;
   display: grid;
   place-items: center;
   min-width: 16px;
@@ -711,19 +726,18 @@ button.orderHeading:focus-visible {
 }
 .manageBody .manageProduct strong { font-size: 11px; }
 .manageProduct span { display:inline; font-size: 10px; color: rgb(255 255 255 / 0.75); }
-.managePrices { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: var(--espacio-1); text-align: right; }
+.managePrices { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 12px; text-align: right; }
 .manageUnitPrice, .managePrice { font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .manageUnitPrice { grid-column: 1; color: rgb(255 255 255 / 0.75); }
 .managePrice { grid-column: 2; font-weight: 600; }
-.manageLine[data-multiple='false'] .managePrices { grid-template-columns: auto; }
-.manageLine[data-multiple='false'] .managePrice { grid-column: 1; }
+
 .manageActions { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 2px; }
 .manageActions button { min-width: 28px; width: 28px; height: var(--tactil-minimo); padding: 0; flex-shrink: 0; }
 .manageActions button svg { width: 15px; height: 15px; }
 .manageActions button[data-action='delete']:not(:disabled) { color: var(--color-negativo-fondo); }
 .manageBody .manageReason select { background: var(--color-envolvente); color: var(--color-texto-invertido); border-color: rgb(255 255 255 / 0.25); }
-.manageFooter { display: flex; align-items: center; justify-content: space-between; gap: var(--espacio-2); width: 100%; }
-.manageFooter > div { display: flex; align-items: baseline; gap: var(--espacio-2); white-space: nowrap; }
+.manageFooter { display: flex; align-items: center; justify-content: flex-start; gap: var(--espacio-2); width: 100%; }
+.manageFooter > div { display: flex; align-items: baseline; justify-content: flex-start; text-align: left; margin-right: auto; gap: var(--espacio-2); white-space: nowrap; }
 .manageFooter strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .manageCancelAccount {
   min-height: var(--tactil-minimo);
@@ -743,5 +757,13 @@ button.orderHeading:focus-visible {
 }
 .manageDraftNote { color: var(--color-texto-invertido); margin: 0; font-size: 12px; }
 .manageFooter { flex-wrap: wrap; }
-:global([data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"] [data-element="footer-actions"]) > .manageFooter { flex-wrap: wrap; }
+:global([data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"]) { justify-content: flex-start; }
+:global([data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"] > [data-element="footer-actions"]) { display: flex; margin-inline-start: 0; width: 100%; flex: 1 1 100%; }
+:global([data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"] [data-element="footer-actions"]) > .manageFooter { flex-wrap: wrap; justify-content: flex-start; width: 100%; gap: var(--espacio-2); }
+.manageRowButtons { display: flex; flex-direction: column; gap: var(--espacio-2); }
+.manageRowButtons button { min-height: var(--tactil-minimo); }
+.manageRowSummary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.manageRowSummary strong { flex: 1; }
+.manageBody .manageLine:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.manageBody .manageLine:disabled { cursor: default; }
 .manageHeaderRefresh { min-width: var(--modal-header-height); min-height: var(--modal-header-height); }
