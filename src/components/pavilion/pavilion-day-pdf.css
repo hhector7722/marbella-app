@@ -1,0 +1,7 @@
+/* The mobile day modal otherwise shrinks to the header before canvases render. */
+@media (width < 1024px) {
+  [data-component='Modal'][data-instance='pavilion-day'].pavilion-day-pdf-fit
+    [data-element='container'] {
+    height: min(92dvh, var(--modal-max-height)) !important;
+  }
+}

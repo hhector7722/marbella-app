@@ -757,8 +757,6 @@ button.orderHeading:focus-visible {
 }
 .manageDraftNote { color: var(--color-texto-invertido); margin: 0; font-size: 12px; }
 .manageFooter { flex-wrap: wrap; }
-:global([data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"]) { justify-content: flex-start; }
-:global([data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"] > [data-element="footer-actions"]) { display: flex; margin-inline-start: 0; width: 100%; flex: 1 1 100%; }
 :global([data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"] [data-element="footer-actions"]) > .manageFooter { flex-wrap: wrap; justify-content: flex-start; width: 100%; gap: var(--espacio-2); }
 .manageRowButtons { display: flex; flex-direction: column; gap: var(--espacio-2); }
 .manageRowButtons button { min-height: var(--tactil-minimo); }

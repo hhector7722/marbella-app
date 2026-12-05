@@ -131,20 +131,21 @@ export function PavilionActivityPdfViewer({ url, className, fitPage = false }: P
         // inside the browser effect so SSR of dashboard routes cannot crash.
         const { getDocument, GlobalWorkerOptions, version } =
           await import('pdfjs-dist/legacy/build/pdf.mjs');
-        if (!GlobalWorkerOptions.workerSrc) {
-          GlobalWorkerOptions.workerSrc =
-            `https://unpkg.com/pdfjs-dist@${version}/legacy/build/pdf.worker.min.mjs`;
-        }
+        // The pnpm-locked production version is served locally. Other builds
+        // must not use a worker with a mismatched PDF.js protocol.
+        GlobalWorkerOptions.workerSrc = version === '5.7.284'
+          ? '/pdfjs/pdf.worker.min.mjs'
+          : `https://unpkg.com/pdfjs-dist@${version}/legacy/build/pdf.worker.min.mjs`;
         const pdfDoc = await getDocument({ data: new Uint8Array(buffer) }).promise;
         if (cancelled) {
           if (typeof pdfDoc.destroy === 'function') pdfDoc.destroy();
           return;
         }
 
-        const page1 = await pdfDoc.getPage(1);
-        const bounds = await detectCropBoundsThroughP4(page1);
-
         pdfDocRef.current = pdfDoc;
+        // The original view must not depend on identifying the P1–P4 crop.
+        const bounds = fitPage ? null : await detectCropBoundsThroughP4(await pdfDoc.getPage(1));
+        if (cancelled) return;
         setCropBounds(bounds);
         setDocReady(true);
       } catch (err) {
@@ -163,11 +164,12 @@ export function PavilionActivityPdfViewer({ url, className, fitPage = false }: P
     void loadDocument();
     return () => {
       cancelled = true;
+      renderGenRef.current += 1;
       const doc = pdfDocRef.current;
       if (doc && typeof doc.destroy === 'function') doc.destroy();
       pdfDocRef.current = null;
     };
-  }, [url]);
+  }, [url, fitPage]);
 
   useEffect(() => {
     if (!loadingDoc) {
@@ -178,7 +180,7 @@ export function PavilionActivityPdfViewer({ url, className, fitPage = false }: P
   const renderAllPages = useCallback(async () => {
     const pdfDoc = pdfDocRef.current;
     const host = pagesHostRef.current;
-    if (!pdfDoc || !host || !cropBounds || containerSize.width <= 0 || containerSize.height <= 0) {
+    if (!pdfDoc || !host || (!fitPage && !cropBounds) || containerSize.width <= 0 || containerSize.height <= 0) {
       return;
     }
 
@@ -192,7 +194,7 @@ export function PavilionActivityPdfViewer({ url, className, fitPage = false }: P
       const maxWidthPt = Math.max(...dimensions.map(page => page.width));
       const totalHeightPt = dimensions.reduce((total, page) => total + page.height, 0);
       const pageGapsPx = Math.max(0, pages.length - 1) * 12;
-      const cropWidthPt = cropBounds.rightPt - cropBounds.leftPt;
+      const cropWidthPt = cropBounds ? cropBounds.rightPt - cropBounds.leftPt : maxWidthPt;
       const fitScale = fitPage
         ? computeContainFitScale(
             maxWidthPt,
@@ -270,10 +272,10 @@ export function PavilionActivityPdfViewer({ url, className, fitPage = false }: P
   }, [containerSize, cropBounds, fitPage]);
 
   useEffect(() => {
-    if (loadingDoc || !docReady || !cropBounds) return;
+    if (loadingDoc || !docReady || (!fitPage && !cropBounds)) return;
     if (containerSize.width <= 0 || containerSize.height <= 0) return;
     void renderAllPages();
-  }, [loadingDoc, docReady, containerSize, cropBounds, url, renderAllPages]);
+  }, [loadingDoc, docReady, containerSize, cropBounds, url, fitPage, renderAllPages]);
 
   const showSpinner = loadingDoc || (!hasRenderedPage && !error);
 

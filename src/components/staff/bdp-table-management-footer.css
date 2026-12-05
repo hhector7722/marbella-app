@@ -1,0 +1,2 @@
+[data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"] { justify-content: flex-start; }
+[data-component="Modal"][data-instance="bdp-table-management"] [data-element="footer"] > [data-element="footer-actions"] { display: flex; margin-inline-start: 0; width: 100%; flex: 1 1 100%; }
