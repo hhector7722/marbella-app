@@ -23,15 +23,20 @@ export function PdfTab({ filePath, fitPage = false }: Props) {
     }
     setLoading(true);
     setError(null);
-    const res = await getPavilionActivitySignedUrlAction({ filePath });
-    if (!res.success) {
-      setError(res.error);
+    try {
+      const res = await getPavilionActivitySignedUrlAction({ filePath });
+      if (!res.success) {
+        setError(res.error);
+        setPdfUrl(null);
+        return;
+      }
+      setPdfUrl(res.url);
+    } catch {
+      setError('No s’ha pogut obtenir el PDF.');
       setPdfUrl(null);
+    } finally {
       setLoading(false);
-      return;
     }
-    setPdfUrl(res.url);
-    setLoading(false);
   }, [filePath]);
 
   useEffect(() => {
@@ -61,6 +66,9 @@ export function PdfTab({ filePath, fitPage = false }: Props) {
       <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
         <p className="text-sm font-medium text-zinc-700">Error en carregar el PDF</p>
         <p className="text-xs font-medium text-zinc-400">{error}</p>
+        <button type="button" onClick={() => void load()} className="text-xs font-semibold underline">
+          Torna-ho a provar
+        </button>
       </div>
     );
   }
@@ -68,7 +76,14 @@ export function PdfTab({ filePath, fitPage = false }: Props) {
   return (
     <div className={fitPage ? "flex flex-1 flex-col min-h-0 w-full overflow-hidden" : "flex flex-col min-h-0 w-full overflow-hidden"}>
       {pdfUrl && (
-        <PavilionActivityPdfViewer url={pdfUrl} fitPage={fitPage} className="min-w-0 w-full" />
+        <>
+          <div className="shrink-0 px-3 py-1 text-right">
+            <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold underline">
+              Obre el PDF original
+            </a>
+          </div>
+          <PavilionActivityPdfViewer url={pdfUrl} fitPage={fitPage} className="min-w-0 w-full" />
+        </>
       )}
     </div>
   );

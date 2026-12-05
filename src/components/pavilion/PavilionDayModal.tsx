@@ -10,6 +10,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { ActivitiesTab } from '@/components/pavilion/ActivitiesTab';
 import { PdfTab } from '@/components/pavilion/PdfTab';
+import './pavilion-day-pdf.css';
 import { fetchDayDetailAction } from '@/app/staff/actividades/actions';
 import { createClient } from '@/utils/supabase/client';
 import { isMasterDashboardUser } from '@/lib/master-dashboard';
@@ -67,7 +68,7 @@ export function PavilionDayModal({
     void checkAuth();
   }, []);
 
-  const loadDay = useCallback(async () => {
+  const loadDay = useCallback(async (signal: AbortSignal) => {
     if (!open || !date) return;
     setLoading(true);
     setError(null);
@@ -90,11 +91,13 @@ export function PavilionDayModal({
               .limit(1)
               .maybeSingle();
             const raw = data?.notes?.trim() ?? '';
+            if (signal.aborted) return;
             setHasNote(Boolean(raw) && raw !== '{}' && raw !== 'null');
           })()
         : Promise.resolve();
 
     const [res] = await Promise.all([fetchDayDetailAction({ date }), noteTask]);
+    if (signal.aborted) return;
     if (!res.success) {
       setError(res.error);
       setDayDetail(null);
@@ -106,7 +109,9 @@ export function PavilionDayModal({
   }, [open, date, userId, onOpenNote]);
 
   useEffect(() => {
-    void loadDay();
+    const controller = new AbortController();
+    void loadDay(controller.signal);
+    return () => controller.abort();
   }, [loadDay]);
 
   useEffect(() => {
@@ -239,9 +244,9 @@ export function PavilionDayModal({
     >
       <div
         className="flex min-h-0 flex-1 flex-col overflow-hidden day-modal-body"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
+        onTouchStart={showPdf ? undefined : handleTouchStart}
+        onTouchMove={showPdf ? undefined : handleTouchMove}
+        onTouchEnd={showPdf ? undefined : handleTouchEnd}
       >
         {loading ? (
           <div className="flex flex-1 items-center justify-center py-16">
@@ -253,9 +258,7 @@ export function PavilionDayModal({
             <p className="text-xs font-medium text-zinc-400">{error}</p>
           </div>
         ) : showPdf ? (
-          <div className="min-h-0 flex-1 overflow-hidden">
-            <PdfTab filePath={dayDetail?.pdfFilePath ?? null} fitPage />
-          </div>
+          <PdfTab key={dayDetail?.pdfFilePath} filePath={dayDetail?.pdfFilePath ?? null} fitPage />
         ) : (
           <ActivitiesTab
             activities={dayDetail?.barActivities ?? []}
