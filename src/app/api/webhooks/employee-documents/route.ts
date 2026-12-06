@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 export const runtime = 'nodejs';
 
 // pdf2json is already used by the payroll importer.
- // @ts-ignore
+// @ts-ignore
 import PDFParser from 'pdf2json';
 import { dniCandidates, resolveEmployeeDocumentProfile, type EmployeeDocumentProfile } from '@/lib/staff/employee-document-identity';
 
@@ -20,7 +20,7 @@ async function readEmbeddedText(pdf: Buffer): Promise<string> {
         };
         const timer = setTimeout(() => finish(''), 8000);
         try {
-            const parser = new PDFParser(null, 1);
+            const parser = new PDFParser(null, true);
             parser.on('pdfParser_dataError', () => finish(''));
             parser.on('pdfParser_dataReady', () => {
                 try {
