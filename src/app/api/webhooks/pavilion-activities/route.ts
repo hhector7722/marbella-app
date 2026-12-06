@@ -158,6 +158,7 @@ export async function POST(request: Request) {
           supabase,
           occupationsWithDate,
           result.sheetId,
+          { contentHash: result.contentHash, preserveExisting: warnings.length > 0 },
         );
         if (imported.occurrencesInserted === 0) {
           throw new Error('Mistral no generó ocupaciones válidas en P1-P4.');

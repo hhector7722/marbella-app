@@ -5,6 +5,8 @@
 // visual/documental, no solo OCR de texto.
 // ------------------------------------------------------------
 
+import { compareGridCoverage, extractCourtGrid } from './grid-image.ts';
+
 export interface Occupation {
   activity: string;
   start_time: string;
@@ -163,15 +165,10 @@ function parseAndValidateResult(raw: string): MistralOccupationsResult {
       warnings.push(`Fila ${index + 1}: nombre vacío; requiere revisión.`);
       return;
     }
-    if (!TIME_RE.test(startTime) || !TIME_RE.test(endTime) ) {
+    if (!TIME_RE.test(startTime) || !TIME_RE.test(endTime) || startTime >= endTime) {
       warnings.push(`Fila ${index + 1}: horario inválido; requiere revisión.`);
       return;
     }
-    if (venues.length === 0) {
-      warnings.push(`Fila ${index + 1}: sin espacio; requiere revisión.`);
-      return;
-    }
-
     const key = [
       activity.toLocaleUpperCase('ca-ES'),
       startTime,
@@ -196,7 +193,7 @@ function parseAndValidateResult(raw: string): MistralOccupationsResult {
 
 async function callMistralDocumentQna(
   pdfBase64: string,
-  secondPass = false,
+  options: { imageBase64?: string; review?: string } = {},
 ): Promise<MistralOccupationsResult> {
   const apiKey = getMistralKey();
 
@@ -209,7 +206,9 @@ ESTRUCTURA:
 - Cada COLUMNA P1, P2, P3, P4 és una pista diferent. Segueix els límits visuals verticals de cadascuna sense traslladar les activitats d'una columna a les altres.
 - Revisa P1, P2, P3 i P4 per separat, de dalt a baix, i no barregis textos de blocs adjacents.
 - Cada FILA representa una franja horària, normalment en intervals de 30 minuts.
-- Els blocs de color amb text són ocupacions. Les cel·les grises o buides NO són activitats.
+- Els blocs amb text són ocupacions, també els blocs grans de color gris clar amb text. Només s’han d’ignorar la graella grisa sense text i les caselles en blanc. Un bloc amb color i text com BLOQUEIG o TANCAT representa un bloqueig real i s'ha de conservar, no confondre amb les cel·les grises.
+- Usa l'hora impresa a l'esquerra per fixar les vores de cada bloc. L'altura de les files varia. Si dins del bloc hi ha un horari imprès, transcriu-lo quan correspongui als límits del bloc.
+- Dues reserves contigües amb el mateix nom i color poden ser diferents si hi ha una línia separadora entre els blocs. No les fusionis.
 - Un bloc vertical que cobreix diverses franges representa UNA sola ocupació desde la seva hora inicial fins a la seva hora final.
 - No generis una ocupació por cada cel·la de 30 minuts.
 - Si exactament la mateixa activitat ocupa diversos espais simultàniament amb la mateixa hora inicial i final, retorna UNA sola ocupació amb tots aquests espais en venues.
@@ -246,12 +245,14 @@ REGLES CRÍTIQUES:
 8. No retornis mai una fila amb activity buit, sense horari o sense espai. No incloguis espais diferents de P1, P2, P3 i P4.
 9. Si de debò no hi ha ocupacions reals, retorna occupations: [] sense inventar res.`;
 
-  const secondPassInstructions = secondPass
-    ? '\n\nSEGONA LECTURA VISUAL: La primera lectura no ha trobat cap ocupació vàlida. Revisa amb especial atenció TOTES les columnes, els blocs verticals de color i les franges horàries. Si hi ha text llegible dins un bloc ocupat, extreu-lo. No inventis dades. Si la graella és buida, retorna occupations: [].'
-    : '';
+  const additions = [
+    options.imageBase64 ? "La imatge adjunta està ampliada i NOMÉS mostra l'escala horària i P1–P4." : '',
+    options.review ? `Segona lectura: revisa sobretot aquestes discrepàncies. No les corregeixis si el document no ho confirma. ${options.review}` : '',
+  ].filter(Boolean).join('\n');
 
   const res = await fetch(MISTRAL_CHAT_URL, {
     method: 'POST',
+    signal: AbortSignal.timeout(90_000),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
@@ -262,11 +263,10 @@ REGLES CRÍTIQUES:
         {
           role: 'user',
           content: [
-            { type: 'text', text: prompt + secondPassInstructions },
-            {
-              type: 'document_url',
-              document_url: `data:application/pdf;base64,${pdfBase64}`,
-            },
+            { type: 'text', text: `${prompt}\n\n${additions}` },
+            options.imageBase64
+              ? { type: 'image_url', image_url: `data:image/png;base64,${options.imageBase64}` }
+              : { type: 'document_url', document_url: `data:application/pdf;base64,${pdfBase64}` },
           ],
         },
       ],
@@ -304,16 +304,34 @@ export async function parsePdf(
   pdfBase64: string,
   filename?: string,
 ): Promise<ParsePdfResult> {
-  let result = await callMistralDocumentQna(pdfBase64);
+  const grid = await extractCourtGrid(pdfBase64).catch((error: unknown) => {
+    console.warn('[pavilion/parser] No se pudo ampliar la cuadrícula:', error instanceof Error ? error.message : 'error desconocido');
+    return null;
+  });
+  const imageBase64 = grid?.imageBase64;
+  let result = await callMistralDocumentQna(pdfBase64, { imageBase64 }).catch((error: unknown) => {
+    if (!imageBase64) throw error;
+    return callMistralDocumentQna(pdfBase64);
+  });
 
-  // Segunda lectura visual solo si el primer resultado quedó completamente
-  // vacío. Nunca aceptamos cero ocupaciones como una importación correcta.
-  if (result.occupations.length === 0) {
-    const second = await callMistralDocumentQna(pdfBase64, true);
-    result = {
-      ...second,
-      warnings: [...result.warnings, ...second.warnings],
-    };
+  const differences = (candidate: MistralOccupationsResult) =>
+    grid ? compareGridCoverage(grid.occupied, candidate.occupations) : [];
+  const score = (candidate: MistralOccupationsResult) =>
+    (candidate.occupations.length === 0 ? 1000 : 0) + differences(candidate).length * 2 + candidate.warnings.length;
+
+  // A second reading is useful for incomplete as well as empty results.
+  // Never pick a reading merely because it contains more entries.
+  const firstDifferences = differences(result);
+  if (!result.occupations.length || result.warnings.length || firstDifferences.length) {
+    const review = firstDifferences.length
+      ? firstDifferences.slice(0, 20).join('; ')
+      : 'La primera lectura es buida o parcial; comprova les quatre pistes amb els horaris de l’esquerra.';
+    const second = await callMistralDocumentQna(pdfBase64, { imageBase64, review }).catch(() => null);
+    if (second && score(second) < score(result)) result = second;
+  }
+  const remaining = differences(result);
+  if (remaining.length) {
+    result.warnings.push(`Cuadrícula P1–P4: ${remaining.length} tramos no coinciden (${remaining.slice(0, 8).join('; ')}).`);
   }
 
   // La fecha del nombre del archivo es la fuente autoritativa cuando existe.
