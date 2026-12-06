@@ -130,6 +130,7 @@ async function recoverOne(supabase: SupabaseClient, sheet: ActivitySheet): Promi
       supabase,
       parsed.occupations.map((occupation) => ({ ...occupation, date })),
       sheet.id,
+      { contentHash, preserveExisting: true },
     );
 
     if (imported.occurrencesInserted === 0) {

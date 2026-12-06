@@ -388,7 +388,7 @@ export default function ActividadesPage() {
                     title={issue.details}
                     className="rounded-md border border-amber-300 bg-white/80 px-2 py-1 text-xs font-semibold hover:bg-white"
                   >
-                    {issue.activityDate.split('-').reverse().join('/')} · {issue.status === 'error' ? 'Error OCR' : 'Extracción parcial'}
+                    {issue.activityDate.split('-').reverse().join('/')} · {issue.status === 'error' ? 'Error de importación' : 'Extracción parcial'}
                   </a>
                 ))}
               </div>
