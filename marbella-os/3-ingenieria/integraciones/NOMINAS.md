@@ -388,3 +388,15 @@ Condición de éxito: para un mes `YYYY-MM`, existe fila con `total_company_cost
 | ¿Implementar ahora? | **No** — este documento es el diseño previo |
 
 **Siguiente paso de implementación (cuando se autorice):** Fase F1 — extraer el parser de `nominas-summary` a librería testeable con PDFs golden, sin tocar Labor ni Hours Engine.
+
+---
+
+## Documentación laboral no salarial (2026-12-06)
+
+La recepción de contratos y comunicados se separa de la cadena salarial. GAS clasifica los PDF antes de enviarlos: conserva ambos webhooks salariales y utiliza `POST /api/webhooks/employee-documents` exclusivamente para `tipo: contrato | comunicado`. El nuevo webhook exige `WEBHOOK_SECRET` y recibe `filename`, `fileBase64`, `ocrText` y el tipo. Se mantiene la fecha de recepción en el transporte, sin usarla para cambiar condiciones laborales.
+
+- Contrato y conversión a indefinido → Contratos; alta, baja y modificación de jornada → Comunicados. Los PDF ajenos al proceso se excluyen y las dudas se revisan.
+- El DNI/NIE válido debe coincidir con un perfil y con su nombre completo en el OCR. Además, el nombre del archivo o un marcador de rol de trabajador debe identificar al destinatario sin conflicto. La ambigüedad devuelve HTTP 422, sin escritura.
+- Persistencia: bucket privado `employee-documents`, ruta `<userId>/contratos|comunicados/<SHA-256>.pdf` y fila en `employee_documents` con tipo y nombre original. Una clave primaria determinista por ruta permite reintentos sin duplicar la importación automática.
+- No se cambia `hours_contract_terms`, altas o bajas efectivas, salarios, costes ni los productores de nóminas. No se guarda el texto OCR ni se devuelven datos personales en la respuesta.
+- Activación: desplegar primero la ruta y comprobar el rechazo de una petición no autenticada; después sustituir GAS, conservar el secreto y los activadores y reiniciar el recorrido. La revisión real de identidad no debe resolverse por aproximación.
