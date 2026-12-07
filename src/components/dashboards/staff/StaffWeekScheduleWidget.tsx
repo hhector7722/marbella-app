@@ -234,7 +234,6 @@ function weekOvertimeTotal(week: WeeklyStats | undefined): number {
 function isWeekPaid(week: WeeklyStats | undefined): boolean {
     if (!week) return false;
     const chargeable = (week.staff ?? []).filter((s) => (s.totalCost ?? 0) > 0.05 && s.preferStock !== true);
-    if (chargeable.length === 0) return false;
     return chargeable.every((s) => s.isPaid || (s.cashPaidCents ?? 0) >= Math.round(s.totalCost * 100));
 }
 
@@ -459,6 +458,7 @@ function WeekExtCell({
 }) {
     const total = weekOvertimeTotal(week);
     const paid = isWeekPaid(week);
+    const hasCost = total > 0;
     return (
         <button
             type="button"
@@ -469,7 +469,7 @@ function WeekExtCell({
             }}
             aria-label={
                 week
-                    ? `Horas extra semana del ${format(weekDays[0], 'd MMM', { locale: es })}: ${total.toFixed(0)}€${paid ? ', pagada' : ', sin pagar'}`
+                    ? `Horas extra semana del ${format(weekDays[0], 'd MMM', { locale: es })}: ${hasCost ? `${total.toFixed(0)}€${paid ? ', pagada' : ', sin pagar'}` : 'sin importe pendiente de pago'}`
                     : 'Horas extra sin importe esta semana'
             }
             className={cn(
@@ -484,15 +484,17 @@ function WeekExtCell({
                 <LoadingSpinner size="sm" className="h-2.5 w-2.5 text-white/60" />
             ) : week ? (
                 <>
-                    <span
-                        data-element="weekend-ext-value"
-                        className={cn(
-                            'text-[7px] lg:text-[14px] xl:text-[15px] tabular-nums leading-none',
-                            paid ? 'font-semibold text-white/90' : 'font-semibold text-white/70',
-                        )}
-                    >
-                        {total.toFixed(0)}€
-                    </span>
+                    {hasCost && (
+                        <span
+                            data-element="weekend-ext-value"
+                            className={cn(
+                                'text-[7px] lg:text-[14px] xl:text-[15px] tabular-nums leading-none',
+                                paid ? 'font-semibold text-white/90' : 'font-semibold text-white/70',
+                            )}
+                        >
+                            {total.toFixed(0)}€
+                        </span>
+                    )}
                     <span
                         data-element="weekend-ext-paid"
                         data-paid={paid ? 'true' : 'false'}
