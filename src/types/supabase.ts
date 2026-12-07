@@ -6692,6 +6692,7 @@ export type Database = {
           p_week_start: string
           p_box_id: string
           p_payments: Json
+          p_concept?: string
         }
         Returns: string
       }

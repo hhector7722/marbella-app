@@ -52,6 +52,7 @@ export function OvertimeWeekDetailModal({
     onRecorded: () => void;
 }) {
     const [box, setBox] = useState<PaymentBox | null>(null);
+    const [concept, setConcept] = useState('');
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
     const [loadingBox, setLoadingBox] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -72,7 +73,7 @@ export function OvertimeWeekDetailModal({
     const stockFor = (id: string): Counts => Object.fromEntries(DENOMINATIONS.map((denomination) => [
         denomination, Math.max(0, (box?.stock[denomination] ?? 0) - countsReservedByOthers(id, denomination)),
     ]));
-    const valid = selected.length > 0 && selected.every((worker) => {
+    const valid = concept.trim().length > 0 && selected.length > 0 && selected.every((worker) => {
         const { amount, counts } = drafts[worker.id]!;
         const cents = amountCents(amount);
         const stock = stockFor(worker.id);
@@ -94,6 +95,7 @@ export function OvertimeWeekDetailModal({
             movementId.current = randomId();
             setRetryLocked(false);
             setDrafts({});
+            setConcept(`M Obra - semana ${getISOWeek(monday)}`);
             setBox({
                 id: status.box_id,
                 name: status.box_name,
@@ -138,6 +140,7 @@ export function OvertimeWeekDetailModal({
                 movementId: movementId.current,
                 boxId: box.id,
                 weekStart,
+                concept: concept.trim(),
                 payments: Object.fromEntries(selected.map((worker) => [
                     worker.id, Object.fromEntries(Object.entries(drafts[worker.id]!.counts).filter(([, count]) => count > 0)),
                 ])),
@@ -195,6 +198,12 @@ export function OvertimeWeekDetailModal({
             {error && <p className="mb-3 text-sm text-rose-200" role="alert">{error}</p>}
             {box ? (
                 <form id={formId} onSubmit={submit} className="space-y-3">
+                    <label className="flex flex-col gap-1 text-sm">
+                        Concepto
+                        <input type="text" required className="min-h-12 w-full rounded-lg bg-ds-superficie px-3 text-ds-texto-fuerte"
+                            value={concept} disabled={saving || retryLocked}
+                            onChange={(event) => setConcept(event.target.value)} />
+                    </label>
                     <Button instance={`${instance}-all`} variant="secondary" disabled={saving || retryLocked}
                         onClick={() => setDrafts((previous) => Object.fromEntries(eligible.map((worker) => [
                             worker.id, { amount: amountInput(pending(worker)), counts: previous[worker.id]?.counts ?? {} },

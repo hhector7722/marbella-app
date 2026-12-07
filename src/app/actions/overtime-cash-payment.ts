@@ -8,6 +8,7 @@ export async function registerOvertimeCashPayment(input: {
     movementId: string;
     weekStart: string;
     boxId: string;
+    concept: string;
     payments: Record<string, Record<number, number>>;
 }) {
     if (await isSandboxRequest()) {
@@ -19,6 +20,7 @@ export async function registerOvertimeCashPayment(input: {
         p_week_start: input.weekStart,
         p_box_id: input.boxId,
         p_payments: input.payments,
+        p_concept: input.concept,
     });
     if (error) {
         console.error('[registerOvertimeCashPayment]', error);
