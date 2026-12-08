@@ -13,6 +13,10 @@ supersede: PROJECT_STATUS.md (función de historial)
 
 # CHANGELOG
 
+## 2026-12-08
+
+- **Edición de salidas de horas extra ya guardadas.** Desde el detalle de la semana o de Movements se puede cambiar el concepto sin rehacer el pago.
+
 ## 2026-12-02
 
 - **Aviso de uso de notas de Horario.** Cualquier usuario lo ve mientras tiene abierto el editor de notas del día.

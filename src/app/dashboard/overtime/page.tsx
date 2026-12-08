@@ -24,6 +24,8 @@ import type { TimeFilterValue } from '@/components/time/time-filter-types';
 import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { Modal } from '@/components/ui/modal';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { OvertimeWeekCashMovements } from '@/components/dashboards/staff/OvertimeWeekCashMovements';
+import { useMasterViewAs } from '@/components/master/MasterViewAsProvider';
 import { overtimeWeekDetailUsageLabel } from '@/lib/usage/modal-apply';
 
 type OvertimeStaffRow = WeeklyStats['staff'][number] & { amount?: number };
@@ -92,6 +94,7 @@ const StaffOvertimeRow = memo(({
 StaffOvertimeRow.displayName = 'StaffOvertimeRow';
 
 export default function OvertimePage() {
+    const { identity } = useMasterViewAs();
     const [viewMonth, setViewMonth] = useState(() => startOfMonth(new Date()));
     const overtimeRangeStart = format(startOfMonth(viewMonth), 'yyyy-MM-dd');
     const overtimeRangeEnd = format(endOfMonth(viewMonth), 'yyyy-MM-dd');
@@ -319,6 +322,8 @@ export default function OvertimePage() {
                                 metrics={[]}
                                 total={weekTotal > 0.05 ? `${weekTotal.toFixed(0)}€` : ' '}
                             />
+                            <OvertimeWeekCashMovements key={weekDetailModal.week.weekId}
+                                weekStart={weekDetailModal.week.weekId} canEdit={!identity?.isViewingAs} />
                             <div>
                                 {weekStaff.map((s) => (
                                     <StaffOvertimeRow
