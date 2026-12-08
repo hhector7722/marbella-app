@@ -14,6 +14,7 @@ import { CashDenominationForm, CASH_COUNT_FORM_ID } from './CashDenominationForm
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { OvertimeCashConceptForm } from '@/components/cash/OvertimeCashConceptForm';
 import { CashCountFooter } from '@/components/cash/CashCountFooter';
 import { CashCountDateButton, formatCashCountDateInput } from '@/components/cash/CashCountDateButton';
 import type { Json, Tables } from '@/types/supabase';
@@ -73,18 +74,20 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
     const supabase = useMemo(() => createClient(), []);
     const [paymentDetail, setPaymentDetail] = useState<{
         movementId: string;
-        rows: Tables<'overtime_cash_payments'>[];
+        rows: Tables<'overtime_cash_payments'>[] | null;
     } | null>(null);
-    const overtimeMovementId = movement?.notes?.startsWith('Pago de horas extra · Semana del ') ? movement.id : null;
+    const candidateId = movement && (movement.original_type ?? movement.type) === 'OUT'
+        && !movement.tpv2_purchase_id ? movement.id : null;
     useEffect(() => {
-        if (!overtimeMovementId) return;
+        if (!candidateId) return;
         let active = true;
-        void supabase.from('overtime_cash_payments').select('*').eq('movement_id', overtimeMovementId)
+        void supabase.from('overtime_cash_payments').select('*').eq('movement_id', candidateId)
             .order('worker_name').then(({ data, error }) => {
-                if (active && !error) setPaymentDetail({ movementId: overtimeMovementId, rows: data ?? [] });
+                if (active) setPaymentDetail({ movementId: candidateId, rows: error ? null : data ?? [] });
             });
         return () => { active = false; };
-    }, [overtimeMovementId, supabase]);
+    }, [candidateId, supabase]);
+    const [editingConcept, setEditingConcept] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -99,6 +102,7 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
         setSyncedMovementKey(movementSyncKey);
         if (movement) {
             setIsEditing(false);
+            setEditingConcept(false);
             setIsDeleting(false);
             const d = movement.tpv2_purchase_occurred_at || movement.created_at
                 ? new Date(movement.tpv2_purchase_occurred_at ?? movement.created_at ?? '') : new Date();
@@ -120,9 +124,10 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
     // Compra conciliada: editar/eliminar su registro y recalcular el cierre
     // mediante la transacción RPC, nunca directamente el asiento contable.
     const isTpv2Purchase = Boolean(movement.tpv2_purchase_id);
-    const canEdit = !isSwap && !overtimeMovementId;
-    const overtimePayments = overtimeMovementId && paymentDetail?.movementId === overtimeMovementId
-        ? paymentDetail.rows : [];
+    const classification = candidateId && paymentDetail?.movementId === candidateId ? paymentDetail : null;
+    const overtimePayments = classification?.rows ?? [];
+    const overtimeMovementId = overtimePayments.length > 0 ? candidateId : null;
+    const canEdit = !isSwap && (!candidateId || classification?.rows?.length === 0);
 
     const breakdownValue = movement.breakdown ?? null;
     const breakdown = toCounts(breakdownValue);
@@ -333,7 +338,7 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
             title={detailTitle}
             subtitle="Detalle de movimiento"
             footer={
-                isDeleting ? (
+                editingConcept ? undefined : isDeleting ? (
                     <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-rose-100 bg-rose-50 p-3">
                         <div className="flex items-center gap-3">
                             <AlertTriangle className="text-rose-500" size={20} />
@@ -375,6 +380,12 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                         >
                             Eliminar
                         </Button>
+                        {overtimeMovementId && !editingConcept && (
+                            <Button type="button" variant="tertiary" instance="treasury-overtime-edit-concept"
+                                onClick={() => setEditingConcept(true)} disabled={isSaving}>
+                                Editar concepto
+                            </Button>
+                        )}
                         {canEdit && (
                             <Button
                                 type="button"
@@ -422,7 +433,18 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                         </div>
                     </div>
 
-                    {movement.notes && (
+                    {classification?.rows === null && (
+                        <p role="alert" className="text-sm">No se pudo comprobar el tipo de salida. Vuelve a abrir el movimiento.</p>
+                    )}
+                    {editingConcept && overtimeMovementId && (
+                        <OvertimeCashConceptForm movementId={overtimeMovementId} initialNotes={movement.notes ?? null}
+                            onCancel={() => setEditingConcept(false)}
+                            onSaved={() => {
+                                onClose();
+                                void onAfterMutation?.();
+                            }} />
+                    )}
+                    {movement.notes && !editingConcept && (
                         <div className="flex gap-3 p-4 bg-zinc-50 rounded-2xl border border-zinc-100">
                             <FileText size={18} className="text-zinc-400 shrink-0 mt-0.5" />
                             <div className="flex flex-col">

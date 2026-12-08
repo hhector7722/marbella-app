@@ -16,6 +16,7 @@ import { greedyCashBreakdown } from '@/lib/greedy-cash-breakdown';
 import { randomId } from '@/lib/random-id';
 import { firstGivenName } from '@/lib/utils';
 import { createClient } from '@/utils/supabase/client';
+import { OvertimeWeekCashMovements } from './OvertimeWeekCashMovements';
 
 type Worker = {
     id: string;
@@ -276,6 +277,7 @@ export function OvertimeWeekDetailModal({
                             </div>
                         ))}
                     </dl>
+                    <OvertimeWeekCashMovements key={weekStart} weekStart={weekStart} canEdit={canPay} />
                     <div data-element="overtime-workers">
                         {workers.map((worker) => (
                             <div key={worker.id} data-element="overtime-worker-row">
