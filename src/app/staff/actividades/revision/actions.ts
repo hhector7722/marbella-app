@@ -3,6 +3,7 @@
 import { createClient } from '@/utils/supabase/server';
 import { isMasterDashboardUser } from '@/lib/master-dashboard';
 import { PAVILION_ACTIVITIES_BUCKET } from '@/lib/pavilion-activities/ingest';
+import { getPavilionAdminClient } from '@/lib/pavilion-activities/recovery';
 import { parsePdf, type Occupation } from '@/lib/pavilion/parser';
 import { importOccupations, type ImportResult } from '@/lib/pavilion/importer';
 import { preMatchOccupations, type MatchResult } from '@/lib/pavilion/matching';
@@ -73,28 +74,7 @@ export interface ConfirmImportParams {
 export async function confirmImportAction(
   params: ConfirmImportParams,
 ): Promise<{ success: true; result: ImportResult } | { success: false; error: string }> {
-  try {
-    const supabase = await createClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    const email = session?.user?.email ?? '';
-    if (!session?.user) {
-      return { success: false, error: 'No autorizado' };
-    }
-    if (!isMasterDashboardUser(email)) {
-      return { success: false, error: 'Solo Hector puede gestionar la importación de actividades.' };
-    }
-
-    if (!params.date || !params.occupations?.length) {
-      return { success: false, error: 'No hay datos para importar.' };
-    }
-
-    const result = await importOccupations(supabase, params.occupations);
-
-    return { success: true, result };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Error al confirmar importación';
-    return { success: false, error: message };
-  }
+  return saveActivitiesAction(params);
 }
 
 export async function fetchVenuesAction(): Promise<
@@ -215,27 +195,20 @@ export async function saveActivitiesAction(
 ): Promise<{ success: true; result: ImportResult } | { success: false; error: string }> {
   try {
     const supabase = await createClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user || !isMasterDashboardUser(session.user.email ?? '')) {
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user || !isMasterDashboardUser(user.email)) {
       return { success: false, error: 'No autorizado' };
     }
 
-    if (!params.date || !params.occupations?.length) {
-      return { success: false, error: 'No hay datos para guardar. Agrega al menos una actividad.' };
+    if (!params.date || !params.occupations?.length ||
+        params.occupations.some((row) => row.date !== params.date)) {
+      return { success: false, error: 'Todas las ocupaciones deben pertenecer al día que estás guardando.' };
     }
 
-    // 1. Sustituir únicamente ocupaciones procedentes de PDF.
-    // No borrar los registros independientes de /reporte.
-    const { error: deleteError } = await supabase
-      .from('activity_occurrences')
-      .delete()
-      .eq('activity_date', params.date)
-      .eq('source_type', 'pdf');
-
-    if (deleteError) throw deleteError;
-
-    // 2. Import the new ones
-    const result = await importOccupations(supabase, params.occupations);
+    const result = await importOccupations(getPavilionAdminClient(), params.occupations);
+    if (!result.occurrencesInserted) {
+      return { success: false, error: 'No se encontró ninguna ocupación en las pistas P1 a P4.' };
+    }
 
     return { success: true, result };
   } catch (err) {
