@@ -70,8 +70,8 @@ El productor de ventas, tarjeta, pendiente y cobros es `get_closing_sales_breakd
 - Desde el detalle de una semana cerrada, «Crear salida» permite seleccionar trabajadores y pagar importes completos o parciales dentro de sus pendientes. Cada pago requiere su desglose exacto de billetes y monedas.
 - Una confirmación registra un único `OUT` en la caja operativa, con el total y el desglose agregado. `overtime_cash_payments` conserva la semana, el trabajador, el importe y las denominaciones de cada pago asociado. El movimiento y sus pagos se guardan en la misma transacción; el movimiento aplica las reglas habituales de saldo e inventario.
 - El detalle semanal descuenta los pagos de caja registrados del importe devengado. La marca manual de pagado sigue disponible para liquidaciones realizadas fuera de caja. El efectivo registrado no altera el cálculo de las horas ni el coste devengado.
-- El concepto de una salida ya guardada puede editarse desde «Salidas registradas» en el detalle semanal o desde el detalle de Movements. La asociación con horas extra se identifica por el movimiento en `overtime_cash_payments`, no por el texto del concepto. Editar el concepto no cambia el importe ni el reparto del pago.
-- Al eliminar la salida desde Movements se revierten sus efectos en caja y se retiran los pagos asociados del cómputo semanal. La corrección del importe o de las denominaciones requiere registrar de nuevo la salida con el reparto correcto.
+- Una salida guardada puede editarse desde «Salidas registradas» en el detalle semanal o desde el detalle de Movements: concepto, importe, denominaciones y trabajadores incluidos. La asociación se identifica por `overtime_cash_payments`, no por el concepto. Un único editor y una RPC transaccional sustituyen el reparto, recalculan el total y aplican la diferencia de efectivo sin cambiar el identificador, la fecha ni la caja original.
+- Al eliminar la salida desde Movements se revierten sus efectos en caja y se retiran los pagos asociados del cómputo semanal. Quitar el último pago desde el editor requiere confirmación y elimina la salida. Los pagos de otras salidas de esa semana permanecen intactos.
 
 ---
 

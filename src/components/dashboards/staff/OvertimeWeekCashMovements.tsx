@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { OvertimeCashConceptForm } from '@/components/cash/OvertimeCashConceptForm';
+import { OvertimeCashPaymentEditor } from '@/components/cash/OvertimeCashPaymentEditor';
 import { Button } from '@/components/ui/button';
 import { createClient } from '@/utils/supabase/client';
 import type { Tables } from '@/types/supabase';
@@ -10,7 +10,7 @@ type CashMovement = Pick<Tables<'treasury_log'>, 'id' | 'notes' | 'amount' | 'cr
 const euro = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 const date = new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeZone: 'Europe/Madrid' });
 
-export function OvertimeWeekCashMovements({ weekStart, canEdit }: { weekStart: string; canEdit: boolean }) {
+export function OvertimeWeekCashMovements({ weekStart, canEdit, onSaved }: { weekStart: string; canEdit: boolean; onSaved: () => void }) {
     const [movements, setMovements] = useState<CashMovement[] | null>(null);
     const [loadError, setLoadError] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -57,17 +57,14 @@ export function OvertimeWeekCashMovements({ weekStart, canEdit }: { weekStart: s
                             </p>
                         </div>
                         {canEdit && !editingId && (
-                            <Button instance="overtime-week-edit-cash-concept" type="button" variant="secondary"
-                                onClick={() => setEditingId(movement.id)}>Editar concepto</Button>
+                            <Button instance="overtime-week-edit-cash-payment" type="button" variant="secondary"
+                                onClick={() => setEditingId(movement.id)}>Editar salida</Button>
                         )}
                     </div>
                     {canEdit && editingId === movement.id && (
-                        <OvertimeCashConceptForm movementId={movement.id} initialNotes={movement.notes}
+                        <OvertimeCashPaymentEditor movementId={movement.id}
                             onCancel={() => setEditingId(null)}
-                            onSaved={(notes) => {
-                                setMovements((previous) => previous?.map((row) => row.id === movement.id ? { ...row, notes } : row) ?? null);
-                                setEditingId(null);
-                            }} />
+                            onSaved={onSaved} />
                     )}
                 </div>
             ))}

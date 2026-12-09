@@ -6686,6 +6686,14 @@ export type Database = {
         Returns: Json
       }
       get_my_employee_id: { Args: never; Returns: string }
+      get_overtime_cash_payment_editor: {
+        Args: { p_movement_id: string }
+        Returns: Json
+      }
+      edit_overtime_cash_payment: {
+        Args: { p_movement_id: string; p_payments: Json; p_concept: string; p_expected: Json }
+        Returns: string
+      }
       register_overtime_cash_payment: {
         Args: {
           p_movement_id: string

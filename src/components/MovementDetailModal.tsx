@@ -14,7 +14,7 @@ import { CashDenominationForm, CASH_COUNT_FORM_ID } from './CashDenominationForm
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { OvertimeCashConceptForm } from '@/components/cash/OvertimeCashConceptForm';
+import { OvertimeCashPaymentEditor } from '@/components/cash/OvertimeCashPaymentEditor';
 import { CashCountFooter } from '@/components/cash/CashCountFooter';
 import { CashCountDateButton, formatCashCountDateInput } from '@/components/cash/CashCountDateButton';
 import type { Json, Tables } from '@/types/supabase';
@@ -381,9 +381,9 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                             Eliminar
                         </Button>
                         {overtimeMovementId && !editingConcept && (
-                            <Button type="button" variant="tertiary" instance="treasury-overtime-edit-concept"
+                            <Button type="button" variant="tertiary" instance="treasury-overtime-edit-payment"
                                 onClick={() => setEditingConcept(true)} disabled={isSaving}>
-                                Editar concepto
+                                Editar salida
                             </Button>
                         )}
                         {canEdit && (
@@ -437,9 +437,10 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                         <p role="alert" className="text-sm">No se pudo comprobar el tipo de salida. Vuelve a abrir el movimiento.</p>
                     )}
                     {editingConcept && overtimeMovementId && (
-                        <OvertimeCashConceptForm movementId={overtimeMovementId} initialNotes={movement.notes ?? null}
+                        <OvertimeCashPaymentEditor movementId={overtimeMovementId}
                             onCancel={() => setEditingConcept(false)}
                             onSaved={() => {
+                                invalidateHomeOvertimeCache();
                                 onClose();
                                 void onAfterMutation?.();
                             }} />
