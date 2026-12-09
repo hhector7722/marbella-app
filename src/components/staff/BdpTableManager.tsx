@@ -168,9 +168,10 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
              const separateUnits=ids.length>1
              const unitLine=lines.find(item=>item.quantity===1)
              const decreaseLine=unitLine??line
-             const canDecrease=unitLine?canCancelLine(unitLine):extendedReady&&decreaseLine.details.length===0
+             const canDecrease=unitLine?canCancelLine(unitLine):extendedReady&&Number.isInteger(decreaseLine.quantity)&&decreaseLine.quantity>1&&decreaseLine.details.length===0
              const canRemove=separateUnits?cancelProductReady&&lines.every(item=>item.quantity===1&&item.printed===line.printed)&&ids.length<=30:canCancelLine(line)
-             const canIncrease=extendedReady&&line.details.length===0
+             const increaseLine=lines.find(item=>Number.isInteger(item.quantity)&&item.quantity>=1&&item.quantity<20&&item.details.length===0)
+             const canIncrease=extendedReady&&!!increaseLine
              const blocked=working||disabled||agentBusy
              return <div key={key} className={styles.quickRow}>
                <button type="button" data-bdp-row-toggle="" className={styles.manageLine} onClick={()=>setExpandedLine(old=>old===key?null:key)} aria-expanded={expanded} aria-label={'Acciones de '+name} data-element="bdp-account-line" data-order-state="sent" data-multiple={quantity>1} data-design-exception="surface:contenido de cuenta flotante sin tarjeta individual">
@@ -180,7 +181,7 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
                </button>
                {expanded&&<div className={styles.quickActions} data-bdp-quick-actions="" role="group" aria-label={'Acciones de '+name}>
                  <button type="button" title="Restar una unidad" aria-label="Restar una unidad" disabled={blocked||!canDecrease} onClick={()=>unitLine?start('cancel-line',unitLine):start('change-quantity',decreaseLine,-1)}><Minus size={18}/></button>
-                 <button type="button" title="Sumar una unidad" aria-label="Sumar una unidad" disabled={blocked||!canIncrease} onClick={()=>start('change-quantity',line,1)}><Plus size={18}/></button>
+                 <button type="button" title="Sumar una unidad" aria-label="Sumar una unidad" disabled={blocked||!canIncrease} onClick={()=>{if(increaseLine)start('change-quantity',increaseLine,1)}}><Plus size={18}/></button>
                  <button type="button" data-action="delete" title="Eliminar fila" aria-label="Eliminar fila" disabled={blocked||!canRemove} onClick={()=>separateUnits?start('cancel-product',line,undefined,ids):start('cancel-line',line)}><Trash2 size={17}/></button>
                  <button type="button" title="Los comentarios se añaden antes de enviar a BDP" aria-label="Añadir comentario (no disponible en productos enviados)" disabled><MessageSquarePlus size={18}/></button>
                  <button type="button" title="Los suplementos se añaden antes de enviar a BDP" aria-label="Añadir suplemento (no disponible en productos enviados)" disabled><CirclePlus size={18}/></button>
