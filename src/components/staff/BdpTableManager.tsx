@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useRef,useState,type ReactNode,type Dispatch,type SetStateAction} from 'react'
-import {ReceiptText,Trash2,RefreshCw,ArrowRightLeft} from 'lucide-react'
+import {ReceiptText,Trash2,ArrowRightLeft} from 'lucide-react'
 import {Modal} from '@/components/ui/modal'
 import {Button} from '@/components/ui/button'
 import type { MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
@@ -15,7 +15,7 @@ type Request={requestKey:string;tableNumber:number;operation:Operation;fingerpri
 type Job={status:'queued'|'executing'|'confirmed'|'rejected'|'expired'|'uncertain';table_number:number;result?:{detail?:string;inspection?:BdpAccountInspection}}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 
-export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshToken,refreshPending,draftRows,expandedLine,setExpandedLine,draftCount,draftTotal,draftStatus,draftNote,draftActions,sendAction,disabled,inspectReady,ready,cancelLinePilotReady,extendedReady,cancelProductReady,agentBusy,products,onInspection,onBusyChange}:{tableNumber:number;storageScope:string|null;open:boolean;onClose:()=>void;refreshToken:number;refreshPending:boolean;draftRows:ReactNode;expandedLine:string|null;setExpandedLine:Dispatch<SetStateAction<string|null>>;draftCount:number;draftTotal:number;draftStatus:ReactNode;draftNote:string;draftActions:ReactNode;sendAction:ReactNode;disabled:boolean;inspectReady:boolean;ready:boolean;cancelLinePilotReady:boolean;extendedReady:boolean;cancelProductReady:boolean;agentBusy:boolean;products:ReadonlyMap<number,MobileCatalogProduct>;onInspection:(value:BdpAccountInspection|null)=>void;onBusyChange:(value:boolean)=>void}){
+export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshToken,refreshPending,draftRows,expandedLine,setExpandedLine,draftCount,draftTotal,draftStatus,draftNote,draftActions,onClearDraft,draftAllowed,onCancellationChange,sendAction,disabled,inspectReady,ready,cancelLinePilotReady,extendedReady,cancelProductReady,agentBusy,products,onInspection,onBusyChange}:{tableNumber:number;storageScope:string|null;open:boolean;onClose:()=>void;refreshToken:number;refreshPending:boolean;draftRows:ReactNode;expandedLine:string|null;setExpandedLine:Dispatch<SetStateAction<string|null>>;draftCount:number;draftTotal:number;draftStatus:ReactNode;draftNote:string;draftActions:ReactNode;onClearDraft:()=>void;draftAllowed:boolean;onCancellationChange:(value:boolean)=>void;sendAction:ReactNode;disabled:boolean;inspectReady:boolean;ready:boolean;cancelLinePilotReady:boolean;extendedReady:boolean;cancelProductReady:boolean;agentBusy:boolean;products:ReadonlyMap<number,MobileCatalogProduct>;onInspection:(value:BdpAccountInspection|null)=>void;onBusyChange:(value:boolean)=>void}){
  const storageKey='marbella-bdp-management-'+(storageScope?storageScope+'-':'')+tableNumber
  const [view,setView]=useState<BdpAccountInspection|null>(null)
  const [pending,setPending]=useState<Request|null>(null)
@@ -60,15 +60,15 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
  const pilotCanCancel = cancelLinePilotReady && testLine?.plu === 1 && testLine.quantity === 1 && testLine.printed && testLine.details.length === 0 && testLine.total === 1.6 && view?.total === 1.6
  const cancellationReason = ready ? reason : 'Proba'
  const canCancelLine = (line?:Line) => ready || (pilotCanCancel && line?.id === testLine?.id)
- const start=(operation:Operation,line?:Line,delta?:1|-1,lineIds?:number[])=>{
+ const start=(operation:Operation,line?:Line,delta?:1|-1,lineIds?:number[],confirmCancellation=true)=>{
    if((operation==='inspect'?(!inspectReady||agentBusy):operation==='cancel-line'?!canCancelLine(line):!ready)||inflight.current||pendingRef.current)return
    if(operation!=='inspect'){
       if(!view||!view.lines.length)return
       if(operation==='cancel-product'&&!cancelProductReady)return
       if(['change-quantity','transfer-line','print-account'].includes(operation)&&!extendedReady)return
       if(operation==='transfer-line'&&(!destinationView||!line||destinationView.table!==Number(destination)||!view.lines.some(x=>x.id===line.id&&JSON.stringify(x)===JSON.stringify(line)))){setError('La línea ha cambiado. Selecciona de nuevo el producto.');setTransferLine(null);setDestinationView(null);return}
-      const msg=operation==='cancel-all'?'¿Anular TODOS los productos de la mesa '+tableNumber+' por '+reason+'? BDP registrará las anulaciones.':operation==='cancel-product'?'¿Eliminar todas las unidades de '+line?.name+' por '+cancellationReason+'?':operation==='cancel-line'?'¿Anular '+line?.quantity+' × '+line?.name+' por '+cancellationReason+'?':operation==='change-quantity'?'¿Cambiar '+line?.name+' a '+((line?.quantity??0)+(delta??0))+' unidades?':operation==='transfer-line'?'¿Traspasar '+line?.quantity+' × '+line?.name+' a la mesa '+destination+'?':'¿Solicitar el comprobante de la mesa '+tableNumber+' a BDP?'
-      if(!['cancel-product','cancel-line','change-quantity'].includes(operation)&&!window.confirm(msg))return
+      const msg=operation==='cancel-all'?'¿Eliminar toda la comanda de la mesa '+tableNumber+'? Se anularán los productos enviados en BDP por '+reason+(draftCount>0?' y se borrarán los pendientes':'')+'.':operation==='cancel-product'?'¿Eliminar todas las unidades de '+line?.name+' por '+cancellationReason+'?':operation==='cancel-line'?'¿Anular '+line?.quantity+' × '+line?.name+' por '+cancellationReason+'?':operation==='change-quantity'?'¿Cambiar '+line?.name+' a '+((line?.quantity??0)+(delta??0))+' unidades?':operation==='transfer-line'?'¿Traspasar '+line?.quantity+' × '+line?.name+' a la mesa '+destination+'?':'¿Solicitar el comprobante de la mesa '+tableNumber+' a BDP?'
+      if(operation!=='change-quantity'&&(operation!=='cancel-line'||confirmCancellation)&&!window.confirm(msg))return
    }
    setJob(null)
    const next:Request={requestKey:crypto.randomUUID(),tableNumber,operation,...(operation!=='inspect'?{fingerprint:view!.fingerprint}:{}),...(operation==='cancel-all'||operation==='cancel-line'||operation==='cancel-product'?{reason:cancellationReason}:{}),...(line?{lineId:line.id}:{}),...(lineIds?{lineIds}:{}),...(operation==='change-quantity'?{delta,printChange}:{}),...(operation==='transfer-line'?{destination:Number(destination),destinationFingerprint:destinationView!.view.fingerprint}:{})}
@@ -122,6 +122,10 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
    if(job.status==='confirmed'){
       handled.current=pending.requestKey
       if(!job.result?.inspection){setError('BDP no devolvió el estado de la mesa. Consulta de nuevo.');setView(null)}else if(pending.operation==='inspect'&&pending.tableNumber!==tableNumber){setDestinationView({table:pending.tableNumber,view:job.result.inspection});setDestination(String(pending.tableNumber));setError('')}else{setView(job.result.inspection);setError('');setTransferLine(null);setDestinationView(null);setDestination('')}
+      if(pending.operation==='cancel-all'&&job.result?.inspection){
+        if(job.result.inspection.lines.length===0)onClearDraft()
+        else setError('La cuenta no ha quedado vacía en BDP; se conservan los productos pendientes.')
+      }
       clear()
    }else if(job.status==='rejected'||job.status==='expired'){
       handled.current=pending.requestKey;setError(job.result?.detail??'Operación no ejecutada');setView(null);clear()
@@ -132,6 +136,13 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
  const productGroups=groupBdpAccountLines(view?.lines??[])
  const closeLine=()=>{setTransferLine(null);setDestinationView(null);setDestination('')}
  const working=!!pending||sending
+ useEffect(()=>onCancellationChange(pending?.operation==='cancel-all'),[pending,onCancellationChange])
+ const canDeleteAccount=!working&&!disabled&&!agentBusy&&(view?.lines.length?ready:draftAllowed&&draftCount>0)
+ const deleteAccount=()=>{
+   if(!canDeleteAccount)return
+   if(view?.lines.length){start('cancel-all');return}
+   if(window.confirm(view?'¿Eliminar toda la comanda pendiente de la mesa '+tableNumber+'?':'¿Eliminar los productos pendientes? No se modificará la cuenta en BDP porque no se ha podido consultar.'))onClearDraft()
+ }
  useEffect(()=>onInspection(view),[view,onInspection])
  useEffect(()=>onBusyChange(working),[working,onBusyChange])
  return <>
@@ -143,10 +154,9 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
      variant="amplify"
      instance="bdp-table-management"
      hideHeaderDivider
-     headerTrailing={<>{draftActions}<button type="button" className={styles.manageHeaderRefresh} title="Actualizar cuenta" aria-label="Actualizar cuenta" disabled={working||disabled||agentBusy||!inspectReady} onClick={()=>start('inspect')}><RefreshCw size={17}/></button></>}
+     headerTrailing={<>{draftActions}<button type="button" className={`${styles.manageHeaderRefresh} ${styles.headerDelete}`} title="Eliminar comanda" aria-label="Eliminar comanda" disabled={!canDeleteAccount} onClick={deleteAccount}><Trash2 size={17}/></button></>}
      footer={<div className={styles.manageFooter} data-element="bdp-account-footer">
-       <div><span>Total</span><strong>{view?money(view.total+draftTotal):'—'}</strong>{!view&&draftCount>0&&<small>({money(draftTotal)} pendientes)</small>}</div>
-       {view&&view.lines.length>0&&ready&&<button type="button" className={styles.manageCancelAccount} disabled={working} onClick={()=>start('cancel-all')}>Anular cuenta</button>}
+       <div><span>Total</span><strong>{view?money(view.total+draftTotal):draftCount>0?money(draftTotal):'…'}</strong>{!view&&draftCount>0&&<small>(pendiente)</small>}</div>
        {sendAction}
      </div>}
    >
@@ -183,7 +193,7 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
                {expanded&&<div className={styles.quickActions} data-bdp-quick-actions="" role="group" aria-label={'Acciones de '+name}>
                  <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" title="Los suplementos se añaden antes de enviar a BDP" aria-label="Añadir suplemento (no disponible en productos enviados)" disabled><span>Suplemento</span></button>
                  <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" title="Los comentarios se añaden antes de enviar a BDP" aria-label="Añadir comentario (no disponible en productos enviados)" disabled><span>Comentario</span></button>
-                 <button type="button" title="Restar una unidad" aria-label="Restar una unidad" disabled={blocked||!canDecrease} data-action="decrease" onClick={()=>{if(quantity===1&&!window.confirm('¿Eliminar la última unidad de '+name+'?'))return;unitLine?start('cancel-line',unitLine):start('change-quantity',decreaseLine,-1)}}><span aria-hidden="true">−</span></button>
+                 <button type="button" title="Restar una unidad" aria-label="Restar una unidad" disabled={blocked||!canDecrease} data-action="decrease" onClick={()=>{unitLine?start('cancel-line',unitLine,undefined,undefined,quantity===1):start('change-quantity',decreaseLine,-1)}}><span aria-hidden="true">−</span></button>
                  <button type="button" title="Sumar una unidad" aria-label="Sumar una unidad" disabled={blocked||!canIncrease} data-action="increase" onClick={()=>{if(increaseLine)start('change-quantity',increaseLine,1)}}><span aria-hidden="true">+</span></button>
                  {extendedReady&&<button type="button" title="Traspasar producto" aria-label="Traspasar producto" disabled={blocked} onClick={()=>{setTransferLine(line);setDestination('');setDestinationView(null)}}><ArrowRightLeft size={17}/></button>}
                </div>}

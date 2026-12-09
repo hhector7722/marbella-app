@@ -768,37 +768,40 @@ button.orderHeading:focus-visible {
 .quickRow{min-width:0;width:100%}
 .quickRow>.manageLine{width:100%;text-align:left}
 .quickActions{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px;padding:2px 0 4px;flex-wrap:nowrap}
-.quickActions>button{--bdp-key-fill:#34556c;--bdp-key-top:#496b81;--bdp-key-bottom:#29485e;position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;min-height:var(--tactil-minimo);padding:0 3px;border:0;border-radius:999px;color:#fff;background:transparent;box-shadow:none;cursor:pointer;font-size:clamp(10px,2.9vw,12px);font-weight:600;white-space:nowrap;touch-action:manipulation;transition:transform 140ms cubic-bezier(.2,.8,.2,1)}
-.quickActions>button::before{content:'';position:absolute;z-index:-1;inset:50% 0 auto;height:30px;transform:translateY(-50%);border-radius:inherit;background-color:var(--bdp-key-fill);background-image:linear-gradient(180deg,var(--bdp-key-top),var(--bdp-key-bottom));box-shadow:inset 0 1px 0 rgb(255 255 255 / .4),0 0 0 1px rgb(24 24 27 / .35),0 1px 2px rgb(0 0 0 / .35);pointer-events:none}
+:is(.quickActions>button,.commentChips>button,.headerComment){--bdp-key-fill:#34556c;--bdp-key-top:#496b81;--bdp-key-bottom:#29485e;position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;min-height:var(--tactil-minimo);padding:0 3px;border:0;border-radius:999px;color:#fff;background:transparent;box-shadow:none;cursor:pointer;font-size:clamp(10px,2.9vw,12px);font-weight:600;white-space:nowrap;touch-action:manipulation;transition:transform 140ms cubic-bezier(.2,.8,.2,1)}
+:is(.quickActions>button,.commentChips>button,.headerComment)::before{content:'';position:absolute;z-index:-1;inset:50% 0 auto;height:30px;transform:translateY(-50%);border-radius:inherit;background-color:var(--bdp-key-fill);background-image:linear-gradient(180deg,var(--bdp-key-top),var(--bdp-key-bottom));box-shadow:inset 0 1px 0 rgb(255 255 255 / .4),0 0 0 1px rgb(24 24 27 / .35),0 1px 2px rgb(0 0 0 / .35);pointer-events:none}
 .quickActions>button:not([data-action]){flex:2.35 1 0}
 .quickActions>button:has(>svg){flex:1 1 0}
 .quickActions>button>svg{flex-shrink:0;width:16px;height:16px}
 .quickActions>button>span{min-width:0}
 .quickActions>button[data-action='decrease']{--bdp-key-fill:#bf4148;--bdp-key-top:#d65a60;--bdp-key-bottom:#ad343e;font-size:22px;font-weight:600;line-height:1}
 .quickActions>button[data-action='increase']{--bdp-key-fill:#22824d;--bdp-key-top:#359b64;--bdp-key-bottom:#1b7042;font-size:22px;font-weight:600;line-height:1}
-.quickActions>button:hover:not(:disabled)::before{filter:brightness(1.07)}
-.quickActions>button:active:not(:disabled){transform:scale(.95)}
-.quickActions>button:disabled{opacity:.42;cursor:default}
-.quickActions>button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+:is(.quickActions>button,.commentChips>button,.headerComment):hover:not(:disabled)::before{filter:brightness(1.07)}
+:is(.quickActions>button,.commentChips>button,.headerComment):active:not(:disabled){transform:scale(.95)}
+:is(.quickActions>button,.commentChips>button,.headerComment):disabled{opacity:.42;cursor:default}
+:is(.quickActions>button,.commentChips>button,.headerComment):focus-visible{outline:2px solid currentColor;outline-offset:1px}
 @media(max-width:359px){.quickActions{gap:4px}.quickActions>button{padding-inline:2px;font-size:10px}.quickActions>button[data-action]{font-size:20px}.quickActions>button>svg{width:13px;height:13px}}
 @media(prefers-reduced-motion:reduce){.quickActions>button{transition:none}.quickActions>button:active:not(:disabled){transform:none}}
 .quickModifierEditor{display:flex;flex-direction:column;gap:10px;color:var(--color-texto-invertido);font-size:13px}
 .quickModifierEditor .modifierInput,.quickModifierEditor select{color:inherit;background:rgb(255 255 255 / .09);border:1px solid rgb(255 255 255 / .25);border-radius:8px;padding:8px}
 .quickModifierEditor select option{color:#173a50;background:#fff}
 .quickModifierEditor .modifierInput::placeholder{color:rgb(255 255 255 / .65)}
-.quickModifierEditor .commentChips>button{color:inherit;border-color:rgb(255 255 255 / .25)}
-.quickModifierEditor .commentChips>button[aria-pressed='true']{background:#dcefe1;color:#215c3d}
+ .quickModifierEditor .commentChips{gap:6px;margin-bottom:0}
+.quickModifierEditor .commentChips>button,.headerComment{flex:0 0 auto;padding-inline:12px;min-width:0;background:transparent;color:#fff;border:0}
+.quickModifierEditor .commentChips>button[aria-pressed='true']{--bdp-key-fill:#22824d;--bdp-key-top:#359b64;--bdp-key-bottom:#1b7042;background:transparent;color:#fff;border:0}
+.headerComment{margin-inline:2px;min-height:var(--modal-header-height)}
+.headerDelete,.headerDelete>svg{color:#ef5350;stroke:#ef5350}
 .quickModifierEditor .plateNotice{color:rgb(255 255 255 / .75)}
 
 /* The photo remains an add target after the first unit; +/- controls are siblings. */
 .imageTap{position:absolute;inset:0;z-index:1;border:0;border-radius:inherit;background:transparent;cursor:pointer;touch-action:manipulation}
 .imageTap:disabled{cursor:default}
 .imageTap:focus-visible{outline:2px solid #22824d;outline-offset:-2px}
-.addedFeedback{position:absolute;inset:0;z-index:3;pointer-events:none;border:1px solid rgb(34 130 77 / .9);border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(34 130 77 / .12),inset 0 0 12px rgb(34 130 77 / .06);animation:bdpAddedOutline 540ms both}
-.addedFeedback>span{position:absolute;right:6px;top:6px;display:grid;place-items:center;color:#fff;background:#22824d;border:1px solid rgb(255 255 255 / .22);border-radius:999px;padding:4px 8px;font-size:12px;font-weight:700;line-height:1;letter-spacing:-.25px;box-shadow:0 2px 6px rgb(18 70 40 / .18);transform-origin:90% 15%;animation:bdpAddedBadge 540ms both}
-@keyframes bdpAddedOutline{0%{opacity:0;animation-timing-function:cubic-bezier(.16,1,.3,1)}26%{opacity:1}54%{opacity:.82;animation-timing-function:ease-out}100%{opacity:0}}
-@keyframes bdpAddedBadge{0%{transform:translate(1px,2px) scale(.8);opacity:0;animation-timing-function:cubic-bezier(.16,1,.3,1)}26%{transform:translate(0,0) scale(1);opacity:1}54%{transform:translate(0,0) scale(1);opacity:1;animation-timing-function:ease-out}100%{transform:translate(0,-3px) scale(.96);opacity:0}}
-@media(prefers-reduced-motion:reduce){.addedFeedback>span{animation:bdpAddedOutline 540ms linear both}}
+.addedFeedback{position:absolute;inset:0;z-index:3;pointer-events:none;border:1px solid rgb(34 130 77 / .9);border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(34 130 77 / .12),inset 0 0 12px rgb(34 130 77 / .06);animation:bdpAddedOutline 1150ms both}
+.addedFeedback>span{position:absolute;right:6px;top:6px;display:grid;place-items:center;color:#fff;background:#22824d;border:1px solid rgb(255 255 255 / .22);border-radius:999px;padding:4px 8px;font-size:12px;font-weight:700;line-height:1;letter-spacing:-.25px;box-shadow:0 2px 6px rgb(18 70 40 / .18);transform-origin:90% 15%;animation:bdpAddedBadge 1150ms both}
+@keyframes bdpAddedOutline{0%{opacity:0;animation-timing-function:cubic-bezier(.16,1,.3,1)}12%{opacity:1}74%{opacity:1;animation-timing-function:ease-out}100%{opacity:0}}
+@keyframes bdpAddedBadge{0%{transform:translate(1px,2px) scale(.8);opacity:0;animation-timing-function:cubic-bezier(.16,1,.3,1)}12%{transform:translate(0,0) scale(1);opacity:1}74%{transform:translate(0,0) scale(1);opacity:1;animation-timing-function:ease-out}100%{transform:translate(0,-3px) scale(.96);opacity:0}}
+@media(prefers-reduced-motion:reduce){.addedFeedback>span{animation:bdpAddedOutline 1150ms linear both}}
 
 /* Direct native switch hit target on the compact iOS add buttons only. */
 .hapticControl{position:relative;display:grid;min-width:0;height:var(--bdp-control-row-height);border-radius:6px;pointer-events:auto}
@@ -835,3 +838,12 @@ button.orderHeading:focus-visible {
 .iosCardHaptic{border-radius:8px}
 .hapticModalControl{position:relative;display:grid;min-width:0}
 .hapticModalControl>button{width:100%}
+
+/* Green premium action surface, local to the BDP ordering controls. */
+:is(.controls > button, .controls > .hapticControl > button)[data-action='add'],.premiumPortion {
+  background: linear-gradient(180deg,#359b64,#1b7042);
+  border:1px solid rgb(25 91 55 / .75);
+  border-radius:999px;
+  color:#fff;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .42),inset 0 -1px 0 rgb(0 0 0 / .18),0 1px 2px rgb(0 0 0 / .30);
+}

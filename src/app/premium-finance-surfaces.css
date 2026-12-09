@@ -372,7 +372,7 @@
 
 /* Cuenta BDP: mismo degradado del widget Ventas de inicio, no el satinado
    de sus modales de detalle. Una sola superficie continua, sin juntas. */
-[data-component='Modal'][data-instance='bdp-table-management'] > [data-element='frame']
+[data-component='Modal']:is([data-instance='bdp-table-management'],[data-instance='bdp-general-note'],[data-instance='bdp-line-editor'],[data-instance='bdp-extra-target']) > [data-element='frame']
   [role='dialog'] > [data-element='container'] {
   background: var(--ventas-home-main) !important;
   border: 1px solid rgb(135 193 235 / .49);
@@ -385,9 +385,31 @@
     0 2px 4px rgb(2 10 24 / .34),
     0 10px 23px rgb(1 10 26 / .27);
 }
-[data-component='Modal'][data-instance='bdp-table-management'] [data-element='container']
+[data-component='Modal']:is([data-instance='bdp-table-management'],[data-instance='bdp-general-note'],[data-instance='bdp-line-editor'],[data-instance='bdp-extra-target']) [data-element='container']
   > :is([data-element='header'], [data-element='body'], [data-element='footer']) {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
+}
+
+/* Keep the account title inside its header and give BDP send/add the green premium key. */
+[data-component='Modal'][data-instance='bdp-table-management'] [data-element='heading'] {
+  align-items:center;
+  min-height:0;
+}
+[data-component='Modal'][data-instance='bdp-table-management'] [data-element='heading'] > h2 {
+  margin:0;
+  padding-block:3px;
+  line-height:1.35 !important;
+  max-height:none;
+}
+[data-component='Button']:is([data-instance='bdp-order-send'],[data-instance='bdp-account-send'],[data-instance='bdp-plato-confirm']) {
+  background:linear-gradient(180deg,#359b64,#1b7042) !important;
+  color:#fff !important;
+  border:1px solid rgb(30 94 58 / .85) !important;
+  border-radius:999px !important;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .42),inset 0 -1px 0 rgb(0 0 0 / .18),0 0 0 1px rgb(0 0 0 / .22),0 2px 3px rgb(0 0 0 / .28) !important;
+}
+[data-component='Button']:is([data-instance='bdp-order-send'],[data-instance='bdp-account-send'],[data-instance='bdp-plato-confirm']):disabled {
+  opacity:.55;
 }
