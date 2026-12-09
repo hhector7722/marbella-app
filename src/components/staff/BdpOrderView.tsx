@@ -116,7 +116,19 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
       const delta=quantity-(before.get(plu)??0)
       if(delta>0)changes[plu]={key:++feedbackSequence.current,delta}
     }
-    if(Object.keys(changes).length)setAddedFeedback(old=>({...old,...changes}))
+    if(!Object.keys(changes).length)return
+    setAddedFeedback(old=>({...old,...changes}))
+    // Feedback only for committed increases, never for rejected taps or decrements.
+    try{if(typeof navigator.vibrate==='function')navigator.vibrate(35)}catch{/* optional device support */}
+    if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      for(const plu of Object.keys(changes)){
+        const card=productViewport.current?.querySelector<HTMLElement>('[data-bdp-product-id="'+plu+'"]')
+        if(typeof card?.animate==='function')card.animate(
+          [{transform:'scale(1)'},{transform:'scale(1.045)',offset:.38},{transform:'scale(1)'}],
+          {duration:220,easing:'ease-in-out'}
+        )
+      }
+    }
   },[items])
   useEffect(()=>{
     if(!accountOpen){setExpandedLine(null);return}
@@ -134,7 +146,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
       const raw=localStorage.getItem(storageKey)
       if(raw){
         const value=JSON.parse(raw) as Stored
-        if(value.requestKey&&Array.isArray(value.items)){setItems(value.items);setRequestKey(value.requestKey);setGeneralNote(value.generalNote??'')}
+        if(value.requestKey&&Array.isArray(value.items)){previousFeedbackItems.current=value.items;setItems(value.items);setRequestKey(value.requestKey);setGeneralNote(value.generalNote??'')}
       }
     }catch{}
   },[storageKey])
@@ -452,7 +464,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
                   const unavailable=!(Number(p.precio_base)>0)
                   const feedback=addedFeedback[p.id]
-                  return <div key={p.id} className={styles.saleCard}>
+                  return <div key={p.id} className={styles.saleCard} data-bdp-product-id={p.id} style={feedback?{zIndex:4}:undefined}>
                     {quantity===0&&<button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>}
                     <div className={styles.photo}>
                       <div className={styles.imageFrame}>
@@ -468,7 +480,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                           <button type="button" data-action="increment" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir una unidad de '+p.nombre}>+</button>
                         </>}
                       </div>
-                      {feedback&&<div key={feedback.key} className={styles.addedFeedback} aria-hidden="true" onAnimationEnd={event=>{if(event.target!==event.currentTarget)return;setAddedFeedback(old=>{if(old[p.id]?.key!==feedback.key)return old;const next={...old};delete next[p.id];return next})}}><span>+{feedback.delta}</span></div>}
+                      {feedback&&<div key={feedback.key} className={styles.addedFeedback} aria-hidden="true" onAnimationEnd={event=>{if(event.target!==event.currentTarget)return;setAddedFeedback(old=>{if(old[p.id]?.key!==feedback.key)return old;const next={...old};delete next[p.id];return next})}}><span style={{backgroundColor:'#22824d',color:'#ffffff'}}>+{feedback.delta}</span></div>}
                     </div>
                     <div className={styles.info}>
                       <p className={styles.name} title={displayName(p)}>{displayName(p)}</p>
