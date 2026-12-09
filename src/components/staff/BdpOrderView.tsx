@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, splitHandyNotes } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
@@ -31,6 +31,16 @@ type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
 
+// A real tap on the label forwards a trusted click to WebKit's native switch.
+ // Keep the switch out of the touch/scroll surface; the visible button retains keyboard access.
+function IosAddHaptic({onAdd,overlayClass}:{onAdd:()=>void;overlayClass?:string}){
+  const id=useId()
+  return <>
+    <input id={id} type="checkbox" {...{switch:''}} tabIndex={-1} aria-hidden="true" className={styles.iosHapticSwitch} onChange={event=>{if(event.nativeEvent.isTrusted)onAdd()}}/>
+    <label htmlFor={id} aria-hidden="true" className={overlayClass?overlayClass+' '+styles.iosHapticLabel:styles.iosHapticLabel}/>
+  </>
+}
+
 export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoading,catalogError,onRetryCatalog}:{tableNumber:number;storageScope:string|null;onBack:()=>void;catalog:MobileCatalog|null;catalogLoading:boolean;catalogError:string;onRetryCatalog:()=>void}){
   const storageKey='marbella-bdp-order-'+(storageScope?storageScope+'-':'')+tableNumber
   const products=catalog?.products??[]
@@ -39,6 +49,11 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const [category,setCategory]=useState<string|null>(null)
   const [child,setChild]=useState<string|null>(null)
   const [items,setItems]=useState<Line[]>([])
+  const [iosHaptic,setIosHaptic]=useState(false)
+  useEffect(()=>{
+    const version=navigator.userAgent.match(/iPhone OS (\d+)[_.]/)
+    setIosHaptic(!!version&&Number(version[1])>=18&&typeof navigator.vibrate!=='function')
+  },[])
   const previousFeedbackItems=useRef<Line[]>([])
   const feedbackSequence=useRef(0)
   const feedbackAnimations=useRef(new Map<number,Animation>())
@@ -492,20 +507,22 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
                   const unavailable=!(Number(p.precio_base)>0)
                   const feedback=addedFeedback[p.id]
+                  const iosDirectAdd=iosHaptic&&!locked&&!unavailable&&units<20&&p.id!==BDP_MARBELLA_PLU&&!extraIds.has(p.id)&&!(Number(p.medio_price)>0)
+                  const addOne=()=>selectPortion(p,1)
                   return <div key={p.id} className={styles.saleCard} data-bdp-product-id={p.id} style={feedback?{zIndex:4}:undefined}>
-                    {quantity===0&&<button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>}
+                    {quantity===0&&<><button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={addOne} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.productTap}/>}</>}
                     <div className={styles.photo}>
                       <div className={styles.imageFrame}>
                         <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
-                        {quantity>0&&<button type="button" className={styles.imageTap} disabled={locked||unavailable} aria-label={'Añadir una unidad de '+displayName(p)+' desde la imagen'} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la imagen permite añadir unidades"/>}
+                        {quantity>0&&<><button type="button" className={styles.imageTap} disabled={locked||unavailable} aria-label={'Añadir una unidad de '+displayName(p)+' desde la imagen'} onClick={addOne} data-design-exception="native-business-button:la imagen permite añadir unidades"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.imageTap}/>}</>}
                       </div>
                       <div data-design-exception="tactil:controles secundarios compactos" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
-                        {quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>:<>
+                        {quantity===0?<span className={styles.hapticControl}><button type="button" data-action="add" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>:<>
                           <button type="button" data-action="remove" disabled={locked||unavailable} onClick={()=>selectPortion(p,-1)} aria-label={'Quitar una unidad de '+p.nombre}>−</button>
                           <span className={styles.quantity} aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>
-                          <button type="button" data-action="increment" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir una unidad de '+p.nombre}>+</button>
+                          <span className={styles.hapticControl}><button type="button" data-action="increment" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir una unidad de '+p.nombre}>+</button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>
                         </>}
                       </div>
                       {feedback&&<div key={feedback.key} className={styles.addedFeedback} aria-hidden="true" onAnimationEnd={event=>{if(event.target!==event.currentTarget)return;setAddedFeedback(old=>{if(old[p.id]?.key!==feedback.key)return old;const next={...old};delete next[p.id];return next})}}><span style={{backgroundColor:'#22824d',color:'#ffffff'}}>+{feedback.delta}</span></div>}
