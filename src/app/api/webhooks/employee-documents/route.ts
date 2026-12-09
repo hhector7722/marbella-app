@@ -92,7 +92,10 @@ export async function POST(request: Request) {
         const folder = tipo === 'contrato' ? 'contratos' : 'comunicados';
         const prefix = profile.id + '/' + folder + '/';
         const path = prefix + hash + '.pdf';
-        const id = deterministicId(path);
+        const { data: existingPath, error: existingPathError } = await supabase.from('employee_documents')
+            .select('id').eq('user_id', profile.id).eq('tipo', tipo).eq('storage_path', path).limit(1).maybeSingle();
+        if (existingPathError) return errorResponse('Fallo comprobando la huella del documento', 500);
+        const id = existingPath?.id ?? deterministicId(path);
         const bucket = supabase.storage.from('employee-documents');
 
         // Reuse manually uploaded identical files when the original name also matches.

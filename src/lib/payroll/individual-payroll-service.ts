@@ -3,6 +3,33 @@ import { type SupabaseClient } from '@supabase/supabase-js';
 // @ts-ignore
 import PDFParser from 'pdf2json';
 
+function normalizedDocumentText(text: string): string {
+    return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function isEmploymentNotice(filename: string, documentText: string): boolean {
+    const name = normalizedDocumentText(filename.replace(/[_-]/g, ' '));
+    const text = normalizedDocumentText(documentText);
+    const noticeTitle = /^(?:alta|baja|baixa)\b|\b(?:finiquito|liquidacion adicional|liquidacio addicional|liquidacion complementaria)\b/;
+    const settlement = /\b(?:documento (?:de )?(?:saldo y )?finiquito|liquidacion (?:adicional|complementaria)|liquidacio (?:addicional|complementaria))\b/;
+    const registration = /\b(?:reconocer (?:el alta|la baja)|(?:resolucion|justificante|solicitud|comunicacion) (?:sobre |de |del )?(?:reconocimiento de )?(?:alta|baja))\b/;
+    return noticeTitle.test(name) || settlement.test(text) ||
+        (registration.test(text) && /\btesoreria general de la seguridad social\b/.test(text));
+}
+
+async function extractEmbeddedText(pdfBuffer: Buffer): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const pdfParser = new PDFParser(null, true);
+        pdfParser.on('pdfParser_dataError', reject);
+        pdfParser.on('pdfParser_dataReady', () => {
+            const text = pdfParser.getRawTextContent();
+            try { resolve(decodeURIComponent(text)); }
+            catch { resolve(text); }
+        });
+        pdfParser.parseBuffer(pdfBuffer);
+    });
+}
+
 export function isValidDNI(dni: string): boolean {
     const validChars = 'TRWAGMYFPDXBNJZSQVHLCKE';
     const regex = /^[XYZ]?\d{7,8}[A-Z]$/i;
@@ -46,17 +73,13 @@ export async function processIndividualPayroll(
             if (isValidDNI(clean)) resolvedDni = clean;
         }
 
-        if (!resolvedDni) {
-            const textContent = await new Promise<string>((resolve, reject) => {
-                const pdfParser = new PDFParser(null as any, 1 as any);
-                pdfParser.on("pdfParser_dataError", (errData: any) => reject(new Error(errData.parserError)));
-                pdfParser.on("pdfParser_dataReady", () => {
-                    try { resolve(decodeURIComponent(pdfParser.getRawTextContent())); }
-                    catch (e) { resolve(pdfParser.getRawTextContent()); }
-                });
-                pdfParser.parseBuffer(pdfBuffer);
-            });
+        // Check the PDF even when the sender already supplied an OCR-derived DNI.
+        const textContent = await extractEmbeddedText(pdfBuffer).catch(() => '');
+        if (isEmploymentNotice(filename, textContent)) {
+            return { success: false, error: 'Documento laboral no salarial: corresponde a Comunicados' };
+        }
 
+        if (!resolvedDni) {
             // Regex Evolucionado: Captura sin límites de palabra, acepta guiones, puntos, espacios y ceros extra
             const dniRegex = /(?:[XYZ][- \.]?[0-9]{7,8}[- \.]?[A-Z]|[0-9]{7,8}[- \.]?[A-Z])/gi;
             const potentialMatches = textContent.match(dniRegex) || [];
