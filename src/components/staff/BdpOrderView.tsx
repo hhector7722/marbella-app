@@ -399,9 +399,9 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
       {expanded&&<div className={styles.quickActions} data-bdp-quick-actions="" role="group" aria-label={'Acciones de '+name}>
         <button type="button" aria-label="Restar una unidad" title="Restar una unidad" disabled={locked} onClick={()=>decreaseDraftLine(lineKey(line))}><Minus size={18}/></button>
         <button type="button" aria-label="Sumar una unidad" title={canIncrementDraftLine(line)?'Sumar una unidad':'No se puede aumentar esta línea con los límites de envío de BDP'} disabled={locked||!canIncrementDraftLine(line)} onClick={()=>incrementDraftLine(lineKey(line))}><Plus size={18}/></button>
-        <button type="button" data-action="delete" aria-label="Eliminar fila" title="Eliminar fila" disabled={locked} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>
-        <button type="button" aria-label="Añadir comentario" title="Añadir comentario" disabled={locked} onClick={()=>openLineEditor(line,'comment')}><MessageSquarePlus size={18}/></button>
-        <button type="button" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked} onClick={()=>openLineEditor(line,'supplement')}><CirclePlus size={18}/></button>
+        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" data-action="delete" aria-label="Eliminar fila" title="Eliminar fila" disabled={locked} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>
+        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir comentario" title="Añadir comentario" disabled={locked} onClick={()=>openLineEditor(line,'comment')}><MessageSquarePlus size={18}/></button>
+        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked} onClick={()=>openLineEditor(line,'supplement')}><CirclePlus size={18}/></button>
       </div>}
     </div>
   })
