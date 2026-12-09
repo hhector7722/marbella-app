@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Layers3, List, Loader2, RefreshCw } from 'lucide-react';
 import { UsageDeviceIcon } from '@/components/usage/UsageDeviceIcon';
 import { serializeProfileIdsForUrl } from '@/lib/usage/filters';
-import type { UsageDashboardFilters, UsageSessionEvent, UsageTimelineCounts, UsageTimelinePage } from '@/lib/usage/queries';
+import type { UsageDashboardFilters, UsageSessionEvent, UsageTimelineCounts, UsageTimelinePage, UsageUserSummary, UsageAggregates } from '@/lib/usage/queries';
 
 type Device = 'all' | 'smartphone' | 'desktop' | 'tablet' | 'unknown';
 type View = 'timeline' | 'sessions';
@@ -154,11 +154,12 @@ function DeviceChip({ device }: { device: Device }) {
   );
 }
 
-export function UsageSessionExplorer({ filters }: { filters: UsageDashboardFilters }) {
+export function UsageSessionExplorer({ filters, onSummaries }: { filters: UsageDashboardFilters; onSummaries: (summaries: UsageUserSummary[] | 'error' | null) => void }) {
   const [device, setDevice] = useState<Device>('all');
   const [view, setView] = useState<View>('timeline');
   const [events, setEvents] = useState<UsageSessionEvent[]>([]);
   const [counts, setCounts] = useState<UsageTimelineCounts | null>(null);
+  const [statsError, setStatsError] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [moreLoading, setMoreLoading] = useState(false);
@@ -175,6 +176,7 @@ export function UsageSessionExplorer({ filters }: { filters: UsageDashboardFilte
   const [chatError, setChatError] = useState<string | null>(null);
   const sentinel = useRef<HTMLDivElement | null>(null);
   const moreRunning = useRef(false);
+  const generation = useRef(0);
   const queryUsers = serializeProfileIdsForUrl(filters.profileIds);
   const day = filters.day;
 
@@ -188,11 +190,12 @@ export function UsageSessionExplorer({ filters }: { filters: UsageDashboardFilte
 
   useEffect(() => {
     const controller = new AbortController();
+    generation.current += 1;
     setLoading(true);
+    setMoreLoading(false);
     setError(false);
     setEvents([]);
     setCursor(null);
-    setCounts(null);
     setSelectedSession(null);
     setSessionDetails({});
     moreRunning.current = false;
@@ -204,24 +207,50 @@ export function UsageSessionExplorer({ filters }: { filters: UsageDashboardFilte
     }).then((data) => {
       if (controller.signal.aborted) return;
       setEvents(data.events);
-      setCounts(data.counts);
       setCursor(data.nextCursor);
     }).catch(() => {
       if (!controller.signal.aborted) setError(true);
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
-    return () => controller.abort();
+    return () => { controller.abort(); generation.current += 1; };
   }, [makeParams, refreshToken]);
+
+  // Los recuentos exactos y el resumen nunca bloquean la primera página.
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ stats: '1' });
+    if (day) params.set('dia', day);
+    if (queryUsers !== null) params.set('usuarios', queryUsers);
+    setCounts(null);
+    setStatsError(false);
+    onSummaries(null);
+    void fetch(`/api/usage/timeline?${params}`, { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('No se pudieron obtener las estadísticas');
+        return response.json() as Promise<UsageAggregates>;
+      }).then((data) => {
+        if (controller.signal.aborted) return;
+        setCounts(data.counts);
+        onSummaries(data.summaries);
+      }).catch(() => {
+        if (controller.signal.aborted) return;
+        setStatsError(true);
+        onSummaries('error');
+      });
+    return () => controller.abort();
+  }, [day, queryUsers, refreshToken, onSummaries]);
 
   const loadMore = useCallback(async () => {
     if (!cursor || moreRunning.current || loading) return;
+    const requestGeneration = generation.current;
     moreRunning.current = true;
     setMoreLoading(true);
     try {
       const response = await fetch(`/api/usage/timeline?${makeParams(cursor)}`, { cache: 'no-store' });
       if (!response.ok) throw new Error('Error de paginación');
       const page = (await response.json()) as UsageTimelinePage;
+      if (requestGeneration !== generation.current) return;
       setEvents((prev) => {
         const seen = new Set(prev.map((item) => item.id));
         return [...prev, ...page.events.filter((item) => !seen.has(item.id))];
@@ -229,10 +258,12 @@ export function UsageSessionExplorer({ filters }: { filters: UsageDashboardFilte
       setCursor(page.nextCursor);
       setError(false);
     } catch {
-      setError(true);
+      if (requestGeneration === generation.current) setError(true);
     } finally {
-      setMoreLoading(false);
-      moreRunning.current = false;
+      if (requestGeneration === generation.current) {
+        setMoreLoading(false);
+        moreRunning.current = false;
+      }
     }
   }, [cursor, loading, makeParams]);
 
@@ -367,7 +398,7 @@ export function UsageSessionExplorer({ filters }: { filters: UsageDashboardFilte
                   : 'border-zinc-200 bg-zinc-50 hover:border-[#36606F]/40'}`}>
                 <span className="block text-[11px] font-semibold text-zinc-600">{option.label}</span>
                 <span className="mt-1 block text-lg font-bold tabular-nums text-zinc-800">
-                  {loading && !counts ? '…' : compactNumber(count)}
+                  {counts ? compactNumber(count) : statsError ? '—' : '…'}
                 </span>
               </button>
             );
@@ -385,7 +416,7 @@ export function UsageSessionExplorer({ filters }: { filters: UsageDashboardFilte
             </button>
           </div>
           <span className="text-[11px] tabular-nums text-zinc-500">
-            {compactNumber(events.length)} de {compactNumber(device === 'all' ? totals.total : totals[device])}
+            {compactNumber(events.length)} de {counts ? compactNumber(device === 'all' ? totals.total : totals[device]) : statsError ? '—' : '…'}
           </span>
         </div>
       </header>

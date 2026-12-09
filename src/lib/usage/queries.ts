@@ -186,7 +186,7 @@ export function parseUsageDashboardFilters(searchParams: {
  * Incluye inactivos / fuera de plantilla y nombres ocultos en selectores
  * de plantilla (p.ej. Ramon), para que el histórico de uso sea auditable.
  */
-async function getUsageFilterUsers(): Promise<UsageFilterUser[]> {
+export async function getUsageFilterUsers(): Promise<UsageFilterUser[]> {
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -496,7 +496,7 @@ export async function getUsageTimelinePage(
   filters: UsageDashboardFilters,
   device: 'all' | 'smartphone' | 'desktop' | 'tablet' | 'unknown',
   cursor: string | null,
-  limit = 150,
+  limit = 50,
 ): Promise<UsageTimelinePage> {
   const users = await getUsageFilterUsers();
   const profileIds = resolveUsageProfileIds(filters.profileIds, users);
@@ -535,24 +535,7 @@ export async function getUsageTimelinePage(
   }
 
   const take = Math.min(200, Math.max(1, Math.floor(limit)));
-  const [result, counts] = await Promise.all([
-    records.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(take + 1),
-    cursor ? Promise.resolve(null) : (async (): Promise<UsageTimelineCounts> => {
-      const count = async (type: UsageDeviceType | 'all') => {
-        let q = supabase.from('app_usage_events')
-          .select('id', { head: true, count: 'exact' }).in('profile_id', profileIds);
-        if (bounds) q = q.gte('created_at', bounds.start).lte('created_at', bounds.end);
-        if (type !== 'all') q = q.eq('metadata->>deviceType', type);
-        const { count: n, error } = await q;
-        if (error) throw new Error(error.message);
-        return n ?? 0;
-      };
-      const [total, smartphone, desktop, tablet] = await Promise.all([
-        count('all'), count('smartphone'), count('desktop'), count('tablet'),
-      ]);
-      return { total, smartphone, desktop, tablet, unknown: Math.max(0, total - smartphone - desktop - tablet) };
-    })(),
-  ]);
+  const result = await records.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(take + 1);
   if (result.error) throw new Error(result.error.message);
   const raw = (result.data ?? []) as UsageEventRow[];
   const page = raw.slice(0, take);
@@ -560,6 +543,57 @@ export async function getUsageTimelinePage(
   return {
     events: page.map(mapUsageSessionEvent),
     nextCursor: raw.length > take && last ? `${last.created_at}|${last.id}` : null,
-    counts,
+    counts: null,
   };
+}
+
+export type UsageAggregates = {
+  summaries: UsageUserSummary[];
+  counts: UsageTimelineCounts;
+};
+
+type UsageAggregateRow = {
+  profile_id: string;
+  total_events: number | string;
+  login_count: number | string;
+  session_count: number | string;
+  page_view_count: number | string;
+  action_count: number | string;
+  smartphone_count: number | string;
+  desktop_count: number | string;
+  tablet_count: number | string;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+  device_type: UsageDeviceType | null;
+};
+
+/** Agregación exacta en PostgreSQL: una fila por usuario, sin transportar el histórico. */
+export async function getUsageAggregates(filters: UsageDashboardFilters): Promise<UsageAggregates> {
+  const users = await getUsageFilterUsers();
+  const ids = resolveUsageProfileIds(filters.profileIds, users);
+  const counts: UsageTimelineCounts = { total: 0, smartphone: 0, desktop: 0, tablet: 0, unknown: 0 };
+  if (!ids.length) return { summaries: [], counts };
+  const bounds = filters.day ? madridDayRange(filters.day) : null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('get_app_usage_aggregates', {
+    p_profile_ids: ids, p_start: bounds?.start ?? null, p_end: bounds?.end ?? null,
+  });
+  if (error) throw new Error(error.message);
+  const byId = new Map(users.map(user => [user.profileId, user]));
+  const summaries = ((data ?? []) as UsageAggregateRow[]).map(row => {
+    counts.total += Number(row.total_events);
+    counts.smartphone += Number(row.smartphone_count);
+    counts.desktop += Number(row.desktop_count);
+    counts.tablet += Number(row.tablet_count);
+    const user = byId.get(row.profile_id);
+    return {
+      profileId: row.profile_id, email: user?.email ?? '?', displayName: user?.displayName ?? '?',
+      deviceType: row.device_type, totalEvents: Number(row.total_events),
+      loginCount: Number(row.login_count), sessionCount: Number(row.session_count),
+      pageViewCount: Number(row.page_view_count), actionCount: Number(row.action_count),
+      firstSeenAt: row.first_seen_at, lastSeenAt: row.last_seen_at,
+    };
+  });
+  counts.unknown = Math.max(0, counts.total - counts.smartphone - counts.desktop - counts.tablet);
+  return { summaries, counts };
 }

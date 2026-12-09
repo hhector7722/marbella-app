@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canAccessUsageAnalytics } from '@/lib/usage/access';
-import { getUsageTimelinePage, parseUsageDashboardFilters } from '@/lib/usage/queries';
+import { getUsageAggregates, getUsageTimelinePage, parseUsageDashboardFilters } from '@/lib/usage/queries';
 import { createClient } from '@/utils/supabase/server';
 
 export async function GET(request: Request) {
@@ -28,8 +28,10 @@ export async function GET(request: Request) {
   });
   const cursor = search.get('cursor');
   try {
-    const page = await getUsageTimelinePage(filters, device, cursor, 150);
-    return NextResponse.json(page, { headers: { 'Cache-Control': 'no-store' } });
+    const data = search.get('stats') === '1'
+      ? await getUsageAggregates(filters)
+      : await getUsageTimelinePage(filters, device, cursor, 50);
+    return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return NextResponse.json({
       error: error instanceof Error && error.message === 'Cursor de paginación no válido'

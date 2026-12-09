@@ -22,9 +22,11 @@ function formatDateTimeMadrid(iso: string | null): string {
 
 type UsageUserSummaryProps = {
   summaries: UsageUserSummaryType[];
+  loading?: boolean;
+  error?: boolean;
 };
 
-export function UsageUserSummary({ summaries }: UsageUserSummaryProps) {
+export function UsageUserSummary({ summaries, loading = false, error = false }: UsageUserSummaryProps) {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -52,7 +54,11 @@ export function UsageUserSummary({ summaries }: UsageUserSummaryProps) {
 
       {expanded ? (
         <div className="border-t border-zinc-100 px-4 pb-4">
-          {summaries.length === 0 ? (
+          {loading ? (
+            <p className="pt-3 text-xs text-zinc-500">Cargando resumen…</p>
+          ) : error ? (
+            <p className="pt-3 text-xs text-rose-700">No se pudo cargar el resumen. Actualiza la actividad para reintentar.</p>
+          ) : summaries.length === 0 ? (
             <p className="pt-3 text-xs text-zinc-500">Sin datos todavía.</p>
           ) : (
             <div className="divide-y divide-zinc-100">

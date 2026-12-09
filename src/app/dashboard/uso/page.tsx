@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { Globe, Smartphone } from 'lucide-react';
 import { UsageDashboard } from '@/components/usage/UsageDashboard';
 import { canAccessUsageAnalytics } from '@/lib/usage/access';
-import { getUsageDashboardData, parseUsageDashboardFilters } from '@/lib/usage/queries';
+import { getUsageFilterUsers, parseUsageDashboardFilters } from '@/lib/usage/queries';
 import { createClient } from '@/utils/supabase/server';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
 import {
@@ -43,7 +43,7 @@ export default async function UsoPage({ searchParams }: UsoPageProps) {
     redirect('/dashboard');
   }
 
-  const data = await getUsageDashboardData(filters);
+  const filterUsers = await getUsageFilterUsers();
 
   return (
     <Suspense fallback={null}>
@@ -74,7 +74,11 @@ export default async function UsoPage({ searchParams }: UsoPageProps) {
             </div>
           }
         >
-          <UsageDashboard data={data} />
+          <UsageDashboard
+            key={`${filters.day ?? 'todos'}-${(filters.profileIds ?? []).join(',')}-${filters.profileIds === null}`}
+            filters={filters}
+            filterUsers={filterUsers}
+          />
         </DashboardDetailLayout>
       </DayPeriodChromeProvider>
     </Suspense>
