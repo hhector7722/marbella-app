@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
 import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, splitHandyNotes } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
@@ -31,14 +31,17 @@ type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
 
-// A real tap on the label forwards a trusted click to WebKit's native switch.
- // Keep the switch out of the touch/scroll surface; the visible button retains keyboard access.
-function IosAddHaptic({onAdd,overlayClass}:{onAdd:()=>void;overlayClass?:string}){
-  const id=useId()
-  return <>
-    <input id={id} type="checkbox" {...{switch:''}} tabIndex={-1} aria-hidden="true" className={styles.iosHapticSwitch} onChange={event=>{if(event.nativeEvent.isTrusted)onAdd()}}/>
-    <label htmlFor={id} aria-hidden="true" className={overlayClass?overlayClass+' '+styles.iosHapticLabel:styles.iosHapticLabel}/>
-  </>
+// WebKit's native switch is the only web control with system haptics on iOS.
+ // Limit direct switch hit-testing to compact add buttons, never the scrolling photo grid.
+function IosAddHaptic({onAdd}:{onAdd:()=>void}){
+  const ref=useRef<HTMLInputElement>(null)
+  const gesture=useRef<{x:number;y:number;moved:boolean}|null>(null)
+  useLayoutEffect(()=>{ref.current?.setAttribute('switch','')},[])
+  return <input ref={ref} type="checkbox" tabIndex={-1} aria-hidden="true" className={styles.iosHapticSwitch}
+    onTouchStart={event=>{const t=event.touches[0];gesture.current=t?{x:t.clientX,y:t.clientY,moved:false}:null}}
+    onTouchMove={event=>{const t=event.touches[0],g=gesture.current;if(t&&g&&Math.hypot(t.clientX-g.x,t.clientY-g.y)>8)g.moved=true}}
+    onTouchCancel={()=>{gesture.current={x:0,y:0,moved:true}}}
+    onChange={()=>{const moved=gesture.current?.moved;gesture.current=null;if(!moved)onAdd()}}/>
 }
 
 export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoading,catalogError,onRetryCatalog}:{tableNumber:number;storageScope:string|null;onBack:()=>void;catalog:MobileCatalog|null;catalogLoading:boolean;catalogError:string;onRetryCatalog:()=>void}){
@@ -56,8 +59,8 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   },[])
   const previousFeedbackItems=useRef<Line[]>([])
   const feedbackSequence=useRef(0)
-  const feedbackAnimations=useRef(new Map<number,Animation>())
-  const [addedFeedback,setAddedFeedback]=useState<Record<number,{key:number;delta:number}>>({})
+  const feedbackParity=useRef(new Map<number,number>())
+  const [addedFeedback,setAddedFeedback]=useState<Record<number,{key:number;delta:number;phase:number}>>({})
   const [generalNote,setGeneralNote]=useState('')
   const [editGeneral,setEditGeneral]=useState(false)
   const [noteDraft,setNoteDraft]=useState('')
@@ -82,24 +85,6 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const [error,setError]=useState('')
   const submitting=useRef(false)
   const productViewport=useRef<HTMLDivElement>(null)
-  const orderPanel=useRef<HTMLElement>(null)
-  // Reserve scroll clearance, not layout space. Keep product sizing stable on expansion.
-  const [orderSpace,setOrderSpace]=useState({current:112,collapsed:112})
-  useLayoutEffect(()=>{
-    const panel=orderPanel.current
-    if(!panel)return
-    const measure=()=>{
-      const clearance=panel.offsetHeight+12
-      setOrderSpace(old=>{
-        const collapsed=clearance
-        return old.current===clearance&&old.collapsed===collapsed?old:{current:clearance,collapsed}
-      })
-    }
-    measure()
-    const observer=new ResizeObserver(measure)
-    observer.observe(panel)
-    return()=>observer.disconnect()
-  },[])
   const [viewport,setViewport]=useState({width:0,height:0})
   useLayoutEffect(()=>{
     const element=productViewport.current
@@ -127,49 +112,15 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     const before=counts(previousFeedbackItems.current)
     const after=counts(items)
     previousFeedbackItems.current=items
-    const changes:Record<number,{key:number;delta:number}>={}
+    const changes:Record<number,{key:number;delta:number;phase:number}>={}
     for(const [plu,quantity] of after){
       const delta=quantity-(before.get(plu)??0)
-      if(delta>0)changes[plu]={key:++feedbackSequence.current,delta}
+      if(delta>0){const phase=1-(feedbackParity.current.get(plu)??0);feedbackParity.current.set(plu,phase);changes[plu]={key:++feedbackSequence.current,delta,phase}}
     }
     if(!Object.keys(changes).length)return
     setAddedFeedback(old=>({...old,...changes}))
-    // The badge, pulse and haptic begin in the same committed update, before paint.
-    // Only actual quantity increases trigger them.
-    const animations=feedbackAnimations.current
-    if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-      const viewport=productViewport.current
-      for(const plu of Object.keys(changes).map(Number)){
-        const card=viewport?.querySelector<HTMLElement>('[data-bdp-product-id="'+plu+'"]')
-        if(!viewport||typeof card?.animate!=='function')continue
-        animations.get(plu)?.cancel()
-        const bounds=viewport.getBoundingClientRect()
-        const rect=card.getBoundingClientRect()
-        // Grow towards the interior at the scroll viewport edges, not outside it.
-        const marginX=rect.width*.36
-        const marginY=rect.height*.36
-        const x=rect.left-bounds.left<marginX/2?'0%':bounds.right-rect.right<marginX/2?'100%':'50%'
-        const y=rect.top-bounds.top<marginY/2?'0%':bounds.bottom-rect.bottom<marginY/2?'100%':'50%'
-        const origin=x+' '+y
-        const animation=card.animate(
-          [
-            {transform:'scale(1)',transformOrigin:origin,offset:0,easing:'ease-out'},
-            {transform:'scale(1.36)',transformOrigin:origin,offset:.20},
-            {transform:'scale(1.36)',transformOrigin:origin,offset:.42,easing:'ease-in-out'},
-            {transform:'scale(1)',transformOrigin:origin,offset:1}
-          ],
-          {duration:620}
-        )
-        animations.set(plu,animation)
-        animation.onfinish=()=>{if(animations.get(plu)===animation)animations.delete(plu)}
-      }
-    }
     try{if(typeof navigator.vibrate==='function')navigator.vibrate(35)}catch{/* optional device support */}
   },[items])
-  useEffect(()=>{
-    const animations=feedbackAnimations.current
-    return()=>{for(const animation of animations.values())animation.cancel();animations.clear()}
-  },[])
   useEffect(()=>{
     if(!accountOpen){setExpandedLine(null);return}
     const collapse=(event:PointerEvent)=>{
@@ -251,7 +202,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     return !term||normalize(name).includes(term)||normalize(p.nombre).includes(term)||String(p.id)===term?[p]:[]
   })
   useEffect(()=>{productViewport.current?.scrollTo({top:0,behavior:'auto'})},[active,activeChild,term])
-  const grid=calculateBdpGrid(filtered.length,viewport.width||360,Math.max(1,(viewport.height||540)-orderSpace.collapsed),false)
+  const grid=calculateBdpGrid(filtered.length,viewport.width||360,Math.max(1,viewport.height||540),false)
   const gridStyle:CSSProperties={
     gridTemplateColumns:'repeat('+grid.columns+',minmax(0,1fr))',
     gridAutoRows:grid.rowHeight+'px',gap:grid.gap+'px',
@@ -452,11 +403,11 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
       <span className={styles.managePrices}>{line.quantity>1&&<span className={styles.manageUnitPrice}>{unit}</span>}<span className={styles.managePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span></span>
       </button>
       {expanded&&<div className={styles.quickActions} data-bdp-quick-actions="" role="group" aria-label={'Acciones de '+name}>
+        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" data-action="delete" aria-label="Eliminar fila" title="Eliminar fila" disabled={locked} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>
+        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked} onClick={()=>openLineEditor(line,'supplement')}><CirclePlus size={18}/><span>Suplemento</span></button>
+        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir comentario" title="Añadir comentario" disabled={locked} onClick={()=>openLineEditor(line,'comment')}><MessageSquarePlus size={18}/><span>Comentario</span></button>
         <button type="button" aria-label="Restar una unidad" title="Restar una unidad" disabled={locked} data-action="decrease" onClick={()=>decreaseDraftLine(lineKey(line))}><span className={styles.quickQuantityCircle}><Minus size={18} strokeWidth={3}/></span></button>
         <button type="button" aria-label="Sumar una unidad" title={canIncrementDraftLine(line)?'Sumar una unidad':'No se puede aumentar esta línea con los límites de envío de BDP'} disabled={locked||!canIncrementDraftLine(line)} data-action="increase" onClick={()=>incrementDraftLine(lineKey(line))}><span className={styles.quickQuantityCircle}><Plus size={18} strokeWidth={3}/></span></button>
-        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" data-action="delete" aria-label="Eliminar fila" title="Eliminar fila" disabled={locked} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>
-        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir comentario" title="Añadir comentario" disabled={locked} onClick={()=>openLineEditor(line,'comment')}><MessageSquarePlus size={18}/><span>Comentario</span></button>
-        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked} onClick={()=>openLineEditor(line,'supplement')}><CirclePlus size={18}/><span>Suplemento</span></button>
       </div>}
     </div>
   })
@@ -501,7 +452,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
         </nav>}
         <div ref={productViewport} aria-busy={catalogLoading} className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
           {!catalog&&catalogLoading?<div className="flex h-full items-center justify-center text-white" role="status" aria-label="Cargando productos"><LoadingSpinner size="lg"/></div>:!catalog?<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-white/80" role="alert"><p className="text-sm">{catalogError||'No se pudo cargar el catálogo'}</p><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>:
-          <div style={{paddingBottom:orderSpace.current}}>
+          <div className={styles.productGridContent}>
               <div className={styles.grid} style={gridStyle} data-design-exception="product-grid:densidad adaptativa del comandero según productos y viewport">
                 {filtered.map(p=>{
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
@@ -509,14 +460,14 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                   const feedback=addedFeedback[p.id]
                   const iosDirectAdd=iosHaptic&&!locked&&!unavailable&&units<20&&p.id!==BDP_MARBELLA_PLU&&!extraIds.has(p.id)&&!(Number(p.medio_price)>0)
                   const addOne=()=>selectPortion(p,1)
-                  return <div key={p.id} className={styles.saleCard} data-bdp-product-id={p.id} style={feedback?{zIndex:4}:undefined}>
-                    {quantity===0&&<><button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={addOne} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.productTap}/>}</>}
+                  return <div key={p.id} className={styles.saleCard} data-bdp-product-id={p.id} data-bdp-pulse={feedback?String(feedback.phase):undefined}>
+                    {quantity===0&&<><button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={addOne} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/></>}
                     <div className={styles.photo}>
                       <div className={styles.imageFrame}>
                         <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
-                        {quantity>0&&<><button type="button" className={styles.imageTap} disabled={locked||unavailable} aria-label={'Añadir una unidad de '+displayName(p)+' desde la imagen'} onClick={addOne} data-design-exception="native-business-button:la imagen permite añadir unidades"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.imageTap}/>}</>}
+                        {quantity>0&&<><button type="button" className={styles.imageTap} disabled={locked||unavailable} aria-label={'Añadir una unidad de '+displayName(p)+' desde la imagen'} onClick={addOne} data-design-exception="native-business-button:la imagen permite añadir unidades"/></>}
                       </div>
                       <div data-design-exception="tactil:controles secundarios compactos" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
                         {quantity===0?<span className={styles.hapticControl}><button type="button" data-action="add" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>:<>
@@ -538,7 +489,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
               {catalogError&&<div className="flex items-center justify-center gap-2 py-2 text-xs text-rose-200" role="alert"><span>No se pudo actualizar el catálogo.</span><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>}
           </div>}
         </div>
-        <footer ref={orderPanel} className={styles.orderPanel} data-expanded={false} data-expandable={tableNumber>0} aria-label="Abrir cuenta de la mesa" aria-haspopup="dialog" tabIndex={0} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setAccountOpen(true)}}} onClick={onOrderClick}>
+        <footer className={styles.orderPanel} data-expanded={false} data-expandable={tableNumber>0} aria-label="Abrir cuenta de la mesa" aria-haspopup="dialog" tabIndex={0} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setAccountOpen(true)}}} onClick={onOrderClick}>
           <ul className={styles.orderLines} aria-label="Productos de la comanda">
             {items.slice(0,orderPreviewCount).map(line=>{
               const {price,name,portion}=draftDescription(line)
