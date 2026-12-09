@@ -685,14 +685,14 @@ button.orderHeading:focus-visible {
 }
 .managePhotoImage .managePhotoAsset {
   position: absolute;
-  inset: 0;
+  inset: 5px;
   display: block;
-  width: 100%;
-  height: 100%;
+  width: calc(100% - 10px);
+  height: calc(100% - 10px);
   min-width: 0;
   min-height: 0;
-  max-width: 100%;
-  max-height: 100%;
+  max-width: calc(100% - 10px);
+  max-height: calc(100% - 10px);
   object-fit: contain !important;
   object-position: center;
   transform: none !important;
