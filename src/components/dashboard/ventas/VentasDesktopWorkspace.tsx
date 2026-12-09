@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, parseISO, startOfMonth, startOfWeek, subMonths, subWeeks } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Filter, FileText, CreditCard, CloudSun, Pencil, Plus, Minus, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Filter, FileText, CreditCard, Pencil, Plus, Minus, X } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { formatTicketTimeMadrid } from '@/utils/date-utils';
 import { MonthCalendarFrame } from '@/components/time/MonthCalendarFrame';
@@ -17,6 +17,7 @@ import { randomId } from '@/lib/random-id';
 import { displayedNetSales } from '@/lib/live-sales-net';
 import { salesLandingDate, salesLandingPolicy } from '@/lib/sales-landing-date';
 import { formatNumberSpanish } from '@/lib/cash-closing-metrics';
+import { CLOSING_WEATHER_OPTIONS, weatherIdFromLabel } from '@/lib/cash-closing-weather';
 import { CURRENCY_IMAGES, DENOMINATIONS } from '@/lib/constants';
 import { ImageLightbox } from '@/components/ui/ImageLightbox';
 import { PinchZoomViewport } from '@/components/ui/PinchZoomViewport';
@@ -1703,6 +1704,8 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
     }, [supabase, period.start, period.end, periodKey, initializing, closingRefresh]);
 
     const selectedClosing = isSingleDay ? periodClosings.find(c => c.closing_date === period.start) : undefined;
+    const selectedWeatherId = weatherIdFromLabel(selectedClosing?.weather);
+    const selectedWeatherIcon = CLOSING_WEATHER_OPTIONS.find(option => option.id === selectedWeatherId)?.icon;
     const liveHour = previewMode !== 'month' && isSingleDay && !selectedClosing &&
         period.start === format(salesClock, 'yyyy-MM-dd') &&
         salesClock.getHours() >= FIRST_SALES_HOUR && salesClock.getHours() <= LAST_SALES_HOUR
@@ -1923,7 +1926,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         {!previewMode && isSingleDay && selectedClosing?.weather && (
                             <span className="inline-flex min-w-0 items-center gap-1 text-[10px] text-white/65"
                                 title={selectedClosing.weather}>
-                                <CloudSun size={13} className="shrink-0"/>
+                                {selectedWeatherIcon && <Image src={selectedWeatherIcon} alt="" width={13} height={13} className="h-[13px] w-[13px] shrink-0 object-contain"/>}
                                 <span className="max-w-[65px] truncate">{selectedClosing.weather}</span>
                             </span>
                         )}
@@ -2189,6 +2192,16 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                                         Informes
                                     </button>
                                 )}
+                                {isSingleDay && selectedClosing?.weather && (
+                                    <span title={selectedClosing.weather}
+                                        className="inline-flex min-w-0 shrink-0 items-center text-white/70">
+                                        {selectedWeatherIcon ? (
+                                            <Image src={selectedWeatherIcon} alt={'Clima: ' + selectedClosing.weather} width={13} height={13} className="h-[13px] w-[13px] shrink-0 object-contain"/>
+                                        ) : (
+                                            <span className="max-w-[65px] truncate text-[10px]">{selectedClosing.weather}</span>
+                                        )}
+                                    </span>
+                                )}
                                 {returnPeriod && (
                                     <button type="button" onClick={restorePeriod}
                                         aria-label={'Volver al periodo ' + periodLabel(returnPeriod)}
@@ -2212,12 +2225,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                                     title={periodTitle}>
                                     {isSingleDay ? format(parseISO(period.start), 'EEE d MMM yy', { locale: es }).replace('.', '') : periodTitle}
                                 </strong>
-                                {isSingleDay && selectedClosing?.weather && (
-                                    <span title={selectedClosing.weather} aria-label={'Clima: ' + selectedClosing.weather}
-                                        className="ml-1.5 inline-flex shrink-0 items-center text-white/70">
-                                        <CloudSun size={13}/>
-                                    </span>
-                                )}
+
                                 <button type="button" onClick={() => {
                                     const day = parseISO(period.end);
                                     selectDate(format(addDays(day, 1), 'yyyy-MM-dd'));
