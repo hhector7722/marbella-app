@@ -767,19 +767,21 @@ button.orderHeading:focus-visible {
 /* Expanded account-row actions: keep the original floating product row and dark account surface. */
 .quickRow{min-width:0;width:100%}
 .quickRow>.manageLine{width:100%;text-align:left}
-.quickActions{display:flex;align-items:center;justify-content:space-between;width:100%;gap:4px;padding:2px 0 4px;flex-wrap:nowrap}
-.quickActions>button{display:flex;align-items:center;justify-content:center;gap:4px;flex:1 1 0;min-width:0;min-height:var(--tactil-minimo);padding:0;border:0;border-radius:0;color:var(--color-texto-invertido);background:transparent;box-shadow:none;cursor:pointer;font-size:clamp(9px,2.7vw,12px);white-space:nowrap}
-.quickActions>button:has(>span:not(.quickQuantityCircle)){flex:2.4 1 0}
+.quickActions{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px;padding:2px 0 4px;flex-wrap:nowrap}
+.quickActions>button{--bdp-key-fill:#34556c;--bdp-key-top:#496b81;--bdp-key-bottom:#29485e;position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;min-height:var(--tactil-minimo);padding:0 3px;border:0;border-radius:999px;color:#fff;background:transparent;box-shadow:none;cursor:pointer;font-size:clamp(10px,2.9vw,12px);font-weight:600;white-space:nowrap;touch-action:manipulation;transition:transform 140ms cubic-bezier(.2,.8,.2,1)}
+.quickActions>button::before{content:'';position:absolute;z-index:-1;inset:50% 0 auto;height:30px;transform:translateY(-50%);border-radius:inherit;background-color:var(--bdp-key-fill);background-image:linear-gradient(180deg,var(--bdp-key-top),var(--bdp-key-bottom));box-shadow:inset 0 1px 0 rgb(255 255 255 / .4),0 0 0 1px rgb(24 24 27 / .35),0 1px 2px rgb(0 0 0 / .35);pointer-events:none}
+.quickActions>button:not([data-action]){flex:2.35 1 0}
+.quickActions>button:has(>svg){flex:1 1 0}
 .quickActions>button>svg{flex-shrink:0;width:16px;height:16px}
-.quickActions>button>span:not(.quickQuantityCircle){min-width:0}
-.quickActions>button:hover:not(:disabled),.quickActions>button:active:not(:disabled){background:transparent;filter:brightness(1.15)}
-.quickQuantityCircle{display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;border-radius:50%;color:#fff}
-.quickActions>button[data-action='decrease'] .quickQuantityCircle{background:#d44248}
-.quickActions>button[data-action='increase'] .quickQuantityCircle{background:#22824d}
-@media(max-width:359px){.quickActions{gap:2px}.quickActions>button{gap:2px;font-size:9px}.quickActions>button>svg{width:13px;height:13px}.quickQuantityCircle{flex-basis:23px;width:23px;height:23px}}
-.quickActions>button:disabled{opacity:.35;cursor:default}
-.quickActions>button[data-action='delete']:not(:disabled){color:var(--color-negativo-fondo)}
-.quickActions>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.quickActions>button>span{min-width:0}
+.quickActions>button[data-action='decrease']{--bdp-key-fill:#bf4148;--bdp-key-top:#d65a60;--bdp-key-bottom:#ad343e;font-size:22px;font-weight:600;line-height:1}
+.quickActions>button[data-action='increase']{--bdp-key-fill:#22824d;--bdp-key-top:#359b64;--bdp-key-bottom:#1b7042;font-size:22px;font-weight:600;line-height:1}
+.quickActions>button:hover:not(:disabled)::before{filter:brightness(1.07)}
+.quickActions>button:active:not(:disabled){transform:scale(.95)}
+.quickActions>button:disabled{opacity:.42;cursor:default}
+.quickActions>button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+@media(max-width:359px){.quickActions{gap:4px}.quickActions>button{padding-inline:2px;font-size:10px}.quickActions>button[data-action]{font-size:20px}.quickActions>button>svg{width:13px;height:13px}}
+@media(prefers-reduced-motion:reduce){.quickActions>button{transition:none}.quickActions>button:active:not(:disabled){transform:none}}
 .quickModifierEditor{display:flex;flex-direction:column;gap:10px;color:var(--color-texto-invertido);font-size:13px}
 .quickModifierEditor .modifierInput,.quickModifierEditor select{color:inherit;background:rgb(255 255 255 / .09);border:1px solid rgb(255 255 255 / .25);border-radius:8px;padding:8px}
 .quickModifierEditor select option{color:#173a50;background:#fff}
