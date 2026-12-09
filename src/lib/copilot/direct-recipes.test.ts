@@ -11,7 +11,8 @@ function fixture(recipeName: string, ingredient: string, amount: number, unit="g
   const calls: string[]=[];
   let directSearch="";
   const recipes=[{id:"r1",name:recipeName,elaboration:"Mezclar y servir",presentation:"Vaso",
-    yield_quantity:servingsOnly?null:1,servings:1,yield_unit:servingsOnly?null:"ración",sale_price:10}];
+    yield_quantity:servingsOnly?null:1,servings:1,yield_unit:servingsOnly?null:"ración",sale_price:10,
+    photo_detail_url:"https://example.test/recipe-detail.jpg",photo_url:"https://example.test/recipe-list.jpg"}];
   const supabase={
     from:(table:string)=>{
       calls.push(table);
@@ -91,4 +92,13 @@ test("recetas que contienen bacon: lista todas las relaciones directas y subrece
     assert.ok(answer?.includes(name),name+" ausente");
   }
   assert.doesNotMatch(answer??"",/potencialmente incompleta/);
+});
+
+test("La receta directa adjunta su foto de detalle y explica cómo se hace", async () => {
+  const f=fixture("Entraña","Entraña vacuna",200);
+  const photos: unknown[]=[];
+  const answer=await tryDirectRecipeAnswer("¿Cómo se hace la entraña?",
+    {supabase:f.supabase,role:"staff",userId:uid,today:"2026-11-12"}, image=>photos.push(image));
+  assert.match(answer??"", /Elaboración: Mezclar y servir/);
+  assert.deepEqual(photos,[{nombre:"Entraña",imagen_detalle_url:"https://example.test/recipe-detail.jpg"}]);
 });

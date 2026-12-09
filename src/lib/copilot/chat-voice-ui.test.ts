@@ -59,3 +59,14 @@ test('el micro soporta toque corto y pulsación larga que finaliza al soltar', (
   assert.match(chat, /suppressMicClickRef\.current/);
   assert.match(chat, /void sendVoiceNote\(\)/);
 });
+
+test('cerrar el copiloto conserva el montaje y la sesión durante 30 minutos', () => {
+  const chat = source('components/chat/ChatMarbella.tsx');
+  const modal = source('components/ui/modal.tsx');
+  assert.match(chat, /CHAT_REOPEN_GRACE_MS = 30 \* 60 \* 1000/);
+  assert.match(chat, /keepMounted=\{retainConversation\}/);
+  assert.match(chat, /ChatMarbellaSession key=\{userId\}/);
+  assert.match(chat, /j.messages.slice\(-30\)/);
+  assert.match(modal, /if \(!visible && !keepMounted\) return null/);
+  assert.match(modal, /display: visible \? undefined : 'none'/);
+});

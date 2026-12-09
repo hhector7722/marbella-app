@@ -15,6 +15,8 @@ import VoiceConversation from '@/components/chat/VoiceConversation';
 import VoiceRecordingBar from '@/components/chat/VoiceRecordingBar';
 import WeekendNoteApproval, { weekendNoteFromToolPart } from '@/components/chat/WeekendNoteApproval';
 import { prepareChatImage, readLargeChatPdfInBrowser } from '@/lib/copilot/browser-attachment';
+import { createClient } from '@/utils/supabase/client';
+import { recipeImageFromResult } from '@/lib/copilot/recipe-image';
 
 // Helper para extraer texto del Vercel AI SDK
 function messageCombinedText(parts: unknown): string {
@@ -74,16 +76,44 @@ function getActiveSessionReadyForGeneration(generation: number): Promise<void> |
   return currentSession.generation === generation ? currentSession.ready : null;
 }
 
+const CHAT_REOPEN_GRACE_MS = 30 * 60 * 1000;
+
 export default function ChatMarbella() {
+  const [userId, setUserId] = useState<string | null>(null);
+  useEffect(() => {
+    let previousUserId: string | null | undefined;
+    const { data: { subscription } } = createClient().auth.onAuthStateChange((_event, session) => {
+      const nextUserId = session?.user.id ?? null;
+      if (previousUserId !== undefined && previousUserId !== nextUserId) {
+        useAIStore.getState().closeChat();
+      }
+      previousUserId = nextUserId;
+      setUserId(nextUserId);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+  return userId ? <ChatMarbellaSession key={userId} /> : null;
+}
+
+function ChatMarbellaSession() {
   const isOpen = useAIStore((s) => s.isOpen);
   const closeChat = useAIStore((s) => s.closeChat);
   const [showVoiceCall, setShowVoiceCall] = useState(false);
+  const [retainConversation, setRetainConversation] = useState(false);
+  if (isOpen && !retainConversation) setRetainConversation(true);
+  if (!isOpen && showVoiceCall) setShowVoiceCall(false);
+  useEffect(() => {
+    if (isOpen || !retainConversation) return;
+    const timeout = window.setTimeout(() => setRetainConversation(false), CHAT_REOPEN_GRACE_MS);
+    return () => window.clearTimeout(timeout);
+  }, [isOpen, retainConversation]);
   useFreezeChatBackground(isOpen);
   useChatVisualViewport(isOpen);
 
   return (
     <Modal
       open={isOpen}
+      keepMounted={retainConversation}
       onClose={closeChat}
       title={<Image src="/icons/logo-white.png" alt="Bar La Marbella" width={28} height={28} className="object-contain" priority />}
       variant="standard"
@@ -95,9 +125,9 @@ export default function ChatMarbella() {
       scrollContent={false}
     >
       <div className="relative flex h-full min-h-0 flex-1 flex-col">
-        <TextChatView onCallOpen={() => setShowVoiceCall(true)} />
+        <TextChatView isOpen={isOpen} onCallOpen={() => setShowVoiceCall(true)} />
 
-        {showVoiceCall && (
+        {isOpen && showVoiceCall && (
           <div className="absolute inset-0 z-20 flex flex-col animate-in fade-in duration-200">
             <VoiceConversation onClose={() => setShowVoiceCall(false)} />
           </div>
@@ -107,7 +137,7 @@ export default function ChatMarbella() {
   );
 }
 
-function TextChatView({ onCallOpen }: { onCallOpen: () => void }) {
+function TextChatView({ isOpen, onCallOpen }: { isOpen: boolean; onCallOpen: () => void }) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const [input, setInput] = useState('');
@@ -158,6 +188,18 @@ function TextChatView({ onCallOpen }: { onCallOpen: () => void }) {
     resumeRecording, cancelRecording, getStream } = useVoiceRecorder();
   const isVoiceActive = voiceStatus === 'recording' || voiceStatus === 'paused';
 
+  // Closing the modal must never leave the microphone recording in the background.
+  useEffect(() => {
+    if (isOpen) return;
+    const hold = holdRef.current;
+    if (hold?.timer != null) window.clearTimeout(hold.timer);
+    holdRef.current = null;
+    if (isVoiceActive && !micStoppingRef.current) {
+      activeRecordingRef.current = false;
+      cancelRecording();
+    }
+  }, [isOpen, isVoiceActive, cancelRecording]);
+
   useEffect(() => {
     const endLifetime = beginSessionLifetime();
     const generation = getActiveSessionGeneration();
@@ -198,6 +240,8 @@ function TextChatView({ onCallOpen }: { onCallOpen: () => void }) {
             : null;
           mergedBody = JSON.stringify({
             ...j,
+            // Keep the entire visible transcript, but respect the API's 30-message limit.
+            ...(Array.isArray(j.messages) ? { messages: j.messages.slice(-30) } : {}),
             sessionId: getActiveSessionId(),
             pageContext: supplierName
               ? { kind: 'supplier_draft', supplier: supplierName.slice(0, 120) }
@@ -238,7 +282,7 @@ function TextChatView({ onCallOpen }: { onCallOpen: () => void }) {
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, status]);
+  }, [messages, status, isOpen]);
 
   const handleTranscription = async (audioBlob: Blob) => {
     if (!audioBlob || audioBlob.size < 500) {
@@ -467,6 +511,13 @@ function TextChatView({ onCallOpen }: { onCallOpen: () => void }) {
                 : messageCombinedText(m.parts)
             }</div>
             {m.role === 'assistant' && (m.parts ?? []).map((part, index) => {
+              if (part.type === 'data-recipe-image') {
+                const photo = recipeImageFromResult(part.data);
+                return photo ? (
+                  <Image key={index} unoptimized src={photo.imagen_detalle_url} alt={photo.nombre}
+                    width={480} height={480} className="mt-3 h-auto max-h-80 w-full rounded-lg object-contain" />
+                ) : null;
+              }
               const proposal = weekendNoteFromToolPart(part);
               return proposal ? <WeekendNoteApproval key={index} proposal={proposal} /> : null;
             })}

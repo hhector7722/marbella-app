@@ -18,6 +18,7 @@ import { resolveCopilotFollowup } from "@/lib/copilot/followup-context";
 import { detectOvertimeTotalIntent, detectOvertimeBreakdownIntent, queryOvertimeTotal, formatOvertimeTotalAnswer, formatOvertimeBreakdownAnswer } from "@/lib/copilot/overtime-aggregate";
 import { matchesTodayPublishedScheduleIntent, tryDirectTodayScheduleAnswer } from "@/lib/copilot/direct-schedule";
 import { tryDirectRecipeAnswer } from "@/lib/copilot/direct-recipes";
+import { recipeImageFromResult, type RecipeImage } from "@/lib/copilot/recipe-image";
 import { tryDirectSalesAnswer } from "@/lib/copilot/direct-sales";
 import { tryDirectInventoryAnswer } from "@/lib/copilot/direct-inventory";
 import { tryDirectSupplierPurchases } from "@/lib/copilot/direct-supplier-purchases";
@@ -345,6 +346,8 @@ ${body.attachmentContext}`;
   const stream = createUIMessageStream({
     execute: async ({ writer }) => {
       let answer = "";
+      const recipeImages = new Map<string, RecipeImage>();
+      const collectRecipeImage = (image: RecipeImage) => recipeImages.set(image.imagen_detalle_url, image);
       try {
         if (resolved && tools.length === 0) {
           answer = "Tu perfil no tiene permiso para consultar esos datos.";
@@ -364,7 +367,7 @@ ${body.attachmentContext}`;
           console.warn("[copiloto] direct_inventory_unavailable");
         }
         try {
-          if (!answer) answer = await tryDirectRecipeAnswer(userText, { supabase, role, userId: user.id, today }) ?? "";
+          if (!answer) answer = await tryDirectRecipeAnswer(userText, { supabase, role, userId: user.id, today }, collectRecipeImage) ?? "";
         } catch {
           // A schema/read error must not prevent the normal AI fallback.
           console.warn("[copiloto] direct_recipe_unavailable");
@@ -454,9 +457,15 @@ ${body.attachmentContext}`;
                     sessionId,
                     mode: "chat",
                   });
+            const recipeImage = call.function.name === "consultar_receta_detallada" ? recipeImageFromResult(output) : null;
+            if (recipeImage) collectRecipeImage(recipeImage);
             writer.write({ type: "tool-output-available", toolCallId: call.id, output });
+            // A photo URL is UI data, not context that the external LLM needs.
+            const modelOutput = recipeImage && output && typeof output === "object"
+              ? Object.fromEntries(Object.entries(output).filter(([key]) => key !== "imagen_detalle_url"))
+              : output;
             history.push({
-              role: "tool", tool_call_id: call.id, name: call.function.name, content: safeToolMessage(output),
+              role: "tool", tool_call_id: call.id, name: call.function.name, content: safeToolMessage(modelOutput),
             });
           }
         }
@@ -469,6 +478,9 @@ ${body.attachmentContext}`;
       writer.write({ type: "text-start", id: "answer" });
       writer.write({ type: "text-delta", id: "answer", delta: answer });
       writer.write({ type: "text-end", id: "answer" });
+      for (const [url, image] of recipeImages) {
+        writer.write({ type: "data-recipe-image", id: url, data: image });
+      }
       // Persistir también la respuesta del asistente (antes solo se guardaba el usuario).
       const { error: saveError } = await chatWriter.from("ai_chat_messages").insert({
         session_id: sessionId, user_id: user.id,

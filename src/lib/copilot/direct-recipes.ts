@@ -2,6 +2,7 @@ import type { createClient } from "@/utils/supabase/server";
 import type { RoleName } from "./permissions";
 import { runKnowledgeTool } from "./knowledge-tools.ts";
 import { canExecute } from "./permissions.ts";
+import { recipeImageFromResult, type RecipeImage } from "./recipe-image.ts";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 type Ingredient = {
@@ -76,6 +77,7 @@ function renderSubrecipe(sub: Subrecipe, depth=0,scale=1): string[] {
 export async function tryDirectRecipeAnswer(
   question: string,
   ctx: { supabase: Client; role: RoleName; userId: string; today: string },
+  onImage?: (image: RecipeImage) => void,
 ): Promise<string | null> {
   const query=normalized(question);
   const reverse=query.match(/(?:que|cuales?)\s+recetas\s+(?:contienen|llevan|utilizan|usan)\s+(?:el |la |los |las )?(.+?)(?:[?.!]|$)/);
@@ -122,7 +124,7 @@ export async function tryDirectRecipeAnswer(
     return "Recetas con «"+term+"» como ingrediente directo o mediante subrecetas:\n"+
       (names.length?names.map(n=>"• "+n).join("\n"):"No se encontraron recetas visibles.")+note;
   }
-  const directIntent=/(?:que.*(?:ingredientes|lleva)|ingredientes de|como se prepara|elaboracion de|preparar \d+|cantidades.*preparar|cuantos? gramos|cuantas? (?:unidades|raciones) lleva)/.test(query);
+  const directIntent=/(?:que.*(?:ingredientes|lleva)|ingredientes de|como (?:se )?(?:prepara|hace|elabora|preparar|hacer|elaborar)|elaboracion de|preparar \d+|cantidades.*preparar|cuantos? gramos|cuantas? (?:unidades|raciones) lleva)/.test(query);
   if (!directIntent || /(?:que recetas|cuales recetas|comprar|stock|inventario|precio|coste|margen|rentab|mas de precio|han subido)/.test(query)) return null;
   const {data,error}=await ctx.supabase.from("recipes").select("name,is_sellable").order("name").limit(1000);
   if (error || !Array.isArray(data)) return null;
@@ -175,10 +177,12 @@ export async function tryDirectRecipeAnswer(
     for (const sub of found.subrecetas) lines.push(...renderSubrecipe(sub,0,scale??1));
     lines.push("Los ingredientes interiores indican el lote base de cada subreceta, no el consumo total de esta ración.");
   }
-  if (/(?:como se prepara|elaboracion|como elaborar)/.test(query) && found.elaboracion?.trim()) {
+  if (/(?:como (?:se )?(?:prepara|hace|elabora|preparar|hacer|elaborar)|elaboracion)/.test(query) && found.elaboracion?.trim()) {
     lines.push("Elaboración: "+found.elaboracion.trim());
   }
   if (found.posible_truncamiento) lines.push("Atención: el detalle de ingredientes podría estar truncado.");
   if (count!==null) lines.push("Cálculo basado en el rendimiento registrado, sin comprobar existencias.");
+  const image = recipeImageFromResult(found);
+  if (image) onImage?.(image);
   return lines.join("\n");
 }

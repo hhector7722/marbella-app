@@ -85,6 +85,8 @@ function clearSurfaceBlocked(surfaceId: string): void {
 
 export type ModalProps = {
     open: boolean;
+    /** Opt-in: preserve children while hidden; no modal registration or scroll lock when closed. */
+    keepMounted?: boolean;
     onClose: () => void;
     title: ReactNode;
     children: ReactNode;
@@ -389,6 +391,7 @@ function ModalPanelShell({
  */
 export function Modal({
     open,
+    keepMounted = false,
     onClose,
     title,
     children,
@@ -638,7 +641,7 @@ export function Modal({
     const backHandler = showNavBack ? () => requestCloseRef.current() : onBack;
     const isSubordinate = visible && isModalSurfaceSubordinate(surfaceId);
 
-    if (!visible) return null;
+    if (!visible && !keepMounted) return null;
 
     const zClass = zIndexClass ?? MODAL_LAYER_Z_CLASS[layer];
     const backdropKind = modalBackdropDataAttr(layer);
@@ -656,7 +659,9 @@ export function Modal({
                 zClass,
                 containerClassName
             )}
+            aria-hidden={!visible || undefined}
             style={{
+                display: visible ? undefined : 'none',
                 paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))',
                 paddingBottom: 'calc(max(1rem, env(safe-area-inset-bottom, 0px)) + var(--quick-tool-inset, 0px) + var(--quick-tools-row, 0px))',
                 paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',

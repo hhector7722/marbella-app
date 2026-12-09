@@ -304,17 +304,17 @@ export async function runKnowledgeTool(
     const searchTerms = [requested, ...requested.split(/\\s+/).filter(word =>
       word.length >= 4 && !/^(receta|plato|lleva|gramos|gramo|cantidad|racimo|cuanto|cuantos|preparacion|ingredientes)$/.test(word)
     )].filter((term, index, all) => all.indexOf(term) === index);
-    let recipes: Array<{id:string;name:string;elaboration:string|null;presentation:string|null;yield_quantity:number|null;servings:number|null;yield_unit:string|null;sale_price:number|null}> = [];
+    let recipes: Array<{id:string;name:string;elaboration:string|null;presentation:string|null;yield_quantity:number|null;servings:number|null;yield_unit:string|null;sale_price:number|null;photo_detail_url:string|null;photo_url:string|null}> = [];
     for (const term of searchTerms) {
       const {data,error} = await ctx.supabase.from("recipes")
-        .select("id,name,elaboration,presentation,yield_quantity,servings,yield_unit,sale_price")
+        .select("id,name,elaboration,presentation,yield_quantity,servings,yield_unit,sale_price,photo_detail_url,photo_url")
         .ilike("name", `%${term}%`).limit(30);
       if (error) return {error:"No se pudo consultar el catálogo de recetas"};
       if (data?.length) { recipes = data; break; }
     }
     if (!recipes.length) {
       const {data:all,error:fallbackError} = await ctx.supabase.from("recipes")
-        .select("id,name,elaboration,presentation,yield_quantity,servings,yield_unit,sale_price")
+        .select("id,name,elaboration,presentation,yield_quantity,servings,yield_unit,sale_price,photo_detail_url,photo_url")
         .order("name").limit(1000);
       if (fallbackError) return {error:"No se pudo consultar el catálogo de recetas"};
       const normalizedRequest=normalize(requested);
@@ -381,6 +381,7 @@ export async function runKnowledgeTool(
         ? legacyServings : null;
     return {
       nombre:recipe.name,elaboracion:recipe.elaboration,presentacion:recipe.presentation,
+      imagen_detalle_url:recipe.photo_detail_url || recipe.photo_url || null,
       rendimiento:yieldVerified,unidad_rendimiento:recipe.yield_unit ?? (yieldVerified===legacyServings?"ración":null),
       precio_venta:recipe.sale_price,...components,
       observacion:"Datos consultados en Supabase. Las cantidades de subrecetas son cantidades de incorporación, no sumas convertidas; no inventes conversiones ni ocultes errores.",
