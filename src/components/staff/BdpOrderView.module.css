@@ -765,3 +765,20 @@ button.orderHeading:focus-visible {
 .manageBody .manageLine:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .manageBody .manageLine:disabled { cursor: default; }
 .manageHeaderRefresh { min-width: var(--modal-header-height); min-height: var(--modal-header-height); }
+
+/* Expanded account-row actions: keep the original floating product row and dark account surface. */
+.quickRow{min-width:0;width:100%}
+.quickRow>.manageLine{width:100%;text-align:left}
+.quickActions{display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:2px 0 4px;flex-wrap:wrap}
+.quickActions>button{display:grid;place-items:center;min-width:36px;min-height:var(--tactil-minimo);padding:0 6px;border:0;border-radius:8px;color:var(--color-texto-invertido);background:rgb(255 255 255 / .08);cursor:pointer}
+.quickActions>button:hover:not(:disabled),.quickActions>button:active:not(:disabled){background:rgb(255 255 255 / .16)}
+.quickActions>button:disabled{opacity:.35;cursor:default}
+.quickActions>button[data-action='delete']:not(:disabled){color:var(--color-negativo-fondo)}
+.quickActions>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.quickModifierEditor{display:flex;flex-direction:column;gap:10px;color:var(--color-texto-invertido);font-size:13px}
+.quickModifierEditor .modifierInput,.quickModifierEditor select{color:inherit;background:rgb(255 255 255 / .09);border:1px solid rgb(255 255 255 / .25);border-radius:8px;padding:8px}
+.quickModifierEditor select option{color:#173a50;background:#fff}
+.quickModifierEditor .modifierInput::placeholder{color:rgb(255 255 255 / .65)}
+.quickModifierEditor .commentChips>button{color:inherit;border-color:rgb(255 255 255 / .25)}
+.quickModifierEditor .commentChips>button[aria-pressed='true']{background:#dcefe1;color:#215c3d}
+.quickModifierEditor .plateNotice{color:rgb(255 255 255 / .75)}
