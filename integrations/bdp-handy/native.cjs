@@ -90,7 +90,7 @@ function checkedNativeJob(j){
   if(x.portion==='medio'&&!x.portionDialog)throw Error('Half without native proportion')
   if(x.generalNote!==undefined&&(i!==0||!textOK(x.generalNote,120)))throw Error('Invalid general note')
   const ids=new Set()
-  for(const e of x.extras){if(![115,116,118,119,120,216].includes(e.plu)||ids.has(e.plu)||!Number.isInteger(e.quantity)||e.quantity<1||e.quantity>20||!Number.isFinite(e.unitPrice)||e.unitPrice<=0||typeof e.name!=='string'||!e.name.trim())throw Error('Invalid supplement');ids.add(e.plu)}
+  for(const e of x.extras){if(![115,116,117,118,119,120,122,123,124,125,126,127,216].includes(e.plu)||ids.has(e.plu)||!Number.isInteger(e.quantity)||e.quantity<1||e.quantity>20||!Number.isFinite(e.unitPrice)||e.unitPrice<=0||typeof e.name!=='string'||!e.name.trim())throw Error('Invalid supplement');ids.add(e.plu)}
   if(modified(x)){
    const key=norm(x.nativeLabel).toUpperCase()
    // Do not guess which indistinguishable row to modify. The first supervised

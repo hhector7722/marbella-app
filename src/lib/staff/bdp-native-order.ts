@@ -40,7 +40,22 @@ export const BDP_NATIVE_PORTIONS:Readonly<Record<number,{whole:string;half:strin
 // PLU 21 uses the same native proportions dialog for flavors, not sizes.
 export const bdpPortionLabel=(plu:number,portion:'entero'|'medio')=>plu===21?(portion==='medio'?'Tomate':'Aceite'):(portion==='medio'?'Medio':'Entero')
 // The live BDP PVP1 differs from the older mirrored base price for some extras.
-export const BDP_NATIVE_EXTRA_PRICES:Readonly<Record<number,number>>={115:1.2,116:1.2,118:1.8,119:5,120:1.9,216:.2}
+// These are separate BDP articles, not native proportions of the whole PLU.
+// Piquillo (114/121) remains out of the unified offer pending its recipe/price review.
+export const BDP_EXTRA_HALF_PLU:Readonly<Record<number,number>>={115:122,116:123,117:124,118:125,119:126,120:127}
+const extraWholeByHalf=new Map(Object.entries(BDP_EXTRA_HALF_PLU).map(([whole,half])=>[half,Number(whole)]))
+export const bdpExtraWholePlu=(plu:number)=>extraWholeByHalf.get(plu)??plu
+export const isBdpHalfExtra=(plu:number)=>extraWholeByHalf.has(plu)
+export function bdpExtraPluForPortion(plu:number,portion:'entero'|'medio'):number {
+ const whole=bdpExtraWholePlu(plu)
+ return portion==='medio'?(BDP_EXTRA_HALF_PLU[whole]??whole):whole
+}
+export function bdpExtraPluForParent(plu:number,parent:number,portion:'entero'|'medio'):number {
+ // Native PLU 21 uses proportions to choose flavor, not sandwich size.
+ if(parent===21||!BDP_NATIVE_PORTIONS[parent])return plu
+ return bdpExtraPluForPortion(plu,portion)
+}
+export const BDP_NATIVE_EXTRA_PRICES:Readonly<Record<number,number>>={115:1.2,116:1.2,117:1.6,118:1.8,119:5,120:1.9,122:1.1,123:1,124:1.1,125:1,126:2.5,127:1,216:.2}
 export const nativeBasePrice=(plu:number,base:number)=>BDP_NATIVE_EXTRA_PRICES[plu]??base
 export type NativeDraftExtra={plu:number;quantity:number}
 export type NativeDraftLine={plu:number;quantity:number;portion:'entero'|'medio';notes:string[];extras:NativeDraftExtra[];pack?:NativePackComponent[]}
@@ -87,6 +102,7 @@ export function parseNativeDraft(items:unknown[],general:unknown):NativeDraft {
    if(!value||typeof value!=='object')throw Error('Suplemento inválido')
    const e=value as Record<string,unknown>
    if(typeof e.plu!=='number'||!Number.isSafeInteger(e.plu)||!BDP_NATIVE_EXTRA_PRICES[e.plu]||e.plu===plu||seen.has(e.plu)||typeof e.quantity!=='number'||!Number.isSafeInteger(e.quantity)||e.quantity<1||e.quantity>20)throw Error('Suplemento inválido')
+   if(bdpExtraPluForParent(e.plu,plu,portion)!==e.plu)throw Error('El suplemento no corresponde al formato del bocadillo. Revisa el suplemento antes de enviar.')
    seen.add(e.plu);return {plu:e.plu,quantity:e.quantity}
   }).sort((a,b)=>a.plu-b.plu)
   if(notes.length||extras.length){

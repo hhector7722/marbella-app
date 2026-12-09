@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, nativeBasePrice, parseNativeDraft, requiresNativeDraft } from '@/lib/staff/bdp-native-order'
+import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft } from '@/lib/staff/bdp-native-order'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
@@ -62,11 +62,17 @@ async function catalog(database:ReturnType<typeof db>) {
   const menu=carta?.ok?carta.data:null
   const rows=menu?.items??[]
   const byPlu=new Map(rows.map(row=>[row.articulo_id,row]))
-  const products=((a.data??[]) as CatalogLine[]).map(p=>{
-    const row=byPlu.get(p.id)
-    return {...p,precio_base:nativeBasePrice(p.id,Number(p.precio_base)),display_name:row?.carta_nombre_es?.trim()||row?.carta_nombre||p.nombre,photo_url:row?.photo_url??null,carta_photo_scale:row?.carta_photo_scale??null,
+  const articles=(a.data??[]) as CatalogLine[]
+  const articlesById=new Map(articles.map(p=>[p.id,p]))
+  const products=articles.map(p=>{
+    const canonical=bdpExtraWholePlu(p.id)
+    const row=byPlu.get(canonical)??byPlu.get(p.id)
+    const halfPlu=BDP_EXTRA_HALF_PLU[p.id]
+    const halfArticle=halfPlu?articlesById.get(halfPlu):undefined
+    const name=row?.carta_nombre_es?.trim()||row?.carta_nombre||articlesById.get(canonical)?.nombre||p.nombre
+    return {...p,precio_base:nativeBasePrice(p.id,Number(p.precio_base)),display_name:isBdpHalfExtra(p.id)?name+' · Medio':name,photo_url:row?.photo_url??null,carta_photo_scale:row?.carta_photo_scale??null,
       category_parent_name:row?.category_parent_name??null,sort_order:row?.sort_order??null,
-      medio_price:BDP_NATIVE_PORTIONS[p.id]?.halfPrice??null,commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
+      medio_price:halfArticle?nativeBasePrice(halfArticle.id,Number(halfArticle.precio_base)):(BDP_NATIVE_PORTIONS[p.id]?.halfPrice??null),commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
   })
   const categories=(config.data.categories as MobileCategory[]).map(category=>{
     const ids=[...category.products,...(config.data.categories as MobileCategory[]).filter(x=>x.parentId===category.id).flatMap(x=>x.products)]

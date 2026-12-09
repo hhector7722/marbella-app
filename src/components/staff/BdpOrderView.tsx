@@ -2,11 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
-import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, splitHandyNotes } from '@/lib/staff/bdp-native-order'
+import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, LayoutGrid, Search, Trash2 } from 'lucide-react'
 import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
-import { UNASSIGNED, unassignedIds, visibleIds, searchableIds, resolveMobileChild, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, emptyBdpMarbellaChoices, bdpMarbellaSelectionCount, toggleBdpMarbellaChoice, isBdpMarbellaComplete, type BdpMarbellaChoices, type BdpMarbellaStoredChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
+import { visibleIds, resolveMobileChild, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, emptyBdpMarbellaChoices, bdpMarbellaSelectionCount, toggleBdpMarbellaChoice, isBdpMarbellaComplete, type BdpMarbellaChoices, type BdpMarbellaStoredChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
 import { isCartaDrinksSection } from '@/lib/carta-product-photo'
 import { Button } from '@/components/ui/button'
@@ -109,8 +109,9 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     const counts=(lines:Line[])=>{
       const result=new Map<number,number>()
       for(const line of lines){
-        result.set(line.plu,(result.get(line.plu)??0)+line.quantity)
-        for(const extra of line.extras??[])result.set(extra.plu,(result.get(extra.plu)??0)+extra.quantity*line.quantity)
+        const canonical=bdpExtraWholePlu(line.plu)
+        result.set(canonical,(result.get(canonical)??0)+line.quantity)
+        for(const extra of line.extras??[]){const id=bdpExtraWholePlu(extra.plu);result.set(id,(result.get(id)??0)+extra.quantity*line.quantity)}
       }
       return result
     }
@@ -168,7 +169,12 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
 
   const units=items.reduce((sum,x)=>sum+x.quantity*(1+(x.extras??[]).reduce((n,e)=>n+e.quantity,0)),0)
   const byId=new Map(products.map(p=>[p.id,p]))
-  const quantityOf=(plu:number,portion:Portion)=>items.filter(x=>x.plu===plu&&(x.portion??'entero')===portion).reduce((sum,x)=>sum+x.quantity,0)
+  const quantityOf=(plu:number,portion:Portion)=>{
+    const half=BDP_EXTRA_HALF_PLU[plu]
+    const actualPlu=half&&portion==='medio'?half:plu
+    const actualPortion=half?'entero':portion
+    return items.filter(x=>x.plu===actualPlu&&(x.portion??'entero')===actualPortion).reduce((sum,x)=>sum+x.quantity,0)
+  }
   const plateConfig=catalog?.platoMarbella
   const hasPlate=items.some(x=>x.plu===BDP_MARBELLA_PLU||x.choices)
   const plateComplete=!!plateConfig&&isBdpMarbellaComplete(plateChoices,plateConfig)
@@ -179,12 +185,12 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   try{needsNative=requiresNativeDraft(parseNativeDraft(items,generalNote))}catch(e){nativeIssue=e instanceof Error?e.message:'Comanda inválida'}
   const extrasRootIds=new Set(categories.filter(c=>c.parentId===null&&c.name.trim().toLocaleLowerCase('es')==='extras').map(c=>c.id))
   const extraIds=new Set(categories.filter(c=>extrasRootIds.has(c.id)||(c.parentId!==null&&extrasRootIds.has(c.parentId))).flatMap(c=>c.products))
-  const extraProducts=products.filter(p=>extraIds.has(p.id)&&Number(p.precio_base)>0)
+  const extraProducts=products.filter(p=>extraIds.has(p.id)&&!isBdpHalfExtra(p.id)&&Number(p.precio_base)>0)
+  for(const p of extraProducts){const half=BDP_EXTRA_HALF_PLU[p.id];if(half&&byId.has(half))extraIds.add(half)}
   const roots=categories.filter(c=>c.parentId===null&&!c.hidden)
   const drinkRoots=new Set(categories.filter(c=>c.parentId===null&&isCartaDrinksSection(c.name)).map(c=>c.id))
   const drinkIds=new Set(categories.filter(c=>drinkRoots.has(c.id)||(c.parentId!==null&&drinkRoots.has(c.parentId))).flatMap(c=>c.products))
-  const unassigned=unassignedIds(categories,products)
-  const tabs=unassigned.length?[...roots,{id:UNASSIGNED,parentId:null,sourceId:null,name:'Sin clasificar',hidden:false,products:unassigned,coverPhotoUrl:null,coverPhotoScale:null}]:roots
+  const tabs=roots
   const active= tabs.find(c=>c.id===category)?.id??tabs[0]?.id??null
   // Platos se muestra como una única sección; el Plato Marbella conserva su configurador.
   const isPlatos=roots.find(c=>c.id===active)?.name.trim().toLocaleLowerCase('es')==='platos'
@@ -198,10 +204,11 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   )
   const term=search.trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   const normalize=(s:string)=>s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-  const ids=term?[...searchableIds(products)]:active?visibleIds(categories,products,active,activeChild):[]
+  // Search the published menu only; unclassified/internal PLUs remain available for account reconciliation.
+  const ids=term?[...new Set(roots.flatMap(root=>visibleIds(categories,products,root.id,null)))]:active?visibleIds(categories,products,active,activeChild):[]
   const filtered=ids.flatMap(id=>{
     const p=byId.get(id)
-    if(!p||plateConfig?.componentIds.includes(id))return []
+    if(!p||isBdpHalfExtra(id)||plateConfig?.componentIds.includes(id))return []
     const name=id===BDP_MARBELLA_PLU?'Plato Marbella':p.display_name??p.nombre
     return !term||normalize(name).includes(term)||normalize(p.nombre).includes(term)||String(p.id)===term?[p]:[]
   })
@@ -241,6 +248,8 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const change=(plu:number,delta:number,portion:Portion='entero')=>{
     if(!operationAllowed||requestKey||busy||accountCancelPending||plu===BDP_MARBELLA_PLU||!(Number(byId.get(plu)?.precio_base)>0))return
     if(portion==='medio'&&!(Number(byId.get(plu)?.medio_price)>0))return
+    const half=BDP_EXTRA_HALF_PLU[plu]
+    if(half){if(portion==='medio'){if(!(Number(byId.get(half)?.precio_base)>0))return;plu=half}portion='entero'}
     if(delta>0&&units>=20){toast.error('Máximo 20 unidades en el piloto');return}
     if(delta<0){const target=[...items].reverse().find(x=>x.plu===plu&&(x.portion??'entero')===portion);if(!target)return;if(target.quantity===1&&!window.confirm('¿Eliminar la última unidad de '+draftDescription(target).name+'?'))return}
     if(delta>0||items.some(x=>x.plu===plu&&(x.portion??'entero')===portion))vibrateOnQuantityChange()
@@ -265,7 +274,9 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const clearDraft=()=>{setItems([]);setGeneralNote('');setExpandedLine(null);setError('')}
   const openLineEditor=(line:Line,mode:'comment'|'supplement')=>{
     if(!operationAllowed||requestKey||busy)return
-    setEditLine({key:lineKey(line),note:line.note??'',extras:(line.extras??[]).map(x=>({...x})),count:1,mode})
+    const extras=new Map<number,number>()
+    for(const e of line.extras??[]){const id=mode==='supplement'?bdpExtraPluForParent(e.plu,line.plu,line.portion??'entero'):e.plu;extras.set(id,(extras.get(id)??0)+e.quantity)}
+    setEditLine({key:lineKey(line),note:line.note??'',extras:[...extras].map(([plu,quantity])=>({plu,quantity})),count:1,mode})
   }
   const saveLineEditor=()=>{
     if(!operationAllowed||!editLine||requestKey||busy)return
@@ -291,8 +302,10 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const addExtraToLine=(product:Product,line:Line)=>{
     if(!operationAllowed||requestKey||busy||units>=20)return
     const extras=(line.extras??[]).map(x=>({...x}))
-    const existing=extras.find(x=>x.plu===product.id)
-    if(existing)existing.quantity++;else extras.push({plu:product.id,quantity:1})
+    const plu=bdpExtraPluForParent(product.id,line.plu,line.portion??'entero')
+    if(!(Number(byId.get(plu)?.precio_base)>0))return
+    const existing=extras.find(x=>x.plu===plu)
+    if(existing)existing.quantity++;else extras.push({plu,quantity:1})
     vibrateOnQuantityChange()
     setItems(old=>old.flatMap(x=>{
       if(lineKey(x)!==lineKey(line))return [x]
@@ -551,7 +564,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
           {editLine.mode==='comment'&&<><label>Comentario</label><div className={styles.commentChips}>{byId.get(target.plu)?.commentOptions?.map(note=><button type="button" key={note} aria-pressed={editLine.note.split('\n').includes(note)} onClick={()=>setEditLine(old=>old?{...old,note:toggleComment(old.note,note,250)}:old)}>{note}</button>)}</div><textarea className={styles.modifierInput} rows={3} maxLength={250} value={editLine.note} placeholder="Texto libre..." onChange={e=>setEditLine(old=>old?{...old,note:e.target.value}:old)}/>
           </>}
           {editLine.mode==='supplement'&&<><strong>Suplementos por unidad</strong>
-          {extraProducts.filter(p=>p.id!==target.plu).map(p=>{const qty=editLine.extras.find(x=>x.plu===p.id)?.quantity??0;return <div key={p.id} className={styles.modifierExtra}><span>{displayName(p)} · {money(Number(p.precio_base))}</span><button type="button" disabled={qty===0} onClick={()=>setEditLine(old=>old?{...old,extras:old.extras.flatMap(x=>x.plu!==p.id?[x]:x.quantity>1?[{...x,quantity:x.quantity-1}]:[])}:old)}>−</button><span>{qty}</span><button type="button" disabled={qty>=20} onClick={()=>setEditLine(old=>old?{...old,extras:qty>0?old.extras.map(x=>x.plu===p.id?{...x,quantity:x.quantity+1}:x):[...old.extras,{plu:p.id,quantity:1}]}:old)}>+</button></div>})}
+          {extraProducts.map(p=>byId.get(bdpExtraPluForParent(p.id,target.plu,target.portion??'entero'))).filter((p):p is Product=>!!p&&p.id!==target.plu&&bdpExtraWholePlu(p.id)!==bdpExtraWholePlu(target.plu)).map(p=>{const qty=editLine.extras.find(x=>x.plu===p.id)?.quantity??0;return <div key={p.id} className={styles.modifierExtra}><span>{displayName(p)} · {money(Number(p.precio_base))}</span><button type="button" disabled={qty===0} onClick={()=>setEditLine(old=>old?{...old,extras:old.extras.flatMap(x=>x.plu!==p.id?[x]:x.quantity>1?[{...x,quantity:x.quantity-1}]:[])}:old)}>−</button><span>{qty}</span><button type="button" disabled={qty>=20} onClick={()=>setEditLine(old=>old?{...old,extras:qty>0?old.extras.map(x=>x.plu===p.id?{...x,quantity:x.quantity+1}:x):[...old.extras,{plu:p.id,quantity:1}]}:old)}>+</button></div>})}
           </>}
           <p className={styles.plateNotice}>BDP todavía limita el envío a una unidad modificada por artículo y ración. Las combinaciones no admitidas se bloquean antes de enviarse.</p>
         </div>})()}

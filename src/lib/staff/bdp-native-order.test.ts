@@ -1,11 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parseNativeDraft,requiresNativeDraft,splitHandyNotes,nativeBasePrice,bdpPortionLabel,BDP_NATIVE_PORTIONS,parsePackChoices} from './bdp-native-order.ts'
+import {parseNativeDraft,requiresNativeDraft,splitHandyNotes,nativeBasePrice,bdpPortionLabel,BDP_NATIVE_PORTIONS,parsePackChoices,BDP_EXTRA_HALF_PLU,bdpExtraPluForPortion,bdpExtraPluForParent,bdpExtraWholePlu} from './bdp-native-order.ts'
 test('native half, notes, extras and general alert retain data',()=>{
- const d=parseNativeDraft([{plu:79,quantity:1,portion:'medio',note:'Sin tomáte',extras:[{plu:115,quantity:1}]}],'Para llevar')
+ const d=parseNativeDraft([{plu:79,quantity:1,portion:'medio',note:'Sin tomáte',extras:[{plu:122,quantity:1}]}],'Para llevar')
  assert.equal(d.lines[0].portion,'medio')
  assert.deepEqual(d.lines[0].notes,['Sin tomate'])
- assert.deepEqual(d.lines[0].extras,[{plu:115,quantity:1}])
+ assert.deepEqual(d.lines[0].extras,[{plu:122,quantity:1}])
  assert.equal(d.generalNote,'Para llevar')
  assert.equal(requiresNativeDraft(d),true)
  assert.equal(requiresNativeDraft(parseNativeDraft([{plu:25,quantity:1}],'')),false)
@@ -41,4 +41,21 @@ test('native pack allows precisely the two approved compositions',()=>{
  assert.throws(()=>parsePackChoices({entrante:[141,142],principal:[145],guarnicion:[]}))
  assert.throws(()=>parsePackChoices({entrante:[141,141],principal:[],guarnicion:[203]}))
  assert.ok(requiresNativeDraft(parseNativeDraft([{plu:136,quantity:1,choices:first}],'')))
+})
+
+test('six distinct whole and half supplement PLUs, correct parent format and price',()=>{
+ for(const [whole,half] of Object.entries(BDP_EXTRA_HALF_PLU)){
+  const w=Number(whole)
+  assert.equal(bdpExtraPluForPortion(w,'medio'),half)
+  assert.equal(bdpExtraWholePlu(half),w)
+  assert.equal(bdpExtraPluForParent(w,80,'medio'),half)
+  assert.equal(bdpExtraPluForParent(half,80,'entero'),w)
+  assert.equal(bdpExtraPluForParent(w,21,'medio'),w)
+  assert.doesNotThrow(()=>parseNativeDraft([{plu:80,quantity:1,portion:'medio',extras:[{plu:half,quantity:1}]}],''))
+  assert.throws(()=>parseNativeDraft([{plu:80,quantity:1,portion:'medio',extras:[{plu:w,quantity:1}]}],''))
+  assert.doesNotThrow(()=>parseNativeDraft([{plu:half,quantity:1}],''))
+ }
+ assert.equal(bdpExtraPluForParent(216,80,'medio'),216)
+ assert.equal(nativeBasePrice(126,1.7),2.5)
+ assert.equal(nativeBasePrice(117,1.4),1.6)
 })

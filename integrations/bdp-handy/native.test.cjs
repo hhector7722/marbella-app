@@ -103,3 +103,6 @@ test('transfer verifies both accounts, modifiers and exact total',()=>{
  assert.doesNotThrow(()=>checkedManagementJob({id:'job',table_number:10,items:[{native:3,operation:'transfer-line',lineId:1,fingerprint:fp,destination:11,destinationFingerprint:inspection(dest).fingerprint}]}))
  assert.throws(()=>checkedManagementJob({id:'job',table_number:10,items:[{native:3,operation:'change-quantity',lineId:1,fingerprint:fp,delta:0,printChange:true}]}))
 })
+
+// Distinct half supplement PLUs must remain valid in native payloads.
+{const halfExtra={...item,extras:[{plu:122,name:'1/2 SUP.FORMATGE',unitPrice:1.1,quantity:1}]};assert.doesNotThrow(()=>checkedNativeJob({id:'extra-half',table_number:11,items:[halfExtra]}))}
