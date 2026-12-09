@@ -828,3 +828,10 @@ button.orderHeading:focus-visible {
 .quickActionReserve{height:calc(var(--tactil-minimo) + 6px);min-height:calc(var(--tactil-minimo) + 6px);margin-top:calc(-1 * var(--espacio-3));pointer-events:none;visibility:hidden}
 .quickRow[data-expanded='true']{grid-template-rows:auto calc(var(--tactil-minimo) + 6px);row-gap:0}
 .quickRow[data-expanded='true']>.quickActions{box-sizing:border-box;height:calc(var(--tactil-minimo) + 6px)}
+
+/* Use the working native iOS switch on the card/photo as well as quantity buttons.
+   Controls keep their higher stacking layer, and pan-y preserves the catalog scroll gesture. */
+.iosCardHaptic,.iosImageHaptic{z-index:1;touch-action:pan-y;border-radius:inherit}
+.iosCardHaptic{border-radius:8px}
+.hapticModalControl{position:relative;display:grid;min-width:0}
+.hapticModalControl>button{width:100%}
