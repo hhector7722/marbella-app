@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
-import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
+import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, supportsDirectSupplementDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, LayoutGrid, Search, Trash2 } from 'lucide-react'
 import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
@@ -26,7 +26,7 @@ const modifiedLine=(line:Line)=>!!line.note?.trim()||!!line.extras?.length
 function toggleComment(note:string,option:string,max:number){const lines=note.split('\n').map(s=>s.trim()).filter(Boolean);const next=(lines.includes(option)?lines.filter(s=>s!==option):[...lines,option]).join('\n');return next.length<=max?next:note}
 const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrantes',principal:'Principales',guarnicion:'Guarniciones'}
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
-type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;packReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
+type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;supplementsReady?:boolean;packReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
 type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
@@ -182,7 +182,8 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const total=items.reduce((sum,x)=>sum+((Number(x.portion==='medio'?byId.get(x.plu)?.medio_price:byId.get(x.plu)?.precio_base)||0)+extraUnitPrice(x))*x.quantity,0)
   let nativeIssue=''
   let needsNative=false
-  try{needsNative=requiresNativeDraft(parseNativeDraft(items,generalNote))}catch(e){nativeIssue=e instanceof Error?e.message:'Comanda inválida'}
+  let directSupplementDraft=false
+  try{const parsed=parseNativeDraft(items,generalNote);needsNative=requiresNativeDraft(parsed);directSupplementDraft=supportsDirectSupplementDraft(parsed)}catch(e){nativeIssue=e instanceof Error?e.message:'Comanda inválida'}
   const extrasRootIds=new Set(categories.filter(c=>c.parentId===null&&c.name.trim().toLocaleLowerCase('es')==='extras').map(c=>c.id))
   const extraIds=new Set(categories.filter(c=>extrasRootIds.has(c.id)||(c.parentId!==null&&extrasRootIds.has(c.parentId))).flatMap(c=>c.products))
   const extraProducts=products.filter(p=>extraIds.has(p.id)&&!isBdpHalfExtra(p.id)&&Number(p.precio_base)>0)
@@ -234,7 +235,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   useEffect(()=>{
     if(!operationAllowed){setEditGeneral(false);setEditLine(null);setExtraPicker(null);setPortionPicker(null);setPlatePicker(false)}
   },[operationAllowed])
-  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&(!hasPlate||!!status?.packReady)&&!nativeIssue&&(!needsNative||!!status?.nativeReady)
+  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&(!hasPlate||!!status?.packReady)&&!nativeIssue&&(!needsNative||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady))
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
@@ -360,7 +361,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
       if(!res.ok){
         if(data.code==='BDP_DIRECT_UNAVAILABLE'){
           if(!requestKey){try{localStorage.removeItem(storageKey)}catch{};setRequestKey(null)}
-          setStatus(old=>old?{...old,ready:false,nativeReady:false,packReady:false,inspectReady:false,manageReady:false,cancelProductReady:false,cancelLinePilotReady:false,tableOpsReady:false}:null)
+          setStatus(old=>old?{...old,ready:false,nativeReady:false,supplementsReady:false,packReady:false,inspectReady:false,manageReady:false,cancelProductReady:false,cancelLinePilotReady:false,tableOpsReady:false}:null)
           return
         }
         // 400 is a definitive validation rejection before the server inserts a job.

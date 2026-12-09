@@ -119,3 +119,6 @@ export function parseNativeDraft(items:unknown[],general:unknown):NativeDraft {
  return {lines,generalNote}
 }
 export const requiresNativeDraft=(draft:NativeDraft)=>!!draft.generalNote||draft.lines.some(x=>!!x.pack||!!BDP_NATIVE_PORTIONS[x.plu]||x.portion==='medio'||x.notes.length>0||x.extras.length>0||BDP_NATIVE_EXTRA_PRICES[x.plu]!==undefined)
+
+// Direct native supplements/portions are verified separately from notes and packs.
+export const supportsDirectSupplementDraft=(draft:NativeDraft)=>!draft.generalNote&&draft.lines.every(x=>!x.pack&&!x.notes.length)

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parseNativeDraft,requiresNativeDraft,splitHandyNotes,nativeBasePrice,bdpPortionLabel,BDP_NATIVE_PORTIONS,parsePackChoices,BDP_EXTRA_HALF_PLU,bdpExtraPluForPortion,bdpExtraPluForParent,bdpExtraWholePlu} from './bdp-native-order.ts'
+import {parseNativeDraft,requiresNativeDraft,splitHandyNotes,nativeBasePrice,bdpPortionLabel,BDP_NATIVE_PORTIONS,parsePackChoices,BDP_EXTRA_HALF_PLU,bdpExtraPluForPortion,bdpExtraPluForParent,bdpExtraWholePlu,supportsDirectSupplementDraft} from './bdp-native-order.ts'
 test('native half, notes, extras and general alert retain data',()=>{
  const d=parseNativeDraft([{plu:79,quantity:1,portion:'medio',note:'Sin tomáte',extras:[{plu:122,quantity:1}]}],'Para llevar')
  assert.equal(d.lines[0].portion,'medio')
@@ -58,4 +58,11 @@ test('six distinct whole and half supplement PLUs, correct parent format and pri
  assert.equal(bdpExtraPluForParent(216,80,'medio'),216)
  assert.equal(nativeBasePrice(126,1.7),2.5)
  assert.equal(nativeBasePrice(117,1.4),1.6)
+})
+
+test('direct supplement readiness does not claim comments or packs',()=>{
+ assert.equal(supportsDirectSupplementDraft(parseNativeDraft([{plu:80,quantity:1,portion:'medio',extras:[{plu:122,quantity:1}]}],'')),true)
+ assert.equal(supportsDirectSupplementDraft(parseNativeDraft([{plu:80,quantity:1,note:'Sin queso'}],'')),false)
+ assert.equal(supportsDirectSupplementDraft(parseNativeDraft([{plu:80,quantity:1}],'Para llevar')),false)
+ assert.equal(supportsDirectSupplementDraft(parseNativeDraft([{plu:136,quantity:1,choices:{entrante:[141,142],principal:[],guarnicion:[203]}}],'')),false)
 })

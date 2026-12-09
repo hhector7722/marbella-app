@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft } from '@/lib/staff/bdp-native-order'
+import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft, supportsDirectSupplementDraft } from '@/lib/staff/bdp-native-order'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
@@ -114,7 +114,7 @@ export async function GET(req:Request) {
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,job:job.data}
+    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),supplementsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-supplements-v1]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -201,7 +201,7 @@ export async function POST(req:Request) {
     if(!Array.isArray(published?.tables))return response({error:'Plano no publicado'},400)
     if(!published.tables.some(t=>t.number===input.tableNumber)&&input.tableNumber>999)return response({error:'Número fuera del rango configurado en BDP'},400)
     if(!isFresh(state.data))return response({error:'El agente directo de TPV1 no está disponible. No se ha enviado la comanda.',code:'BDP_DIRECT_UNAVAILABLE'},503)
-    if(native&&!String(state.data?.detail??'').includes('[direct-native-v2]'))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+    if(native&&!String(state.data?.detail??'').includes('[direct-native-v2]')&&!(supportsDirectSupplementDraft(draft)&&String(state.data?.detail??'').includes('[direct-supplements-v1]')))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     if(draft.lines.some(x=>x.pack)&&!String(state.data?.detail??'').includes('[direct-pack-v1]'))return response({error:'TPV1 no admite este pack por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     const componentIds=[...new Set(draft.lines.flatMap(x=>(x.pack??[]).map(e=>e.plu)))]
     const components=componentIds.length?await database.from('bdp_articulos').select('id,nombre').in('id',componentIds):{data:[],error:null}
