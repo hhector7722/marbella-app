@@ -31,17 +31,17 @@ type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
 
-function vibrateOnAdd(){
+function vibrateOnQuantityChange(){
   try{if(typeof navigator.vibrate==='function')navigator.vibrate(45)}catch{/* unsupported device */}
 }
 
 // WebKit's native switch offers experimental system haptics on iOS.
- // Limit direct switch hit-testing to compact add buttons, never the scrolling photo grid.
-function IosAddHaptic({onAdd}:{onAdd:()=>void}){
+// Direct native switch hit-testing, with a movement guard to avoid adding while scrolling.
+function IosAddHaptic({onAdd,overlayClass}:{onAdd:()=>void;overlayClass?:string}){
   const ref=useRef<HTMLInputElement>(null)
   const gesture=useRef<{x:number;y:number;moved:boolean}|null>(null)
   useLayoutEffect(()=>{ref.current?.setAttribute('switch','')},[])
-  return <input ref={ref} type="checkbox" tabIndex={-1} aria-hidden="true" className={styles.iosHapticSwitch}
+  return <input ref={ref} type="checkbox" tabIndex={-1} aria-hidden="true" className={overlayClass?`${styles.iosHapticSwitch} ${overlayClass}`:styles.iosHapticSwitch}
     onTouchStart={event=>{const t=event.touches[0];gesture.current=t?{x:t.clientX,y:t.clientY,moved:false}:null}}
     onTouchMove={event=>{const t=event.touches[0],g=gesture.current;if(t&&g&&Math.hypot(t.clientX-g.x,t.clientY-g.y)>8)g.moved=true}}
     onTouchCancel={()=>{gesture.current={x:0,y:0,moved:true}}}
@@ -241,7 +241,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     if(!operationAllowed||requestKey||busy||plu===BDP_MARBELLA_PLU||!(Number(byId.get(plu)?.precio_base)>0))return
     if(portion==='medio'&&!(Number(byId.get(plu)?.medio_price)>0))return
     if(delta>0&&units>=20){toast.error('Máximo 20 unidades en el piloto');return}
-    if(delta>0)vibrateOnAdd()
+    if(delta>0||items.some(x=>x.plu===plu&&(x.portion??'entero')===portion))vibrateOnQuantityChange()
     setItems(old=>{
       const matches=(x:Line)=>x.plu===plu&&(x.portion??'entero')===portion
       if(delta>0){
@@ -272,7 +272,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     try{splitHandyNotes(note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}
     if(note!==editLine.note.trim())toast.message('Comentario adaptado a los caracteres compatibles con BDP')
     const extras=editLine.extras.filter(x=>x.quantity>0)
-    if(additional>previous)vibrateOnAdd()
+    if(additional!==previous)vibrateOnQuantityChange()
     setItems(old=>old.flatMap(line=>{
       if(lineKey(line)!==editLine.key)return [line]
       const updated={...line,note:note||undefined,extras:extras.length?extras:undefined}
@@ -286,7 +286,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     const extras=(line.extras??[]).map(x=>({...x}))
     const existing=extras.find(x=>x.plu===product.id)
     if(existing)existing.quantity++;else extras.push({plu:product.id,quantity:1})
-    vibrateOnAdd()
+    vibrateOnQuantityChange()
     setItems(old=>old.flatMap(x=>{
       if(lineKey(x)!==lineKey(line))return [x]
       if(x.quantity===1)return [{...x,extras}]
@@ -298,6 +298,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     if(!operationAllowed||requestKey||busy)return
     if(product.id===BDP_MARBELLA_PLU){
       if(delta<0){
+        if(items.some(line=>line.plu===product.id))vibrateOnQuantityChange()
         setItems(old=>{
           let index=old.length-1
           while(index>=0&&old[index].plu!==product.id)index--
@@ -318,7 +319,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     if(!operationAllowed||!plateComplete||!plateConfig||requestKey||busy||units>=20)return
     const choices: BdpMarbellaChoices={entrante:[...plateChoices.entrante],principal:[...plateChoices.principal],guarnicion:[...plateChoices.guarnicion]}
     const plateKey=crypto.randomUUID()
-    vibrateOnAdd()
+    vibrateOnQuantityChange()
     setItems(old=>old.reduce((sum,line)=>sum+line.quantity*(1+(line.extras??[]).reduce((n,e)=>n+e.quantity,0)),0)>=20?old:[...old,{plu:plateConfig.launcherId,quantity:1,portion:'entero',plateKey,choices}])
     setPlatePicker(false)
   }
@@ -374,6 +375,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     const target=items.find(line=>lineKey(line)===key)
     if(!target)return
     if(target.quantity===1&&!window.confirm('¿Eliminar la última unidad de '+draftDescription(target).name+'?'))return
+    vibrateOnQuantityChange()
     setItems(old=>old.flatMap(line=>lineKey(line)!==key?[line]:line.quantity>1?[{...line,quantity:line.quantity-1}]:[]))
     if(target.quantity===1)setExpandedLine(null)
   }
@@ -382,7 +384,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     if(locked)return
     const target=items.find(line=>lineKey(line)===key)
     if(!target||!canIncrementDraftLine(target))return
-    vibrateOnAdd()
+    vibrateOnQuantityChange()
     const perUnit=1+(target.extras??[]).reduce((n,e)=>n+e.quantity,0)
     if(units+perUnit>20){toast.error('Máximo 20 unidades en el piloto');return}
     setItems(old=>{
@@ -467,19 +469,21 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                   const unavailable=!(Number(p.precio_base)>0)
                   const feedback=addedFeedback[p.id]
                   const iosDirectAdd=iosHaptic&&!locked&&!unavailable&&units<20&&p.id!==BDP_MARBELLA_PLU&&!extraIds.has(p.id)&&!(Number(p.medio_price)>0)
+                  const iosDirectRemove=iosHaptic&&!locked&&!unavailable&&quantity>0&&!(Number(p.medio_price)>0)
                   const addOne=()=>selectPortion(p,1)
+                  const removeOne=()=>selectPortion(p,-1)
                   return <div key={p.id} className={styles.saleCard} data-bdp-product-id={p.id} data-bdp-pulse={feedback?String(feedback.phase):undefined}>
-                    {quantity===0&&<><button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={addOne} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/></>}
+                    {quantity===0&&<><button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={addOne} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.iosCardHaptic}/>}</>}
                     <div className={styles.photo}>
                       <div className={styles.imageFrame}>
                         <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
-                        {quantity>0&&<><button type="button" className={styles.imageTap} disabled={locked||unavailable} aria-label={'Añadir una unidad de '+displayName(p)+' desde la imagen'} onClick={addOne} data-design-exception="native-business-button:la imagen permite añadir unidades"/></>}
+                        {quantity>0&&<><button type="button" className={styles.imageTap} disabled={locked||unavailable} aria-label={'Añadir una unidad de '+displayName(p)+' desde la imagen'} onClick={addOne} data-design-exception="native-business-button:la imagen permite añadir unidades"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.iosImageHaptic}/>}</>}
                       </div>
                       <div data-design-exception="tactil:controles secundarios compactos" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
                         {quantity===0?<span className={styles.hapticControl}><button type="button" data-action="add" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>:<>
-                          <button type="button" data-action="remove" disabled={locked||unavailable} onClick={()=>selectPortion(p,-1)} aria-label={'Quitar una unidad de '+p.nombre}>−</button>
+                          <span className={styles.hapticControl}><button type="button" data-action="remove" disabled={locked||unavailable} onClick={removeOne} aria-label={'Quitar una unidad de '+p.nombre}>−</button>{iosDirectRemove&&<IosAddHaptic onAdd={removeOne}/>}</span>
                           <span className={styles.quantity} aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>
                           <span className={styles.hapticControl}><button type="button" data-action="increment" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir una unidad de '+p.nombre}>+</button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>
                         </>}
@@ -548,7 +552,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
             {product.photo_url&&<div className="size-[76px] shrink-0 overflow-hidden rounded-xl bg-white"><CartaMenuProductPhoto src={product.photo_url} alt="" scale={product.carta_photo_scale} articuloId={product.id} squareLayout/></div>}
             <h2 className="m-0 break-words text-[15px] font-semibold leading-tight">{displayName(product)}</h2>
             <div className="grid w-full grid-cols-2 gap-2.5" role="group" aria-label={portionPicker.delta>0?'Añadir formato':'Quitar formato'}>
-              {(['medio','entero'] as const).map(portion=><button key={portion} type="button" className="flex min-h-11 touch-manipulation items-center justify-center rounded-[6px] border-0 bg-[#22824d] px-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215c3d] disabled:opacity-60" data-design-exception="native-business-button:mismo estilo del botón Añadir del comandero" disabled={locked||!(Number(product.precio_base)>0)||!(Number(portion==='medio'?product.medio_price:product.precio_base)>0)||(portionPicker.delta<0?quantityOf(product.id,portion)===0:units>=20)} onClick={()=>{change(product.id,portionPicker.delta,portion);setPortionPicker(null)}}>{bdpPortionLabel(product.id,portion)}</button>)}
+              {(['medio','entero'] as const).map(portion=>{const disabled=locked||!(Number(product.precio_base)>0)||!(Number(portion==='medio'?product.medio_price:product.precio_base)>0)||(portionPicker.delta<0?quantityOf(product.id,portion)===0:units>=20);const apply=()=>{change(product.id,portionPicker.delta,portion);setPortionPicker(null)};return <span key={portion} className={styles.hapticModalControl}><button type="button" className="flex min-h-11 touch-manipulation items-center justify-center rounded-[6px] border-0 bg-[#22824d] px-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215c3d] disabled:opacity-60" data-design-exception="native-business-button:mismo estilo del botón Añadir del comandero" disabled={disabled} onClick={apply}>{bdpPortionLabel(product.id,portion)}</button>{iosHaptic&&!disabled&&<IosAddHaptic onAdd={apply}/>}</span>})}
             </div>
           </>}
           <button type="button" className="min-h-10 touch-manipulation rounded-[6px] border border-zinc-300 bg-transparent px-6 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215c3d]" data-design-exception="native-business-button:cancelación explícita de selección obligatoria" onClick={()=>setPortionPicker(null)}>Cancelar</button>
