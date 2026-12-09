@@ -792,26 +792,26 @@ button.orderHeading:focus-visible {
 .imageTap{position:absolute;inset:0;z-index:1;border:0;border-radius:inherit;background:transparent;cursor:pointer;touch-action:manipulation}
 .imageTap:disabled{cursor:default}
 .imageTap:focus-visible{outline:2px solid #22824d;outline-offset:-2px}
-.addedFeedback{position:absolute;inset:0;z-index:3;pointer-events:none;border:1px solid rgb(34 130 77 / .8);border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(34 130 77 / .10);animation:bdpAddedOutline 460ms ease-out both}
-.addedFeedback>span{position:absolute;right:6px;top:6px;display:grid;place-items:center;color:#fff;background:#22824d;border-radius:999px;padding:3px 7px;font-size:11px;font-weight:650;line-height:1.15;box-shadow:0 2px 6px rgb(18 70 40 / .18);animation:bdpAddedBadge 460ms cubic-bezier(.2,.7,.25,1) both}
-@keyframes bdpAddedOutline{0%{opacity:0}18%,42%{opacity:1}100%{opacity:0}}
-@keyframes bdpAddedBadge{0%{transform:translateY(2px) scale(.92);opacity:0}18%,45%{transform:translateY(0) scale(1);opacity:1}100%{transform:translateY(-2px) scale(1);opacity:0}}
-@media(prefers-reduced-motion:reduce){.addedFeedback>span{animation:bdpAddedOutline 460ms linear both}}
+.addedFeedback{position:absolute;inset:0;z-index:3;pointer-events:none;border:1px solid rgb(34 130 77 / .9);border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(34 130 77 / .12),inset 0 0 12px rgb(34 130 77 / .06);animation:bdpAddedOutline 540ms both}
+.addedFeedback>span{position:absolute;right:6px;top:6px;display:grid;place-items:center;color:#fff;background:#22824d;border:1px solid rgb(255 255 255 / .22);border-radius:999px;padding:4px 8px;font-size:12px;font-weight:700;line-height:1;letter-spacing:-.25px;box-shadow:0 2px 6px rgb(18 70 40 / .18);transform-origin:90% 15%;animation:bdpAddedBadge 540ms both}
+@keyframes bdpAddedOutline{0%{opacity:0;animation-timing-function:cubic-bezier(.16,1,.3,1)}26%{opacity:1}54%{opacity:.82;animation-timing-function:ease-out}100%{opacity:0}}
+@keyframes bdpAddedBadge{0%{transform:translate(1px,2px) scale(.8);opacity:0;animation-timing-function:cubic-bezier(.16,1,.3,1)}26%{transform:translate(0,0) scale(1);opacity:1}54%{transform:translate(0,0) scale(1);opacity:1;animation-timing-function:ease-out}100%{transform:translate(0,-3px) scale(.96);opacity:0}}
+@media(prefers-reduced-motion:reduce){.addedFeedback>span{animation:bdpAddedOutline 540ms linear both}}
 
 /* Direct native switch hit target on the compact iOS add buttons only. */
 .hapticControl{position:relative;display:grid;min-width:0;height:var(--bdp-control-row-height);border-radius:6px;pointer-events:auto}
 .hapticControl>button{width:100%}
-.iosHapticSwitch{position:absolute;inset:0;z-index:3;display:block;width:100%;height:100%;margin:0;opacity:.001;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+.iosHapticSwitch{position:absolute;inset:0;z-index:3;display:block;width:100%;height:100%;margin:0;appearance:auto;-webkit-appearance:auto;opacity:.01;pointer-events:auto;cursor:pointer;touch-action:manipulation}
 /* CSS animations restart on every committed addition by alternating keyframe names.
    No Web Animations API or delayed DOM lookup needed. */
 .productGridContent{padding:5px 5px 8px}
 .saleCard[data-bdp-pulse]{z-index:5;transform-origin:center}
-.saleCard[data-bdp-pulse='0']{animation:bdpCardPulseA 460ms cubic-bezier(.2,.7,.25,1) both}
-.saleCard[data-bdp-pulse='1']{animation:bdpCardPulseB 460ms cubic-bezier(.2,.7,.25,1) both}
+.saleCard[data-bdp-pulse='0']{animation:bdpCardPulseA 540ms both}
+.saleCard[data-bdp-pulse='1']{animation:bdpCardPulseB 540ms both}
 .saleCard:first-child,.saleCard[data-bdp-pulse]:first-child{transform-origin:top left}
-@keyframes bdpCardPulseA{0%,100%{transform:scale(1)}24%{transform:scale(1.10)}46%{transform:scale(1.065)}}
-@keyframes bdpCardPulseB{0%,100%{transform:scale(1)}24%{transform:scale(1.10)}46%{transform:scale(1.065)}}
-@media(prefers-reduced-motion:reduce){.saleCard[data-bdp-pulse='0'],.saleCard[data-bdp-pulse='1']{animation-duration:460ms;animation-timing-function:linear;animation-name:bdpCardReduced}}
+@keyframes bdpCardPulseA{0%{transform:scale(1);animation-timing-function:cubic-bezier(.16,1,.3,1)}26%{transform:scale(1.13);animation-timing-function:cubic-bezier(.4,0,.2,1)}54%{transform:scale(1.035);animation-timing-function:ease-out}100%{transform:scale(1)}}
+@keyframes bdpCardPulseB{0%{transform:scale(1);animation-timing-function:cubic-bezier(.16,1,.3,1)}26%{transform:scale(1.13);animation-timing-function:cubic-bezier(.4,0,.2,1)}54%{transform:scale(1.035);animation-timing-function:ease-out}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.saleCard[data-bdp-pulse='0'],.saleCard[data-bdp-pulse='1']{animation-duration:540ms;animation-timing-function:linear;animation-name:bdpCardReduced}}
 @keyframes bdpCardReduced{0%,100%{transform:scale(1)}24%{transform:scale(1.035)}}
 
 /* Expanded account line: independent delete column beside the total, never nested in the row button. */
