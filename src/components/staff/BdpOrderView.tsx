@@ -41,6 +41,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const [items,setItems]=useState<Line[]>([])
   const previousFeedbackItems=useRef<Line[]>([])
   const feedbackSequence=useRef(0)
+  const feedbackAnimations=useRef(new Map<number,Animation>())
   const [addedFeedback,setAddedFeedback]=useState<Record<number,{key:number;delta:number}>>({})
   const [generalNote,setGeneralNote]=useState('')
   const [editGeneral,setEditGeneral]=useState(false)
@@ -99,7 +100,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   },[])
 
   useEffect(()=>{setAccountOpen(false);setExpandedLine(null);setAddedFeedback({})},[storageKey])
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const counts=(lines:Line[])=>{
       const result=new Map<number,number>()
       for(const line of lines){
@@ -118,18 +119,42 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     }
     if(!Object.keys(changes).length)return
     setAddedFeedback(old=>({...old,...changes}))
-    // Feedback only for committed increases, never for rejected taps or decrements.
-    try{if(typeof navigator.vibrate==='function')navigator.vibrate(35)}catch{/* optional device support */}
+    // The badge, pulse and haptic begin in the same committed update, before paint.
+    // Only actual quantity increases trigger them.
+    const animations=feedbackAnimations.current
     if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-      for(const plu of Object.keys(changes)){
-        const card=productViewport.current?.querySelector<HTMLElement>('[data-bdp-product-id="'+plu+'"]')
-        if(typeof card?.animate==='function')card.animate(
-          [{transform:'scale(1)'},{transform:'scale(1.045)',offset:.38},{transform:'scale(1)'}],
-          {duration:220,easing:'ease-in-out'}
+      const viewport=productViewport.current
+      for(const plu of Object.keys(changes).map(Number)){
+        const card=viewport?.querySelector<HTMLElement>('[data-bdp-product-id="'+plu+'"]')
+        if(!viewport||typeof card?.animate!=='function')continue
+        animations.get(plu)?.cancel()
+        const bounds=viewport.getBoundingClientRect()
+        const rect=card.getBoundingClientRect()
+        // Grow towards the interior at the scroll viewport edges, not outside it.
+        const marginX=rect.width*.36
+        const marginY=rect.height*.36
+        const x=rect.left-bounds.left<marginX/2?'0%':bounds.right-rect.right<marginX/2?'100%':'50%'
+        const y=rect.top-bounds.top<marginY/2?'0%':bounds.bottom-rect.bottom<marginY/2?'100%':'50%'
+        const origin=x+' '+y
+        const animation=card.animate(
+          [
+            {transform:'scale(1)',transformOrigin:origin,offset:0,easing:'ease-out'},
+            {transform:'scale(1.36)',transformOrigin:origin,offset:.20},
+            {transform:'scale(1.36)',transformOrigin:origin,offset:.42,easing:'ease-in-out'},
+            {transform:'scale(1)',transformOrigin:origin,offset:1}
+          ],
+          {duration:620}
         )
+        animations.set(plu,animation)
+        animation.onfinish=()=>{if(animations.get(plu)===animation)animations.delete(plu)}
       }
     }
+    try{if(typeof navigator.vibrate==='function')navigator.vibrate(35)}catch{/* optional device support */}
   },[items])
+  useEffect(()=>{
+    const animations=feedbackAnimations.current
+    return()=>{for(const animation of animations.values())animation.cancel();animations.clear()}
+  },[])
   useEffect(()=>{
     if(!accountOpen){setExpandedLine(null);return}
     const collapse=(event:PointerEvent)=>{
