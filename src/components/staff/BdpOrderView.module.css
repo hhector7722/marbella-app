@@ -792,11 +792,11 @@ button.orderHeading:focus-visible {
 .imageTap{position:absolute;inset:0;z-index:1;border:0;border-radius:inherit;background:transparent;cursor:pointer;touch-action:manipulation}
 .imageTap:disabled{cursor:default}
 .imageTap:focus-visible{outline:2px solid #22824d;outline-offset:-2px}
-.addedFeedback{position:absolute;inset:0;z-index:3;pointer-events:none;border:2px solid #22824d;border-radius:inherit;box-shadow:inset 0 0 8px rgb(34 130 77 / .28);animation:bdpAddedOutline 620ms ease-out both}
-.addedFeedback>span{position:absolute;right:5px;top:5px;color:#176c3b;background:#e4f6e8;border-radius:6px;padding:2px 6px;font-size:12px;font-weight:800;line-height:1.2;animation:bdpAddedBadge 620ms ease-out both}
-@keyframes bdpAddedOutline{0%{opacity:0}14%,55%{opacity:1}100%{opacity:0}}
-@keyframes bdpAddedBadge{0%{transform:translateY(4px) scale(.8);opacity:0}20%,55%{transform:translateY(0) scale(1.05);opacity:1}100%{transform:translateY(-5px) scale(1);opacity:0}}
-@media(prefers-reduced-motion:reduce){.addedFeedback>span{animation:bdpAddedOutline 620ms linear both}}
+.addedFeedback{position:absolute;inset:0;z-index:3;pointer-events:none;border:1px solid rgb(34 130 77 / .8);border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(34 130 77 / .10);animation:bdpAddedOutline 460ms ease-out both}
+.addedFeedback>span{position:absolute;right:6px;top:6px;display:grid;place-items:center;color:#fff;background:#22824d;border-radius:999px;padding:3px 7px;font-size:11px;font-weight:650;line-height:1.15;box-shadow:0 2px 6px rgb(18 70 40 / .18);animation:bdpAddedBadge 460ms cubic-bezier(.2,.7,.25,1) both}
+@keyframes bdpAddedOutline{0%{opacity:0}18%,42%{opacity:1}100%{opacity:0}}
+@keyframes bdpAddedBadge{0%{transform:translateY(2px) scale(.92);opacity:0}18%,45%{transform:translateY(0) scale(1);opacity:1}100%{transform:translateY(-2px) scale(1);opacity:0}}
+@media(prefers-reduced-motion:reduce){.addedFeedback>span{animation:bdpAddedOutline 460ms linear both}}
 
 /* Direct native switch hit target on the compact iOS add buttons only. */
 .hapticControl{position:relative;display:grid;min-width:0;height:var(--bdp-control-row-height);border-radius:6px;pointer-events:auto}
@@ -806,18 +806,23 @@ button.orderHeading:focus-visible {
    No Web Animations API or delayed DOM lookup needed. */
 .productGridContent{padding:5px 5px 8px}
 .saleCard[data-bdp-pulse]{z-index:5;transform-origin:center}
-.saleCard[data-bdp-pulse='0']{animation:bdpCardPulseA 620ms ease-in-out both}
-.saleCard[data-bdp-pulse='1']{animation:bdpCardPulseB 620ms ease-in-out both}
+.saleCard[data-bdp-pulse='0']{animation:bdpCardPulseA 460ms cubic-bezier(.2,.7,.25,1) both}
+.saleCard[data-bdp-pulse='1']{animation:bdpCardPulseB 460ms cubic-bezier(.2,.7,.25,1) both}
 .saleCard:first-child,.saleCard[data-bdp-pulse]:first-child{transform-origin:top left}
-@keyframes bdpCardPulseA{0%,100%{transform:scale(1)}20%,48%{transform:scale(1.36)}}
-@keyframes bdpCardPulseB{0%,100%{transform:scale(1)}20%,48%{transform:scale(1.36)}}
-@media(prefers-reduced-motion:reduce){.saleCard[data-bdp-pulse='0'],.saleCard[data-bdp-pulse='1']{animation-duration:620ms;animation-timing-function:linear;animation-name:bdpCardReduced}}
-@keyframes bdpCardReduced{0%,100%{transform:scale(1)}20%,48%{transform:scale(1.12)}}
+@keyframes bdpCardPulseA{0%,100%{transform:scale(1)}24%{transform:scale(1.10)}46%{transform:scale(1.065)}}
+@keyframes bdpCardPulseB{0%,100%{transform:scale(1)}24%{transform:scale(1.10)}46%{transform:scale(1.065)}}
+@media(prefers-reduced-motion:reduce){.saleCard[data-bdp-pulse='0'],.saleCard[data-bdp-pulse='1']{animation-duration:460ms;animation-timing-function:linear;animation-name:bdpCardReduced}}
+@keyframes bdpCardReduced{0%,100%{transform:scale(1)}24%{transform:scale(1.035)}}
 
 /* Expanded account line: independent delete column beside the total, never nested in the row button. */
 .quickRow[data-expanded='true']{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;column-gap:8px}
 .quickRow[data-expanded='true']>.manageLine{grid-column:1;min-width:0}
 .quickRow[data-expanded='true']>.quickActions{grid-column:1/-1}
-.quickDelete{grid-column:2;display:grid;place-items:center;min-width:32px;min-height:var(--tactil-minimo);padding:0 4px;border:0;background:transparent;box-shadow:none;color:var(--color-negativo-fondo);cursor:pointer}
+.quickDelete{grid-column:2;display:grid;place-items:center;min-width:32px;min-height:0;height:100%;padding:0 4px;border:0;background:transparent;box-shadow:none;color:#ef5350;cursor:pointer}
+.quickDelete>svg{color:#ef5350;stroke:#ef5350}
 .quickDelete:disabled{opacity:.35;cursor:default}
 .quickDelete:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+.quickActionReserve{height:calc(var(--tactil-minimo) + 6px);min-height:calc(var(--tactil-minimo) + 6px);margin-top:calc(-1 * var(--espacio-3));pointer-events:none;visibility:hidden}
+.quickRow[data-expanded='true']{grid-template-rows:auto calc(var(--tactil-minimo) + 6px);row-gap:0}
+.quickRow[data-expanded='true']>.quickActions{box-sizing:border-box;height:calc(var(--tactil-minimo) + 6px)}

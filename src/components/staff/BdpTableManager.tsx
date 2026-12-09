@@ -150,7 +150,7 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
        {sendAction}
      </div>}
    >
-     <div className={styles.manageBody}>
+     <div className={styles.manageBody} data-bdp-account-body="" data-row-expanded={!!expandedLine} data-has-rows={draftCount>0||productGroups.length>0}>
        {draftStatus}
        {(working||(refreshPending&&inspectReady&&!error))&&<div role="status">{job?.status==='uncertain'?'Resultado incierto: revisar en TPV':job?.status==='executing'?'En TPV1…':job?.status==='queued'?'En cola…':'Consultando BDP…'}</div>}
        {error&&<p role="alert" className={styles.manageError}>{error}</p>}
@@ -191,6 +191,7 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
            })}
          </div>
        </>}
+       {(draftCount>0||productGroups.length>0)&&!expandedLine&&<div className={styles.quickActionReserve} aria-hidden="true"/>}
      </div>
    </Modal>
    <Modal open={open&&!!transferLine} onClose={closeLine} title="Traspasar producto" variant="compact" scheme="dark" dismissScope="self" instance="bdp-sent-line-editor" parentInstance="bdp-table-management">
