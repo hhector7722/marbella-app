@@ -373,8 +373,11 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   }
   const decreaseDraftLine=(key:string)=>{
     if(locked)return
+    const target=items.find(line=>lineKey(line)===key)
+    if(!target)return
+    if(target.quantity===1&&!window.confirm('¿Eliminar la última unidad de '+draftDescription(target).name+'?'))return
     setItems(old=>old.flatMap(line=>lineKey(line)!==key?[line]:line.quantity>1?[{...line,quantity:line.quantity-1}]:[]))
-    if(items.find(line=>lineKey(line)===key)?.quantity===1)setExpandedLine(null)
+    if(target.quantity===1)setExpandedLine(null)
   }
   const canIncrementDraftLine=(line:Line)=>!items.some(other=>other.plu===line.plu&&(other.portion??'entero')===(line.portion??'entero')&&modifiedLine(other))&&units+1+(line.extras??[]).reduce((n,e)=>n+e.quantity,0)<=20
   const incrementDraftLine=(key:string)=>{
@@ -409,11 +412,11 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
       <span className={styles.managePrices}>{line.quantity>1&&<span className={styles.manageUnitPrice}>{unit}</span>}<span className={styles.managePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span></span>
       </button>
       {expanded&&<div className={styles.quickActions} data-bdp-quick-actions="" role="group" aria-label={'Acciones de '+name}>
-        <button type="button" aria-label="Restar una unidad" title="Restar una unidad" disabled={locked} onClick={()=>decreaseDraftLine(lineKey(line))}><Minus size={18}/></button>
-        <button type="button" aria-label="Sumar una unidad" title={canIncrementDraftLine(line)?'Sumar una unidad':'No se puede aumentar esta línea con los límites de envío de BDP'} disabled={locked||!canIncrementDraftLine(line)} onClick={()=>incrementDraftLine(lineKey(line))}><Plus size={18}/></button>
+        <button type="button" aria-label="Restar una unidad" title="Restar una unidad" disabled={locked} data-action="decrease" onClick={()=>decreaseDraftLine(lineKey(line))}><span className={styles.quickQuantityCircle}><Minus size={18} strokeWidth={3}/></span></button>
+        <button type="button" aria-label="Sumar una unidad" title={canIncrementDraftLine(line)?'Sumar una unidad':'No se puede aumentar esta línea con los límites de envío de BDP'} disabled={locked||!canIncrementDraftLine(line)} data-action="increase" onClick={()=>incrementDraftLine(lineKey(line))}><span className={styles.quickQuantityCircle}><Plus size={18} strokeWidth={3}/></span></button>
         <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" data-action="delete" aria-label="Eliminar fila" title="Eliminar fila" disabled={locked} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>
-        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir comentario" title="Añadir comentario" disabled={locked} onClick={()=>openLineEditor(line,'comment')}><MessageSquarePlus size={18}/></button>
-        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked} onClick={()=>openLineEditor(line,'supplement')}><CirclePlus size={18}/></button>
+        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir comentario" title="Añadir comentario" disabled={locked} onClick={()=>openLineEditor(line,'comment')}><MessageSquarePlus size={18}/><span>Comentario</span></button>
+        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked} onClick={()=>openLineEditor(line,'supplement')}><CirclePlus size={18}/><span>Suplemento</span></button>
       </div>}
     </div>
   })

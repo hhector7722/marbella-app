@@ -767,9 +767,16 @@ button.orderHeading:focus-visible {
 /* Expanded account-row actions: keep the original floating product row and dark account surface. */
 .quickRow{min-width:0;width:100%}
 .quickRow>.manageLine{width:100%;text-align:left}
-.quickActions{display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:2px 0 4px;flex-wrap:wrap}
-.quickActions>button{display:grid;place-items:center;min-width:36px;min-height:var(--tactil-minimo);padding:0 6px;border:0;border-radius:8px;color:var(--color-texto-invertido);background:rgb(255 255 255 / .08);cursor:pointer}
-.quickActions>button:hover:not(:disabled),.quickActions>button:active:not(:disabled){background:rgb(255 255 255 / .16)}
+.quickActions{display:flex;align-items:center;justify-content:space-between;width:100%;gap:4px;padding:2px 0 4px;flex-wrap:nowrap}
+.quickActions>button{display:flex;align-items:center;justify-content:center;gap:4px;flex:1 1 0;min-width:0;min-height:var(--tactil-minimo);padding:0;border:0;border-radius:0;color:var(--color-texto-invertido);background:transparent;box-shadow:none;cursor:pointer;font-size:clamp(9px,2.7vw,12px);white-space:nowrap}
+.quickActions>button:has(>span:not(.quickQuantityCircle)){flex:2.4 1 0}
+.quickActions>button>svg{flex-shrink:0;width:16px;height:16px}
+.quickActions>button>span:not(.quickQuantityCircle){min-width:0}
+.quickActions>button:hover:not(:disabled),.quickActions>button:active:not(:disabled){background:transparent;filter:brightness(1.15)}
+.quickQuantityCircle{display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;border-radius:50%;color:#fff}
+.quickActions>button[data-action='decrease'] .quickQuantityCircle{background:#d44248}
+.quickActions>button[data-action='increase'] .quickQuantityCircle{background:#22824d}
+@media(max-width:359px){.quickActions{gap:2px}.quickActions>button{gap:2px;font-size:9px}.quickActions>button>svg{width:13px;height:13px}.quickQuantityCircle{flex-basis:23px;width:23px;height:23px}}
 .quickActions>button:disabled{opacity:.35;cursor:default}
 .quickActions>button[data-action='delete']:not(:disabled){color:var(--color-negativo-fondo)}
 .quickActions>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
