@@ -323,7 +323,13 @@ export default function OvertimePage() {
                                 total={weekTotal > 0.05 ? `${weekTotal.toFixed(0)}€` : ' '}
                             />
                             <OvertimeWeekCashMovements key={weekDetailModal.week.weekId}
-                                weekStart={weekDetailModal.week.weekId} canEdit={!identity?.isViewingAs} />
+                                weekStart={weekDetailModal.week.weekId} canEdit={!identity?.isViewingAs}
+                                onSaved={() => {
+                                    setWeekDetailModal(null);
+                                    setSelectedHistory(null);
+                                    invalidateHomeHistoryWeekCache();
+                                    void refresh();
+                                }} />
                             <div>
                                 {weekStaff.map((s) => (
                                     <StaffOvertimeRow
