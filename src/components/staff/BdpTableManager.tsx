@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useRef,useState,type ReactNode,type Dispatch,type SetStateAction} from 'react'
-import {ReceiptText,Trash2,RefreshCw,Minus,Plus,MessageSquarePlus,CirclePlus,ArrowRightLeft} from 'lucide-react'
+import {ReceiptText,Trash2,RefreshCw,ArrowRightLeft} from 'lucide-react'
 import {Modal} from '@/components/ui/modal'
 import {Button} from '@/components/ui/button'
 import type { MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
@@ -181,10 +181,10 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
                </button>
       {expanded&&<button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" data-action="delete" data-bdp-quick-actions="" className={styles.quickDelete} title="Eliminar fila" aria-label="Eliminar fila" disabled={blocked||!canRemove} onClick={()=>separateUnits?start('cancel-product',line,undefined,ids):start('cancel-line',line)}><Trash2 size={17}/></button>}
                {expanded&&<div className={styles.quickActions} data-bdp-quick-actions="" role="group" aria-label={'Acciones de '+name}>
-                 <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" title="Los suplementos se añaden antes de enviar a BDP" aria-label="Añadir suplemento (no disponible en productos enviados)" disabled><CirclePlus size={18}/><span>Suplemento</span></button>
-                 <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" title="Los comentarios se añaden antes de enviar a BDP" aria-label="Añadir comentario (no disponible en productos enviados)" disabled><MessageSquarePlus size={18}/><span>Comentario</span></button>
-                 <button type="button" title="Restar una unidad" aria-label="Restar una unidad" disabled={blocked||!canDecrease} data-action="decrease" onClick={()=>{if(quantity===1&&!window.confirm('¿Eliminar la última unidad de '+name+'?'))return;unitLine?start('cancel-line',unitLine):start('change-quantity',decreaseLine,-1)}}><span className={styles.quickQuantityCircle}><Minus size={18} strokeWidth={3}/></span></button>
-                 <button type="button" title="Sumar una unidad" aria-label="Sumar una unidad" disabled={blocked||!canIncrease} data-action="increase" onClick={()=>{if(increaseLine)start('change-quantity',increaseLine,1)}}><span className={styles.quickQuantityCircle}><Plus size={18} strokeWidth={3}/></span></button>
+                 <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" title="Los suplementos se añaden antes de enviar a BDP" aria-label="Añadir suplemento (no disponible en productos enviados)" disabled><span>Suplemento</span></button>
+                 <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" title="Los comentarios se añaden antes de enviar a BDP" aria-label="Añadir comentario (no disponible en productos enviados)" disabled><span>Comentario</span></button>
+                 <button type="button" title="Restar una unidad" aria-label="Restar una unidad" disabled={blocked||!canDecrease} data-action="decrease" onClick={()=>{if(quantity===1&&!window.confirm('¿Eliminar la última unidad de '+name+'?'))return;unitLine?start('cancel-line',unitLine):start('change-quantity',decreaseLine,-1)}}><span aria-hidden="true">−</span></button>
+                 <button type="button" title="Sumar una unidad" aria-label="Sumar una unidad" disabled={blocked||!canIncrease} data-action="increase" onClick={()=>{if(increaseLine)start('change-quantity',increaseLine,1)}}><span aria-hidden="true">+</span></button>
                  {extendedReady&&<button type="button" title="Traspasar producto" aria-label="Traspasar producto" disabled={blocked} onClick={()=>{setTransferLine(line);setDestination('');setDestinationView(null)}}><ArrowRightLeft size={17}/></button>}
                </div>}
              </div>
