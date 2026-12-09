@@ -476,7 +476,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                           <span className={styles.hapticControl}><button type="button" data-action="increment" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir una unidad de '+p.nombre}>+</button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>
                         </>}
                       </div>
-                      {feedback&&<div key={feedback.key} className={styles.addedFeedback} aria-hidden="true" onAnimationEnd={event=>{if(event.target!==event.currentTarget)return;setAddedFeedback(old=>{if(old[p.id]?.key!==feedback.key)return old;const next={...old};delete next[p.id];return next})}}><span style={{backgroundColor:'#22824d',color:'#ffffff'}}>+{feedback.delta}</span></div>}
+                      {feedback&&<div key={feedback.key} className={styles.addedFeedback} aria-hidden="true" onAnimationEnd={event=>{if(event.target!==event.currentTarget)return;setAddedFeedback(old=>{if(old[p.id]?.key!==feedback.key)return old;const next={...old};delete next[p.id];return next})}}><span>+{feedback.delta}</span></div>}
                     </div>
                     <div className={styles.info}>
                       <p className={styles.name} title={displayName(p)}>{displayName(p)}</p>
