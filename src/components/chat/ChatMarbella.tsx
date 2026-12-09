@@ -18,6 +18,16 @@ import { prepareChatImage, readLargeChatPdfInBrowser } from '@/lib/copilot/brows
 import { createClient } from '@/utils/supabase/client';
 import { recipeImageFromResult } from '@/lib/copilot/recipe-image';
 
+// Las imágenes de conversación comparten una tarjeta blanca cuadrada, sin recorte.
+function ChatImageCard({ src, alt, size, className }: { src: string; alt: string; size: number; className?: string }) {
+  return (
+    <div className={cn("relative aspect-square shrink-0 overflow-hidden rounded-xl bg-white", className)}
+      style={{ width: size, maxWidth: '100%' }}>
+      <Image unoptimized src={src} alt={alt} fill sizes={`${size}px`} className="object-contain" />
+    </div>
+  );
+}
+
 // Helper para extraer texto del Vercel AI SDK
 function messageCombinedText(parts: unknown): string {
   if (!Array.isArray(parts)) return '';
@@ -496,13 +506,11 @@ function TextChatView({ isOpen, onCallOpen }: { isOpen: boolean; onCallOpen: () 
           >
             {m.role === 'user' && typeof (m.metadata as {imagePreviewUrl?:unknown}|undefined)?.imagePreviewUrl === 'string'
               && (m.metadata as {imagePreviewUrl:string}).imagePreviewUrl.startsWith('blob:') && (
-                <Image
-                  unoptimized
+                <ChatImageCard
                   src={(m.metadata as {imagePreviewUrl:string}).imagePreviewUrl}
                   alt="Imagen adjunta"
-                  width={112}
-                  height={112}
-                  className="mb-2 h-28 w-28 rounded-lg object-cover"
+                  size={112}
+                  className="mb-2"
                 />
               )}
             <div className="whitespace-pre-wrap break-words">{
@@ -514,8 +522,8 @@ function TextChatView({ isOpen, onCallOpen }: { isOpen: boolean; onCallOpen: () 
               if (part.type === 'data-recipe-image') {
                 const photo = recipeImageFromResult(part.data);
                 return photo ? (
-                  <Image key={index} unoptimized src={photo.imagen_detalle_url} alt={photo.nombre}
-                    width={480} height={480} className="mt-3 h-auto max-h-80 w-full rounded-lg object-contain" />
+                  <ChatImageCard key={index} src={photo.imagen_detalle_url} alt={photo.nombre}
+                    size={320} className="mt-3" />
                 ) : null;
               }
               const proposal = weekendNoteFromToolPart(part);
@@ -546,9 +554,7 @@ function TextChatView({ isOpen, onCallOpen }: { isOpen: boolean; onCallOpen: () 
           <div className="mb-2 flex min-w-0 items-start">
             {selectedImagePreview ? (
               <div className="relative mr-2">
-                <Image src={selectedImagePreview} alt={selectedFile.name}
-                  width={72} height={72} unoptimized
-                  className="h-[72px] w-[72px] rounded-lg border border-white/15 object-cover" />
+                <ChatImageCard src={selectedImagePreview} alt={selectedFile.name} size={72} />
                 <button type="button" aria-label="Quitar imagen adjunta" title="Eliminar imagen"
                   onClick={() => changeSelectedFile(null)}
                   className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-rose-500 text-white shadow-lg hover:bg-rose-600">
