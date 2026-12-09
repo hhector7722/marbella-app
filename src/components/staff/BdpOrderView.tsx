@@ -39,6 +39,9 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const [category,setCategory]=useState<string|null>(null)
   const [child,setChild]=useState<string|null>(null)
   const [items,setItems]=useState<Line[]>([])
+  const previousFeedbackItems=useRef<Line[]>([])
+  const feedbackSequence=useRef(0)
+  const [addedFeedback,setAddedFeedback]=useState<Record<number,{key:number;delta:number}>>({})
   const [generalNote,setGeneralNote]=useState('')
   const [editGeneral,setEditGeneral]=useState(false)
   const [noteDraft,setNoteDraft]=useState('')
@@ -95,7 +98,26 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     return()=>observer.disconnect()
   },[])
 
-  useEffect(()=>{setAccountOpen(false);setExpandedLine(null)},[storageKey])
+  useEffect(()=>{setAccountOpen(false);setExpandedLine(null);setAddedFeedback({})},[storageKey])
+  useEffect(()=>{
+    const counts=(lines:Line[])=>{
+      const result=new Map<number,number>()
+      for(const line of lines){
+        result.set(line.plu,(result.get(line.plu)??0)+line.quantity)
+        for(const extra of line.extras??[])result.set(extra.plu,(result.get(extra.plu)??0)+extra.quantity*line.quantity)
+      }
+      return result
+    }
+    const before=counts(previousFeedbackItems.current)
+    const after=counts(items)
+    previousFeedbackItems.current=items
+    const changes:Record<number,{key:number;delta:number}>={}
+    for(const [plu,quantity] of after){
+      const delta=quantity-(before.get(plu)??0)
+      if(delta>0)changes[plu]={key:++feedbackSequence.current,delta}
+    }
+    if(Object.keys(changes).length)setAddedFeedback(old=>({...old,...changes}))
+  },[items])
   useEffect(()=>{
     if(!accountOpen){setExpandedLine(null);return}
     const collapse=(event:PointerEvent)=>{
@@ -429,6 +451,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                 {filtered.map(p=>{
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
                   const unavailable=!(Number(p.precio_base)>0)
+                  const feedback=addedFeedback[p.id]
                   return <div key={p.id} className={styles.saleCard}>
                     {quantity===0&&<button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>}
                     <div className={styles.photo}>
@@ -436,6 +459,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                         <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
+                        {quantity>0&&<button type="button" className={styles.imageTap} disabled={locked||unavailable} aria-label={'Añadir una unidad de '+displayName(p)+' desde la imagen'} onClick={()=>selectPortion(p,1)} data-design-exception="native-business-button:la imagen permite añadir unidades"/>}
                       </div>
                       <div data-design-exception="tactil:controles secundarios compactos" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
                         {quantity===0?<button type="button" data-action="add" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>:<>
@@ -444,6 +468,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                           <button type="button" data-action="increment" disabled={locked||unavailable} onClick={()=>selectPortion(p,1)} aria-label={'Añadir una unidad de '+p.nombre}>+</button>
                         </>}
                       </div>
+                      {feedback&&<div key={feedback.key} className={styles.addedFeedback} aria-hidden="true" onAnimationEnd={event=>{if(event.target!==event.currentTarget)return;setAddedFeedback(old=>{if(old[p.id]?.key!==feedback.key)return old;const next={...old};delete next[p.id];return next})}}><span>+{feedback.delta}</span></div>}
                     </div>
                     <div className={styles.info}>
                       <p className={styles.name} title={displayName(p)}>{displayName(p)}</p>
