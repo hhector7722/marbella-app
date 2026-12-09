@@ -278,7 +278,7 @@
   padding: 0 8px 2px;
   border: 1px solid var(--color-marca);
   border-radius: var(--radio-superficie);
-  background: var(--color-superficie);
+  background: #fff7d6;
   box-shadow: var(--elevacion-modal);
   color: var(--color-texto);
 }
@@ -390,9 +390,7 @@ button.orderHeading:focus-visible {
   font-size: 11px;
   line-height: 12px;
 }
-.orderLine + .orderLine {
-  border-top: 1px solid var(--color-borde);
-}
+
 .orderPanel[data-expanded='false'] .orderLine {
   flex: 0 0 14px;
   height: 14px;
@@ -448,7 +446,7 @@ button.orderHeading:focus-visible {
   justify-content: space-between;
   gap: 8px;
   padding-block: 0;
-  border-top: 1px solid var(--color-borde-marcado);
+  border-top: 0;
 }
 /* Local compact footer action: preserve the shared Button states and behavior. */
 .orderSummary > :global([data-component='Button']) {
@@ -460,10 +458,10 @@ button.orderHeading:focus-visible {
   font-size: 11px;
 }
 .orderSummary > :global([data-component='Button'])::before {
-  top: 2px;
-  bottom: 2px;
-  height: auto;
-  transform: none;
+  top: 50%;
+  bottom: auto;
+  height: calc(1em + 4px);
+  transform: translateY(-50%);
 }
 .orderTotal {
   display: flex;
@@ -765,3 +763,30 @@ button.orderHeading:focus-visible {
 .manageBody .manageLine:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .manageBody .manageLine:disabled { cursor: default; }
 .manageHeaderRefresh { min-width: var(--modal-header-height); min-height: var(--modal-header-height); }
+
+/* Expanded account-row actions: keep the original floating product row and dark account surface. */
+.quickRow{min-width:0;width:100%}
+.quickRow>.manageLine{width:100%;text-align:left}
+.quickActions{display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:2px 0 4px;flex-wrap:wrap}
+.quickActions>button{display:grid;place-items:center;min-width:36px;min-height:var(--tactil-minimo);padding:0 6px;border:0;border-radius:8px;color:var(--color-texto-invertido);background:rgb(255 255 255 / .08);cursor:pointer}
+.quickActions>button:hover:not(:disabled),.quickActions>button:active:not(:disabled){background:rgb(255 255 255 / .16)}
+.quickActions>button:disabled{opacity:.35;cursor:default}
+.quickActions>button[data-action='delete']:not(:disabled){color:var(--color-negativo-fondo)}
+.quickActions>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.quickModifierEditor{display:flex;flex-direction:column;gap:10px;color:var(--color-texto-invertido);font-size:13px}
+.quickModifierEditor .modifierInput,.quickModifierEditor select{color:inherit;background:rgb(255 255 255 / .09);border:1px solid rgb(255 255 255 / .25);border-radius:8px;padding:8px}
+.quickModifierEditor select option{color:#173a50;background:#fff}
+.quickModifierEditor .modifierInput::placeholder{color:rgb(255 255 255 / .65)}
+.quickModifierEditor .commentChips>button{color:inherit;border-color:rgb(255 255 255 / .25)}
+.quickModifierEditor .commentChips>button[aria-pressed='true']{background:#dcefe1;color:#215c3d}
+.quickModifierEditor .plateNotice{color:rgb(255 255 255 / .75)}
+
+/* The photo remains an add target after the first unit; +/- controls are siblings. */
+.imageTap{position:absolute;inset:0;z-index:1;border:0;border-radius:inherit;background:transparent;cursor:pointer;touch-action:manipulation}
+.imageTap:disabled{cursor:default}
+.imageTap:focus-visible{outline:2px solid #22824d;outline-offset:-2px}
+.addedFeedback{position:absolute;inset:0;z-index:3;pointer-events:none;border:2px solid #22824d;border-radius:inherit;box-shadow:inset 0 0 8px rgb(34 130 77 / .28);animation:bdpAddedOutline 620ms ease-out both}
+.addedFeedback>span{position:absolute;right:5px;top:5px;color:#176c3b;background:#e4f6e8;border-radius:6px;padding:2px 6px;font-size:12px;font-weight:800;line-height:1.2;animation:bdpAddedBadge 620ms ease-out both}
+@keyframes bdpAddedOutline{0%{opacity:0}14%,55%{opacity:1}100%{opacity:0}}
+@keyframes bdpAddedBadge{0%{transform:translateY(4px) scale(.8);opacity:0}20%,55%{transform:translateY(0) scale(1.05);opacity:1}100%{transform:translateY(-5px) scale(1);opacity:0}}
+@media(prefers-reduced-motion:reduce){.addedFeedback>span{animation:bdpAddedOutline 620ms linear both}}
