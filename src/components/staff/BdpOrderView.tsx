@@ -31,7 +31,11 @@ type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
 
-// WebKit's native switch is the only web control with system haptics on iOS.
+function vibrateOnAdd(){
+  try{if(typeof navigator.vibrate==='function')navigator.vibrate(45)}catch{/* unsupported device */}
+}
+
+// WebKit's native switch offers experimental system haptics on iOS.
  // Limit direct switch hit-testing to compact add buttons, never the scrolling photo grid.
 function IosAddHaptic({onAdd}:{onAdd:()=>void}){
   const ref=useRef<HTMLInputElement>(null)
@@ -55,7 +59,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   const [iosHaptic,setIosHaptic]=useState(false)
   useEffect(()=>{
     const version=navigator.userAgent.match(/iPhone OS (\d+)[_.]/)
-    setIosHaptic(!!version&&Number(version[1])>=18&&typeof navigator.vibrate!=='function')
+    setIosHaptic(!!version&&Number(version[1])>=18)
   },[])
   const previousFeedbackItems=useRef<Line[]>([])
   const feedbackSequence=useRef(0)
@@ -119,7 +123,6 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     }
     if(!Object.keys(changes).length)return
     setAddedFeedback(old=>({...old,...changes}))
-    try{if(typeof navigator.vibrate==='function')navigator.vibrate(35)}catch{/* optional device support */}
   },[items])
   useEffect(()=>{
     if(!accountOpen){setExpandedLine(null);return}
@@ -238,6 +241,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     if(!operationAllowed||requestKey||busy||plu===BDP_MARBELLA_PLU||!(Number(byId.get(plu)?.precio_base)>0))return
     if(portion==='medio'&&!(Number(byId.get(plu)?.medio_price)>0))return
     if(delta>0&&units>=20){toast.error('Máximo 20 unidades en el piloto');return}
+    if(delta>0)vibrateOnAdd()
     setItems(old=>{
       const matches=(x:Line)=>x.plu===plu&&(x.portion??'entero')===portion
       if(delta>0){
@@ -268,6 +272,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     try{splitHandyNotes(note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}
     if(note!==editLine.note.trim())toast.message('Comentario adaptado a los caracteres compatibles con BDP')
     const extras=editLine.extras.filter(x=>x.quantity>0)
+    if(additional>previous)vibrateOnAdd()
     setItems(old=>old.flatMap(line=>{
       if(lineKey(line)!==editLine.key)return [line]
       const updated={...line,note:note||undefined,extras:extras.length?extras:undefined}
@@ -281,6 +286,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     const extras=(line.extras??[]).map(x=>({...x}))
     const existing=extras.find(x=>x.plu===product.id)
     if(existing)existing.quantity++;else extras.push({plu:product.id,quantity:1})
+    vibrateOnAdd()
     setItems(old=>old.flatMap(x=>{
       if(lineKey(x)!==lineKey(line))return [x]
       if(x.quantity===1)return [{...x,extras}]
@@ -312,6 +318,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     if(!operationAllowed||!plateComplete||!plateConfig||requestKey||busy||units>=20)return
     const choices: BdpMarbellaChoices={entrante:[...plateChoices.entrante],principal:[...plateChoices.principal],guarnicion:[...plateChoices.guarnicion]}
     const plateKey=crypto.randomUUID()
+    vibrateOnAdd()
     setItems(old=>old.reduce((sum,line)=>sum+line.quantity*(1+(line.extras??[]).reduce((n,e)=>n+e.quantity,0)),0)>=20?old:[...old,{plu:plateConfig.launcherId,quantity:1,portion:'entero',plateKey,choices}])
     setPlatePicker(false)
   }
@@ -375,6 +382,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     if(locked)return
     const target=items.find(line=>lineKey(line)===key)
     if(!target||!canIncrementDraftLine(target))return
+    vibrateOnAdd()
     const perUnit=1+(target.extras??[]).reduce((n,e)=>n+e.quantity,0)
     if(units+perUnit>20){toast.error('Máximo 20 unidades en el piloto');return}
     setItems(old=>{
