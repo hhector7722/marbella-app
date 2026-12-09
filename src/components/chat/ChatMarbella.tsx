@@ -21,9 +21,15 @@ import { recipeImageFromResult } from '@/lib/copilot/recipe-image';
 // Las imágenes de conversación comparten una tarjeta blanca cuadrada, sin recorte.
 function ChatImageCard({ src, alt, size, className }: { src: string; alt: string; size: number; className?: string }) {
   return (
-    <div className={cn("relative aspect-square shrink-0 overflow-hidden rounded-xl bg-white", className)}
-      style={{ width: size, maxWidth: '100%' }}>
-      <Image unoptimized src={src} alt={alt} fill sizes={`${size}px`} className="object-contain" />
+    <div data-element="chat-image-card" className={cn("relative shrink-0", className)}
+      // El modal oscuro convierte .bg-white en transparente: la tarjeta requiere blanco real.
+      style={{
+        width: size, maxWidth: '100%', aspectRatio: '1 / 1',
+        boxSizing: 'border-box', backgroundColor: '#ffffff',
+        borderRadius: 12, overflow: 'hidden', padding: size >= 320 ? 10 : 4,
+      }}>
+      <Image unoptimized src={src} alt={alt} width={size} height={size}
+        style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }} />
     </div>
   );
 }
