@@ -391,7 +391,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     const unit=Number.isFinite(price)&&price>0?money(price):'—'
     const key='draft:'+lineKey(line)
     const expanded=expandedLine===key
-    return <div key={key} className={styles.quickRow}>
+    return <div key={key} className={styles.quickRow} data-expanded={expanded}>
       <button type="button" data-bdp-row-toggle="" onClick={()=>setExpandedLine(old=>old===key?null:key)} disabled={locked} aria-expanded={expanded} aria-label={'Acciones de '+name} className={styles.manageLine} data-element="bdp-account-line" data-order-state="draft" data-multiple={line.quantity>1}>
       <BdpAccountThumbnail product={product} quantity={line.quantity}/>
       <span className={styles.manageProduct} title={[name+portion,line.note,...(line.extras??[]).map(extra=>'+ '+extra.quantity+'× '+(byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu))].filter(Boolean).join(' · ')}>
@@ -402,8 +402,8 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
       </span>
       <span className={styles.managePrices}>{line.quantity>1&&<span className={styles.manageUnitPrice}>{unit}</span>}<span className={styles.managePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span></span>
       </button>
+      {expanded&&<button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" data-action="delete" data-bdp-quick-actions="" className={styles.quickDelete} aria-label="Eliminar fila" title="Eliminar fila" disabled={locked} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>}
       {expanded&&<div className={styles.quickActions} data-bdp-quick-actions="" role="group" aria-label={'Acciones de '+name}>
-        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" data-action="delete" aria-label="Eliminar fila" title="Eliminar fila" disabled={locked} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>
         <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked} onClick={()=>openLineEditor(line,'supplement')}><CirclePlus size={18}/><span>Suplemento</span></button>
         <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir comentario" title="Añadir comentario" disabled={locked} onClick={()=>openLineEditor(line,'comment')}><MessageSquarePlus size={18}/><span>Comentario</span></button>
         <button type="button" aria-label="Restar una unidad" title="Restar una unidad" disabled={locked} data-action="decrease" onClick={()=>decreaseDraftLine(lineKey(line))}><span className={styles.quickQuantityCircle}><Minus size={18} strokeWidth={3}/></span></button>

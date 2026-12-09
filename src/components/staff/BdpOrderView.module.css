@@ -813,3 +813,11 @@ button.orderHeading:focus-visible {
 @keyframes bdpCardPulseB{0%,100%{transform:scale(1)}20%,48%{transform:scale(1.36)}}
 @media(prefers-reduced-motion:reduce){.saleCard[data-bdp-pulse='0'],.saleCard[data-bdp-pulse='1']{animation-duration:620ms;animation-timing-function:linear;animation-name:bdpCardReduced}}
 @keyframes bdpCardReduced{0%,100%{transform:scale(1)}20%,48%{transform:scale(1.12)}}
+
+/* Expanded account line: independent delete column beside the total, never nested in the row button. */
+.quickRow[data-expanded='true']{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;column-gap:8px}
+.quickRow[data-expanded='true']>.manageLine{grid-column:1;min-width:0}
+.quickRow[data-expanded='true']>.quickActions{grid-column:1/-1}
+.quickDelete{grid-column:2;display:grid;place-items:center;min-width:32px;min-height:var(--tactil-minimo);padding:0 4px;border:0;background:transparent;box-shadow:none;color:var(--color-negativo-fondo);cursor:pointer}
+.quickDelete:disabled{opacity:.35;cursor:default}
+.quickDelete:focus-visible{outline:2px solid currentColor;outline-offset:2px}
