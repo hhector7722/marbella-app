@@ -259,17 +259,17 @@
 }
 
 
-/* Floating order preview: the product viewport extends underneath the card. */
+/* Order preview occupies its own space below the scrollable product viewport. */
 .orderHost {
   position: relative;
   isolation: isolate;
 }
 .orderPanel {
-  position: absolute;
-  inset-inline: 8px;
-  bottom: 6px;
+  position: relative;
+  flex: 0 0 auto;
+  width: calc(100% - 16px);
   max-width: 42rem;
-  margin-inline: auto;
+  margin: 0 auto 6px;
   z-index: 10;
   display: flex;
   flex-direction: column;
@@ -798,10 +798,18 @@ button.orderHeading:focus-visible {
 @keyframes bdpAddedBadge{0%{transform:translateY(4px) scale(.8);opacity:0}20%,55%{transform:translateY(0) scale(1.05);opacity:1}100%{transform:translateY(-5px) scale(1);opacity:0}}
 @media(prefers-reduced-motion:reduce){.addedFeedback>span{animation:bdpAddedOutline 620ms linear both}}
 
-/* iPhone: a trusted label tap toggles the rendered native switch without
-   putting the switch itself on the scroll surface. No programmatic clicks. */
+/* Direct native switch hit target on the compact iOS add buttons only. */
 .hapticControl{position:relative;display:grid;min-width:0;height:var(--bdp-control-row-height);border-radius:6px;pointer-events:auto}
 .hapticControl>button{width:100%}
-.iosHapticSwitch{position:absolute;width:1px;height:1px;left:0;top:0;opacity:0;pointer-events:none;margin:0}
-.iosHapticLabel{position:absolute;inset:0;z-index:2;display:block;cursor:pointer;pointer-events:auto;touch-action:pan-y;border-radius:inherit;background:transparent;clip-path:inset(0 round 6px)}
-.iosHapticLabel.productTap,.iosHapticLabel.imageTap{z-index:1;clip-path:inset(0 round 8px)}
+.iosHapticSwitch{position:absolute;inset:0;z-index:3;display:block;width:100%;height:100%;margin:0;opacity:.001;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+/* CSS animations restart on every committed addition by alternating keyframe names.
+   No Web Animations API or delayed DOM lookup needed. */
+.productGridContent{padding:5px 5px 8px}
+.saleCard[data-bdp-pulse]{z-index:5;transform-origin:center}
+.saleCard[data-bdp-pulse='0']{animation:bdpCardPulseA 620ms ease-in-out both}
+.saleCard[data-bdp-pulse='1']{animation:bdpCardPulseB 620ms ease-in-out both}
+.saleCard:first-child,.saleCard[data-bdp-pulse]:first-child{transform-origin:top left}
+@keyframes bdpCardPulseA{0%,100%{transform:scale(1)}20%,48%{transform:scale(1.36)}}
+@keyframes bdpCardPulseB{0%,100%{transform:scale(1)}20%,48%{transform:scale(1.36)}}
+@media(prefers-reduced-motion:reduce){.saleCard[data-bdp-pulse='0'],.saleCard[data-bdp-pulse='1']{animation-duration:620ms;animation-timing-function:linear;animation-name:bdpCardReduced}}
+@keyframes bdpCardReduced{0%,100%{transform:scale(1)}20%,48%{transform:scale(1.12)}}
