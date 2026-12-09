@@ -342,15 +342,18 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
     setItems(old=>old.flatMap(line=>lineKey(line)!==key?[line]:line.quantity>1?[{...line,quantity:line.quantity-1}]:[]))
     if(items.find(line=>lineKey(line)===key)?.quantity===1)setExpandedLine(null)
   }
+  const canIncrementDraftLine=(line:Line)=>!items.some(other=>other.plu===line.plu&&(other.portion??'entero')===(line.portion??'entero')&&modifiedLine(other))&&units+1+(line.extras??[]).reduce((n,e)=>n+e.quantity,0)<=20
   const incrementDraftLine=(key:string)=>{
     if(locked)return
     const target=items.find(line=>lineKey(line)===key)
-    if(!target)return
+    if(!target||!canIncrementDraftLine(target))return
     const perUnit=1+(target.extras??[]).reduce((n,e)=>n+e.quantity,0)
     if(units+perUnit>20){toast.error('Máximo 20 unidades en el piloto');return}
     setItems(old=>{
       const actual=old.find(line=>lineKey(line)===key)
       if(!actual||old.reduce((n,line)=>n+line.quantity*(1+(line.extras??[]).reduce((s,e)=>s+e.quantity,0)),0)+perUnit>20)return old
+      if(old.some(line=>line.plu===actual.plu&&(line.portion??'entero')===(actual.portion??'entero')&&modifiedLine(line)))return old
+      if(actual.choices)return [...old,{...actual,quantity:1,plateKey:crypto.randomUUID(),lineId:crypto.randomUUID()}]
       return old.map(line=>lineKey(line)===key?{...line,quantity:line.quantity+1}:line)
     })
   }
@@ -373,7 +376,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
       </button>
       {expanded&&<div className={styles.quickActions} data-bdp-quick-actions="" role="group" aria-label={'Acciones de '+name}>
         <button type="button" aria-label="Restar una unidad" title="Restar una unidad" disabled={locked} onClick={()=>decreaseDraftLine(lineKey(line))}><Minus size={18}/></button>
-        <button type="button" aria-label="Sumar una unidad" title="Sumar una unidad" disabled={locked||units+1+(line.extras??[]).reduce((n,e)=>n+e.quantity,0)>20} onClick={()=>incrementDraftLine(lineKey(line))}><Plus size={18}/></button>
+        <button type="button" aria-label="Sumar una unidad" title={canIncrementDraftLine(line)?'Sumar una unidad':'No se puede aumentar esta línea con los límites de envío de BDP'} disabled={locked||!canIncrementDraftLine(line)} onClick={()=>incrementDraftLine(lineKey(line))}><Plus size={18}/></button>
         <button type="button" data-action="delete" aria-label="Eliminar fila" title="Eliminar fila" disabled={locked} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>
         <button type="button" aria-label="Añadir comentario" title="Añadir comentario" disabled={locked} onClick={()=>openLineEditor(line,'comment')}><MessageSquarePlus size={18}/></button>
         <button type="button" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked} onClick={()=>openLineEditor(line,'supplement')}><CirclePlus size={18}/></button>
