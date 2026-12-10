@@ -497,21 +497,19 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
                   const addOne=()=>selectPortion(p,1)
                   const removeOne=()=>selectPortion(p,-1)
                   return <div key={p.id} className={styles.saleCard} data-bdp-product-id={p.id} data-bdp-pulse={feedback?String(feedback.phase):undefined}>
-                    {quantity===0&&<><button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={addOne} data-design-exception="native-business-button:la ficha completa permite añadir la primera unidad"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.iosCardHaptic}/>}</>}
-                    <div className={styles.photo}>
+                    {<><button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={addOne} data-design-exception="native-business-button:la ficha completa permite añadir unidades"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.iosCardHaptic}/>}</>}
+                    <div className={styles.photo} data-has-quantity={quantity>0}>
                       <div className={styles.imageFrame}>
                         <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
-                        {quantity>0&&<><button type="button" className={styles.imageTap} disabled={locked||unavailable} aria-label={'Añadir una unidad de '+displayName(p)+' desde la imagen'} onClick={addOne} data-design-exception="native-business-button:la imagen permite añadir unidades"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.iosImageHaptic}/>}</>}
+
                       </div>
-                      <div data-design-exception="tactil:controles secundarios compactos" className={`${styles.controls} ${quantity>0?styles.quantityControls:styles.addControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
-                        {quantity===0?<span className={styles.hapticControl}><button type="button" data-action="add" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir '+p.nombre}>{unavailable?'NO DISP.':'+ Añadir'}</button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>:<>
+                      {quantity>0&&<div data-design-exception="tactil:controles secundarios compactos" className={`${styles.controls} ${styles.quantityControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
                           <span className={styles.hapticControl}><button type="button" data-action="remove" disabled={locked||unavailable} onClick={removeOne} aria-label={'Quitar una unidad de '+p.nombre}>−</button>{iosDirectRemove&&<IosAddHaptic onAdd={removeOne}/>}</span>
                           <span className={styles.quantity} aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>
                           <span className={styles.hapticControl}><button type="button" data-action="increment" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir una unidad de '+p.nombre}>+</button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>
-                        </>}
-                      </div>
+                      </div>}
                       {feedback&&<div key={feedback.key} className={styles.addedFeedback} aria-hidden="true" onAnimationEnd={event=>{if(event.target!==event.currentTarget)return;setAddedFeedback(old=>{if(old[p.id]?.key!==feedback.key)return old;const next={...old};delete next[p.id];return next})}}><span>+{feedback.delta}</span></div>}
                     </div>
                     <div className={styles.info}>

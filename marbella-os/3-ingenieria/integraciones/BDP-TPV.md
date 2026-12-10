@@ -27,6 +27,12 @@ Cómo llega a Marbella lo que ocurre en el punto de venta. Alimenta el radar de 
 
 Procedimiento de despliegue: [operacion/RUNBOOK-BDP-VENTAS](../operacion/RUNBOOK-BDP-VENTAS.md). Esquema del sistema ajeno: [`reference/legacy-bdp/`](../../../reference/legacy-bdp/README.md).
 
+### Adición a cuentas existentes
+
+El ejecutor directo permite añadir productos a una cuenta que ya contiene packs sin suplementos económicos y comentarios ordinarios. Conserva íntegramente sus asociaciones y líneas modificadas, y verifica el incremento exacto de productos y total antes de confirmar. Los pagos, menús y packs con importes adicionales siguen requiriendo conciliación específica. Esta regla se aplica igual a cualquier usuario autorizado; se mantiene el requisito de fichaje vigente para el personal.
+
+En el catálogo del comandero, pulsar la card añade una unidad. No se muestra un botón «Añadir»; cuando no hay unidades seleccionadas, la imagen ocupa centrada toda la superficie blanca. Tras añadir, se mantienen los controles de cantidad y la card sigue permitiendo añadir.
+
 ### Plano y anulaciones desde Bdp
 
 El plano muestra el estado de la mesa a partir de la lectura de sala de BDP. El círculo del número es azul con una mesa cerrada, verde con una mesa abierta y rojo cuando lleva más de una hora abierta. La aplicación consulta solo el número de la mesa y su hora de apertura para pintar los círculos.

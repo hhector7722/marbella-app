@@ -11,7 +11,11 @@ const reverse=new Map([...pairs].map(([a,b])=>[b,a]))
 const sandwich=id=>[79,80,81,83,84,94,95,96,97,98,99,100,101,102,103,104,215].includes(id)
 function expectedExtra(plu,parent,portion){if(!sandwich(parent))return plu;const whole=reverse.get(plu)??plu;return portion==='medio'?(pairs.get(whole)??whole):whole}
 function safeSnapshot(s){
- if(s.paymentCount!==0||s.headers.length>1||s.menus.length||(s.packs??[]).length||s.notes.length)return false
+ if(s.paymentCount!==0||s.headers.length>1||s.menus.length)return false
+ // Existing zero-supplement pack details and ordinary comments are immutable baseline data.
+ const parents=new Map(s.lines.map(l=>[l.line,l]))
+ if((s.packs??[]).some(e=>!parents.has(e.parent)||!Number.isSafeInteger(Number(e.qty))||Number(e.qty)<1||Number(e.printed)<Number(e.qty)||!Number.isFinite(Number(e.price))||cents(e.price)!==0||!Number.isFinite(Number(e.supplement))||cents(e.supplement)!==0||e.addPrice))return false
+ if(s.notes.some(e=>!parents.has(e.parent)||!Number.isFinite(Number(e.qty))||Number(e.qty)<=0||Number(e.kind)!==0||Number(e.subline)!==0))return false
  let total=0
  for(const l of s.lines){
   const n=Number(l.qty),p=Number(l.portion),es=s.extras.filter(e=>e.parent===l.line)
@@ -75,7 +79,18 @@ function aggregateExtras(snapshot){
  }
  return {...snapshot,extras:[...rows.values()]}
 }
-function verifyDelta(before,after,items){return native.verifyNativeDelta(aggregateExtras(before),aggregateExtras(after),items)}
+function verifyDelta(before,after,items){
+ // Preserve every association of already persisted products, including pack choices.
+ const ids=new Set(before.lines.map(l=>l.line))
+ const rows=a=>a.map(x=>JSON.stringify(x)).sort()
+ for(const field of ['notes','extras','menus','packs']){
+  if(JSON.stringify(rows(before[field]??[]))!==JSON.stringify(rows((after[field]??[]).filter(e=>ids.has(e.parent)))))return false
+ }
+ for(const l of before.lines.filter(l=>['notes','extras','menus','packs'].some(k=>(before[k]??[]).some(e=>e.parent===l.line)))){
+  if(JSON.stringify(after.lines.find(x=>x.line===l.line))!==JSON.stringify(l))return false
+ }
+ return native.verifyNativeDelta(aggregateExtras(before),aggregateExtras(after),items)
+}
 function prepare(job,before){
  const isNative=job.items.some(x=>x.native!==undefined)
  const items=isNative?job.items:job.items.map(x=>({...x,native:2,unitPrice:x.price,portion:'entero',nativeLabel:x.name,portionDialog:false,notes:[],extras:[]}))
