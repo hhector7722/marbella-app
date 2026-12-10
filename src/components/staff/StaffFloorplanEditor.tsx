@@ -17,7 +17,7 @@ import { saveStaffFloorplanAction } from '@/app/staff/mesas/actions'
 import { bdpTableStatus, type BdpTableOpenings, type BdpTableStatus } from '@/lib/staff/bdp-floorplan-status'
 import { BdpOrderView } from '@/components/staff/BdpOrderView'
 
-type Props = { record: FloorplanRecord; canEdit: boolean; storageScope: string | null }
+type Props = { record: FloorplanRecord; canEdit: boolean; canOperate: boolean; storageScope: string | null }
 
 // Diámetro máximo inscrito en cada tablero, medido en píxeles de la foto
 // original desde el centro de la mesa. No incluye sillas ni área táctil.
@@ -130,7 +130,7 @@ function ZonePhoto({
   )
 }
 
-export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
+export function StaffFloorplanEditor({ record, canEdit, canOperate, storageScope }: Props) {
   const [layout, setLayout] = useState<FloorplanLayout>(() =>
     alignFloorplanToPhotos(record.draft ?? record.published ?? initialFloorplanLayout()))
   const [published, setPublished] = useState<FloorplanLayout|null>(() => record.published ? alignFloorplanToPhotos(record.published) : null)
@@ -192,7 +192,8 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
   // Start while the floorplan is visible; share one request and one snapshot
   // across table changes instead of mounting a separate fetch per table.
   useEffect(()=>{if(!editing)void loadCatalog()},[editing,orderTable,loadCatalog])
-  const [room, setRoom] = useState<{ openings: BdpTableOpenings | null; now: number }>({ openings: null, now: 0 })
+  const [room, setRoom] = useState<{ openings: BdpTableOpenings | null; now: number; operationAllowed:boolean }>({ openings: null, now: 0, operationAllowed:canOperate })
+  useEffect(()=>{if(!room.operationAllowed)setSalesPreview(null)},[room.operationAllowed])
   useEffect(() => {
     if (editing || orderTable !== null) return
     const controller = new AbortController()
@@ -206,7 +207,7 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
         const data = await res.json()
         if (!controller.signal.aborted) setRoom(data)
       } catch {
-        if (!controller.signal.aborted) setRoom({ openings: null, now: 0 })
+        if (!controller.signal.aborted) setRoom({ openings: null, now: 0, operationAllowed:false })
       } finally {
         loading = false
       }
@@ -371,7 +372,7 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
             )}
           </form>
           <div className="flex items-center justify-center">
-            {canEdit && <Button variant="primary" instance="bdp-ventas" onClick={()=>setSalesPreview({mode:'current',date:formatYmdInMadrid(new Date())})}>Ventas</Button>}
+            {<Button disabled={!room.operationAllowed} variant="primary" instance="bdp-ventas" onClick={()=>setSalesPreview({mode:'current',date:formatYmdInMadrid(new Date())})}>Ventas</Button>}
           </div>
         </>
       ) : canEdit && (
@@ -464,7 +465,7 @@ export function StaffFloorplanEditor({ record, canEdit, storageScope }: Props) {
         )}
       </footer>}
       </>}
-      <SalesPreviewModal preview={salesPreview} onClose={()=>setSalesPreview(null)} salesOnly/>
+      <SalesPreviewModal preview={salesPreview} onClose={()=>setSalesPreview(null)} salesOnly bdpSales/>
     </main>
   )
 }

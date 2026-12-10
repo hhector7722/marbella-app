@@ -43,6 +43,7 @@ export default async function StaffMesasPage() {
       key={floorplan.revision}
       record={record as unknown as FloorplanRecord}
       canEdit={canEdit}
+      canOperate={access.reason===null}
       storageScope={canEdit ? null : access.user.id}
     />
   )

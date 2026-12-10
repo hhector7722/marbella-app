@@ -7,6 +7,7 @@ import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, i
 import { es } from 'date-fns/locale';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Filter, FileText, CreditCard, Pencil, Plus, Minus, X } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
+import { requestBdpSalesRpc } from '@/lib/staff/bdp-sales-client';
 import { formatTicketTimeMadrid } from '@/utils/date-utils';
 import { MonthCalendarFrame } from '@/components/time/MonthCalendarFrame';
 import { TimeFilterModal } from '@/components/time/TimeFilterModal';
@@ -422,7 +423,7 @@ function SalesTicket({ ticket, items, expanded, onToggle, loadingItems }: {
 }
 
 // El listado anterior de smartphone: filas oscuras, detalle legible y despliegue propio.
-function MobileSalesTicket({ ticket, cachedItems }: { ticket: Ticket; cachedItems?: Item[] }) {
+function MobileSalesTicket({ ticket, cachedItems, bdpSales = false }: { ticket: Ticket; cachedItems?: Item[]; bdpSales?: boolean }) {
     const supabase = useMemo(() => createClient(), []);
     const [expanded, setExpanded] = useState(false);
     const [loaded, setLoaded] = useState<{ key: string; values: Item[] } | null>(null);
@@ -431,7 +432,7 @@ function MobileSalesTicket({ ticket, cachedItems }: { ticket: Ticket; cachedItem
     useEffect(() => {
         if (!expanded || cachedItems || loaded?.key === ticket.numero_documento) return;
         let active = true;
-        void supabase.rpc('get_ticket_lines', { p_numero_documento: ticket.numero_documento })
+        void (bdpSales ? requestBdpSalesRpc('get_ticket_lines', { p_numero_documento: ticket.numero_documento }) : supabase.rpc('get_ticket_lines', { p_numero_documento: ticket.numero_documento }))
             .then(({ data, error }) => {
                 if (!active) return;
                 if (!error) setLoaded({ key: ticket.numero_documento, values: ((data ?? []) as {
@@ -991,11 +992,12 @@ function SummaryCard({ title, dateText, report, extras, dailyAverage, ticketPerc
     );
 }
 
-export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, embeddedShowLive, embeddedSalesOnly = false }: { embeddedMode?: 'day' | 'month'; embeddedDate?: string; embeddedShowLive?: boolean; embeddedSalesOnly?: boolean } = {}) {
+export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, embeddedShowLive, embeddedSalesOnly = false, embeddedBdpSales = false }: { embeddedMode?: 'day' | 'month'; embeddedDate?: string; embeddedShowLive?: boolean; embeddedSalesOnly?: boolean; embeddedBdpSales?: boolean } = {}) {
     const preview = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('preview') : null;
     const previewMode = embeddedMode ?? (preview === 'day' || preview === 'month' ? preview : null);
     const previewDate = embeddedDate ?? (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('date') : null);
     const supabase = useMemo(() => createClient(), []);
+    const salesRpc = useMemo(() => embeddedBdpSales ? requestBdpSalesRpc as unknown as typeof supabase.rpc : supabase.rpc.bind(supabase), [supabase, embeddedBdpSales]);
     const [canEditClosings, setCanEditClosings] = useState(false);
     useEffect(() => {
         let alive = true;
@@ -1094,7 +1096,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         if (initializing || mobileScope !== 'month' || mobileView !== 'tickets' || crossSelection?.scope === 'month') return;
         let alive = true;
         // Mes y periodo se obtienen desde el mismo RPC paginado que el panel escritorio.
-        void supabase.rpc('get_tickets_marbella_page', {
+        void salesRpc('get_tickets_marbella_page', {
             p_start_date: monthStart, p_end_date: monthEnd,
             p_limit: 20, p_offset: monthTicketPage * 20, p_start_time: null, p_end_time: null,
         }).then(({ data, error }) => {
@@ -1279,7 +1281,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                     if (closingError) console.warn('No se pudo consultar el último cierre', closingError);
                     initialDate = salesLandingDate(policy, today, latestClosing?.closing_date ?? null, false);
                 } else {
-                    const { data: stats, error: statsError } = await supabase.rpc(
+                    const { data: stats, error: statsError } = await salesRpc(
                         'get_daily_sales_stats', { target_date: today }
                     );
                     if (!active) return;
@@ -1325,7 +1327,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         let active = true;
         const load = async () => {
             const [monthly, closes] = await Promise.all([
-                supabase.rpc('get_ventas_crossfilter', { p_start_date: monthStart, p_end_date: monthEnd, p_limit: 1 }),
+                salesRpc('get_ventas_crossfilter', { p_start_date: monthStart, p_end_date: monthEnd, p_limit: 1 }),
                 supabase.from('cash_closings').select('id,closing_date,closed_at,tickets_count,tpv_sales,net_sales,sales_card,cash_counted,sales_pending,debt_recovered,difference,breakdown').gte('closing_date', monthStart).lte('closing_date', monthEnd)
             ]);
             if (!active) return;
@@ -1428,7 +1430,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         if (initializing) return;
         let active = true;
         setDailyReport(null);
-        void supabase.rpc('get_ventas_crossfilter', { p_start_date: period.start, p_end_date: period.end, p_limit: 1 })
+        void salesRpc('get_ventas_crossfilter', { p_start_date: period.start, p_end_date: period.end, p_limit: 1 })
             .then(({ data, error }) => {
                 if (!active) return;
                 setDailyReport(error ? null : data as unknown as TicketReport);
@@ -1460,9 +1462,9 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
             try {
                 const request = ++latestRequest;
                 const [sales, report] = await Promise.all([
-                    supabase.rpc('get_daily_sales_stats', { target_date: date }),
+                    salesRpc('get_daily_sales_stats', { target_date: date }),
                     todaySelected
-                        ? supabase.rpc('get_ventas_crossfilter', { p_start_date: date, p_end_date: date, p_limit: 1 })
+                        ? salesRpc('get_ventas_crossfilter', { p_start_date: date, p_end_date: date, p_limit: 1 })
                         : Promise.resolve(null),
                 ]);
                 if (!active || request !== latestRequest) return;
@@ -1507,7 +1509,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                 let offset = 0;
                 const chunk = 150;
                 while (active) {
-                    const { data, error } = await supabase.rpc('get_tickets_marbella_page', {
+                    const { data, error } = await salesRpc('get_tickets_marbella_page', {
                         p_start_date: period.start, p_end_date: period.end,
                         p_limit: chunk, p_offset: offset, p_start_time: null, p_end_time: null
                     });
@@ -1526,7 +1528,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                 return;
             }
             // Multi-day selection: never pre-fetch further pages without a click.
-            const { data, error } = await supabase.rpc('get_tickets_marbella_page', {
+            const { data, error } = await salesRpc('get_tickets_marbella_page', {
                 p_start_date: period.start, p_end_date: period.end,
                 p_limit: PAGE_SIZE, p_offset: page, p_start_time: null, p_end_time: null
             });
@@ -1566,7 +1568,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
             let result: CrossResponse | null = null;
             const rows: Ticket[] = [];
             do {
-                const { data, error } = await supabase.rpc('get_ventas_crossfilter', {
+                const { data, error } = await salesRpc('get_ventas_crossfilter', {
                     ...params, p_offset: offset, p_limit: limit
                 });
                 if (!alive) return;
@@ -1636,6 +1638,15 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
             const grouped: Record<string, Item[]> = {};
             for (let i = 0; i < missing.length && active; i += 35) {
                 const ids = missing.slice(i, i + 35).map(t => t.numero_documento);
+                if (embeddedBdpSales) {
+                    for (const doc of ids) {
+                        const result = await salesRpc('get_ticket_lines', { p_numero_documento: doc });
+                        if (!active) return;
+                        if (result.error) { setDayError(true); setLinesLoading(false); return; }
+                        grouped[doc] = (result.data ?? []).map((l: { articulo_nombre: string; cantidad: number; precio_unidad: number; importe_total: number }) => ({name:l.articulo_nombre,qty:Number(l.cantidad),price:Number(l.precio_unidad),total:Number(l.importe_total)}));
+                    }
+                    continue;
+                }
                 const { data, error } = await supabase.from('ticket_lines_marbella')
                     .select('numero_documento,nombre,articulo_id,unidades,precio_unidad,importe_total,linea')
                     .in('numero_documento', ids).order('linea', { ascending: true }).limit(2000);
@@ -1643,7 +1654,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                 if (error) {
                     // Mantener el desglose disponible incluso si la consulta agrupada está restringida.
                     for (const doc of ids) {
-                        const result = await supabase.rpc('get_ticket_lines', { p_numero_documento: doc });
+                        const result = await salesRpc('get_ticket_lines', { p_numero_documento: doc });
                         if (!active) return;
                         grouped[doc] = (result.data ?? []).map((l: { articulo_nombre: string | null; cantidad: number | null; precio_unidad: number | null; importe_total: number | null }) => ({
                             name: String(l.articulo_nombre ?? 'Producto'), qty: Number(l.cantidad ?? 1),
@@ -2128,7 +2139,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         <div className="custom-scrollbar max-h-[390px] space-y-1 overflow-y-auto">
                             {(previewMode ? mobileTicketRows : visibleTickets).map((ticket, index) => (
                                 <MobileSalesTicket key={ticket.numero_documento || index} ticket={ticket}
-                                    cachedItems={linesByTicket[ticket.numero_documento]}/>
+                                    cachedItems={linesByTicket[ticket.numero_documento]} bdpSales={embeddedBdpSales}/>
                             ))}
                             {!(previewMode ? mobileTicketRows : visibleTickets).length && !dayLoading && !crossLoading &&
                                 <p className="py-6 text-center text-xs text-white/55">No hay facturas para este periodo.</p>}

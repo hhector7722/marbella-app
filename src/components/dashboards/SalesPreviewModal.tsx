@@ -26,7 +26,7 @@ type PreviewHeader = {
     avgTicket: number | null;
 };
 
-export function SalesPreviewModal({ preview, onClose, source = 'sales', salesOnly = false }: { preview: SalesPreview | null; onClose: () => void; source?: 'sales' | 'closing' | 'monthly'; salesOnly?: boolean }) {
+export function SalesPreviewModal({ preview, onClose, source = 'sales', salesOnly = false, bdpSales = false }: { preview: SalesPreview | null; onClose: () => void; source?: 'sales' | 'closing' | 'monthly'; salesOnly?: boolean; bdpSales?: boolean }) {
     const supabase = useMemo(() => createClient(), []);
     const [facts, setFacts] = useState<PreviewHeader | null>(null);
     const previewKey = preview ? preview.mode + ':' + preview.date : '';
@@ -93,7 +93,7 @@ export function SalesPreviewModal({ preview, onClose, source = 'sales', salesOnl
             )}>
             <div data-element="sales-preview-viewport" className="flex h-[min(68dvh,670px)] min-h-0 w-full flex-col overflow-hidden">
                 <EmbeddedSales key={previewKey} embeddedMode={preview.mode === 'current' ? 'day' : preview.mode}
-                    embeddedDate={preview.date} embeddedShowLive={salesOnly || preview.mode === 'current'} embeddedSalesOnly={salesOnly}/>
+                    embeddedDate={preview.date} embeddedShowLive={salesOnly || preview.mode === 'current'} embeddedSalesOnly={salesOnly} embeddedBdpSales={bdpSales}/>
             </div>
         </Modal>
     );

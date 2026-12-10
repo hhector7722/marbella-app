@@ -37,7 +37,7 @@ function tableCapabilities(state: {ready?:boolean;checked_at?:string;detail?:str
     inspectReady:manageReady||(ready&&detail.includes('[direct-local-v1]')),
     manageReady,
     cancelProductReady: manageReady && detail.split(/\s+/).includes('[direct-cancel-product-v1]'),
-    cancelLinePilotReady: owner && ready && detail.split(/\s+/).includes('[direct-cancel-line-pilot-v1]'),
+    cancelLinePilotReady: ready && detail.split(/\s+/).includes('[direct-cancel-line-pilot-v1]'),
     tableOpsReady:manageReady&&detail.includes('[direct-table-ops-v1]'),
   }
 }
@@ -104,7 +104,7 @@ export async function GET(req:Request) {
       if(error||!data?.ultima_actualizacion||!Array.isArray(data.radiografia_completa)) {
         return response({error:'Estado de mesas no disponible'},503)
       }
-      return response({openings:readBdpTableOpenings(data.radiografia_completa),now:Date.now()})
+      return response({openings:readBdpTableOpenings(data.radiografia_completa),now:Date.now(),operationAllowed:reason===null})
     }
     const key=params.get('requestKey')
     if(key && !UUID.test(key))return response({error:'Petición inválida'},400)

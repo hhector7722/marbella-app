@@ -27,6 +27,12 @@ Cómo llega a Marbella lo que ocurre en el punto de venta. Alimenta el radar de 
 
 Procedimiento de despliegue: [operacion/RUNBOOK-BDP-VENTAS](../operacion/RUNBOOK-BDP-VENTAS.md). Esquema del sistema ajeno: [`reference/legacy-bdp/`](../../../reference/legacy-bdp/README.md).
 
+### Permisos operativos y ventas del día
+
+Los permisos de modificación se resuelven desde el fichaje real de entrada del día abierto, igual para todos los roles; master mantiene su excepción permanente. El plano refresca esta autorización y desactiva Ventas al terminar el turno. Las anulaciones, borrados pendientes y editores de comentario y suplemento no dependen de editar el plano. Las capacidades del agente son comunes a todos los operadores, conservando las condiciones del piloto cuando proceda.
+
+El modal Ventas de Bdp reutiliza la vista de ventas en modo solo ventas. Consulta las RPC canónicas a través de `/api/staff/bdp/sales`: autentica y verifica el turno en cada petición, fija la fecha de Europe/Madrid en servidor y verifica que cada ticket solicitado sea de ese día. No concede permisos directos a tablas ni abre informes históricos, costes laborales o edición de cierres. Los comentarios pendientes pueden editarse, pero su envío sigue sujeto a que el agente anuncie soporte nativo; la igualdad de permisos no habilita comandos de protocolo no verificados.
+
 ### Adición a cuentas existentes
 
 El ejecutor directo permite añadir productos a una cuenta que ya contiene packs sin suplementos económicos y comentarios ordinarios. Conserva íntegramente sus asociaciones y líneas modificadas, y verifica el incremento exacto de productos y total antes de confirmar. Los pagos, menús y packs con importes adicionales siguen requiriendo conciliación específica. Esta regla se aplica igual a cualquier usuario autorizado; se mantiene el requisito de fichaje vigente para el personal.
