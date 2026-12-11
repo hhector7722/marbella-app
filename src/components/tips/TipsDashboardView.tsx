@@ -237,7 +237,8 @@ export default function TipsDashboardView({
     setEndDate(bounds.endDate);
   }, []);
 
-  const rangeLabel = useMemo(() => formatTimeFilterPeriodLabel(filterValue), [filterValue]);
+  const hasPendingPeriod = startDate <= endDate;
+  const rangeLabel = useMemo(() => hasPendingPeriod ? formatTimeFilterPeriodLabel(filterValue) : 'Sin periodo pendiente', [filterValue, hasPendingPeriod]);
 
   const defaultFilterActive = useMemo(
     () => startDate === initialStartDate && endDate === initialEndDate,
@@ -245,6 +246,12 @@ export default function TipsDashboardView({
   );
 
   const fetchPreview = useCallback(async () => {
+    // A distribution confirmed through today has no pending date range yet.
+    if (startDate > endDate) {
+      setPreview(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const { data, error } = await supabase.rpc('get_tip_pool_preview', {
@@ -300,6 +307,7 @@ export default function TipsDashboardView({
   }, [preview?.pools.weekday.id, preview?.pools.weekend.id]);
 
   const openCash = (poolType: PoolType) => {
+    if (!preview || !hasPendingPeriod) return;
     if (!canEditPools) {
       toast.error('Acceso denegado: no puedes editar botes de propinas.');
       return;
@@ -492,6 +500,7 @@ export default function TipsDashboardView({
                       layout="hug"
                       instance="tips-pool-weekday-open"
                       aria-label="Introducir cantidades entre semana"
+                      disabled={!preview || !hasPendingPeriod}
                       onClick={() => openCash('weekday')}
                     >
                       {(weekdayPool?.cashTotal ?? 0) > 0.005
@@ -511,6 +520,7 @@ export default function TipsDashboardView({
                       layout="hug"
                       instance="tips-pool-weekend-open"
                       aria-label="Introducir cantidades fin de semana"
+                      disabled={!preview || !hasPendingPeriod}
                       onClick={() => openCash('weekend')}
                     >
                       {(weekendPool?.cashTotal ?? 0) > 0.005
@@ -526,7 +536,7 @@ export default function TipsDashboardView({
                       layout="hug"
                       instance="tips-confirm-distribution-open"
                       className="ml-auto shrink-0"
-                      disabled={loading || !preview || staffWithWorkedHours.length === 0}
+                      disabled={!hasPendingPeriod || loading || !preview || staffWithWorkedHours.length === 0}
                       onClick={() => setConfirmModalOpen(true)}
                     >
                       CONFIRMAR
@@ -712,7 +722,7 @@ export default function TipsDashboardView({
                           colSpan={tableColCount}
                           className="px-4 py-10 text-center text-zinc-400 font-bold text-sm"
                         >
-                          {loading ? ' ' : 'Sin datos'}
+                          {loading ? ' ' : !hasPendingPeriod ? 'No hay un periodo pendiente de reparto. Consulta el historial para gestionar los pagos.' : 'Sin datos'}
                         </td>
                       </tr>
                     ) : (
