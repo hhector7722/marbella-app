@@ -2,14 +2,17 @@ import { redirect } from 'next/navigation';
 import { format, startOfMonth } from 'date-fns';
 import { createClient } from '@/utils/supabase/server';
 import TipsDashboardView from '@/components/tips/TipsDashboardView';
+import { resolveHistoryAccessScope } from '@/lib/staff/history-access-server';
 import { addLocalDaysIso, type TipDistributionHistoryRow } from '@/lib/tip-distribution-display';
 
 export default async function PropinasPage() {
   const supabase = await createClient();
-  const { data: { session } } = await supabase.auth.getSession();
-  const user = session?.user ?? null;
+  const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) redirect('/login');
+
+  const scope = await resolveHistoryAccessScope(supabase, user.id, user.email ?? '');
+  if (scope?.isViewingAs) redirect('/staff/propinas');
 
   const { data: profile, error } = await supabase.from('profiles').select('role').eq('id', user.id).single();
 
