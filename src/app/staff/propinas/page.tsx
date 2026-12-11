@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
 import StaffPropinasView from '@/components/tips/StaffPropinasView';
+import { resolveHistoryAccessScope } from '@/lib/staff/history-access-server';
 import {
   mapStaffTipHistoryRows,
   STAFF_TIP_HISTORY_SELECT,
@@ -13,16 +14,18 @@ const STAFF_PROPINAS_ROLES = new Set(['staff', 'supervisor', 'chef', 'manager', 
 export default async function StaffPropinasPage() {
   const supabase = await createClient();
   const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const user = session?.user ?? null;
+    data: { user },
+  } = await supabase.auth.getUser();
 
   if (!user) redirect('/login');
+
+  const scope = await resolveHistoryAccessScope(supabase, user.id, user.email ?? '');
+  if (!scope) redirect('/login');
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('role, first_name')
-    .eq('id', user.id)
+    .eq('id', scope.effectiveUserId)
     .single();
 
   if (profileError) redirect('/login');
@@ -36,7 +39,7 @@ export default async function StaffPropinasPage() {
   const { data: linesRaw, error: linesError } = await supabase
     .from('tip_distribution_lines')
     .select(STAFF_TIP_HISTORY_SELECT)
-    .eq('user_id', user.id);
+    .eq('user_id', scope.effectiveUserId);
 
   if (linesError) {
     console.error('[staff/propinas] history:', linesError.message);
@@ -47,8 +50,9 @@ export default async function StaffPropinasPage() {
   return (
     <StaffPropinasView
       initialHistory={initialHistory}
-      viewerUserId={user.id}
-      viewerEmail={user.email ?? ''}
+      key={scope.effectiveUserId}
+      viewerUserId={scope.effectiveUserId}
+      viewerEmail={scope.isViewingAs ? '' : user.email ?? ''}
       viewerFirstName={profile?.first_name ?? ''}
     />
   );
