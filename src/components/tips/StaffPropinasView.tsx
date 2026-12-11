@@ -19,6 +19,7 @@ import {
 } from '@/lib/staff-tip-history';
 import {
   formatLocalIsoDateLabel,
+  formatTipDistributionNumber,
   formatRoundedTipMoney,
   type StaffTipHistoryEntry,
 } from '@/lib/tip-distribution-display';
@@ -318,6 +319,7 @@ export default function StaffPropinasView({
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-bold">
+                          <span className="mr-2 tabular-nums">{formatTipDistributionNumber(entry.distributionNumber)}</span>
                           {formatLocalIsoDateLabel(entry.periodStart, 'd MMM')} –{' '}
                           {formatLocalIsoDateLabel(entry.periodEnd, 'd MMM yyyy')}
                         </p>

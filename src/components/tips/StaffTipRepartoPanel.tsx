@@ -5,6 +5,7 @@ import { AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   formatLocalIsoDateLabel,
+  formatTipDistributionNumber,
   formatRoundedTipMoney,
   formatTipInt,
   formatTipMoney,
@@ -111,7 +112,7 @@ export function StaffTipRepartoPanel({
   return (
     <>
       <p className="text-center text-[10px] font-bold uppercase tracking-wide text-zinc-500">
-        Período
+        Período · {formatTipDistributionNumber(entry.distributionNumber)}
       </p>
       <p className="mt-0.5 text-center text-sm font-black leading-snug text-zinc-900">
         {periodLabel}

@@ -45,7 +45,7 @@ export default async function PropinasPage() {
 
   const { data: lastDistributionRaw, error: lastDistError } = await supabase
     .from('tip_distribution_history')
-    .select('id, period_start, period_end, weekday_total, weekend_total, confirmed_at, notes')
+    .select('id, distribution_number, period_start, period_end, weekday_total, weekend_total, confirmed_at, notes')
     .order('confirmed_at', { ascending: false })
     .limit(1)
     .maybeSingle();

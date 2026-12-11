@@ -9,6 +9,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
   formatLocalIsoDateLabel,
+  formatTipDistributionNumber,
   type TipDistributionHistoryRow,
 } from '@/lib/tip-distribution-display';
 import { WorkerPersonRow } from '@/components/staff/WorkerPersonRow';
@@ -58,7 +59,7 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
     try {
       const { data, error } = await supabase
         .from('tip_distribution_history')
-        .select('id, period_start, period_end, weekday_total, weekend_total, confirmed_at, notes')
+        .select('id, distribution_number, period_start, period_end, weekday_total, weekend_total, confirmed_at, notes')
         .order('confirmed_at', { ascending: false })
         .limit(40);
 
@@ -206,6 +207,7 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
                   >
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-black text-zinc-800">
+                        <span className="mr-2 tabular-nums">{formatTipDistributionNumber(h.distribution_number)}</span>
                         {format(new Date(h.confirmed_at), 'd MMM yyyy HH:mm', { locale: es })}
                       </p>
                       <p className="text-[10px] text-zinc-500 font-bold mt-0.5">

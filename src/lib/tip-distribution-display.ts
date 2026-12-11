@@ -51,8 +51,13 @@ export function formatEffectiveHours(weekday: number, weekend: number): string {
   return `${w}/${we}`;
 }
 
+export function formatTipDistributionNumber(value: number | null | undefined): string {
+  return value != null && Number.isSafeInteger(value) && value > 0 ? `#${String(value).padStart(4, '0')}` : '';
+}
+
 export type TipDistributionHistoryRow = {
   id: string;
+  distribution_number: number;
   period_start: string;
   period_end: string;
   weekday_total: number;
@@ -64,6 +69,7 @@ export type TipDistributionHistoryRow = {
 export type StaffTipHistoryEntry = {
   lineId: string;
   distributionId: string;
+  distributionNumber: number;
   totalAmount: number;
   weekdayAmount: number;
   weekendAmount: number;

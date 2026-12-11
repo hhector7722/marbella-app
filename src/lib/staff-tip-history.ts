@@ -1,6 +1,7 @@
 import type { StaffTipHistoryEntry } from '@/lib/tip-distribution-display';
 
 type HistoryJoin = {
+  distribution_number: number;
   period_start: string;
   period_end: string;
   confirmed_at: string;
@@ -44,6 +45,7 @@ export function mapStaffTipHistoryRows(
       return {
         lineId: row.id,
         distributionId: row.distribution_id,
+        distributionNumber: Number(h.distribution_number),
         totalAmount: Number(row.total_amount),
         weekdayAmount: Number(row.weekday_amount),
         weekendAmount: Number(row.weekend_amount),
@@ -87,6 +89,7 @@ export const STAFF_TIP_HISTORY_SELECT = `
   weekend_bonus,
   is_sanctioned,
   tip_distribution_history (
+    distribution_number,
     period_start,
     period_end,
     confirmed_at

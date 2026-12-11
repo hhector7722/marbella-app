@@ -29,6 +29,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { TABLE_COMPONENT_ID } from '@/lib/design-system';
 import {
   formatLocalIsoDateLabel,
+  formatTipDistributionNumber,
   formatTipInt,
   penalizacionColorClass,
   roundTipToHalfEuro,
@@ -432,7 +433,7 @@ export default function TipsDashboardView({
 
   const lastDistBanner = lastDistribution ? (
     <div className="rounded-xl md:rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 md:px-4 md:py-3 text-[10px] md:text-xs font-bold text-emerald-900 leading-relaxed">
-      <span className="font-black uppercase tracking-wider text-emerald-700">Último reparto: </span>
+      <span className="font-black uppercase tracking-wider text-emerald-700">Último reparto {formatTipDistributionNumber(lastDistribution.distribution_number)}: </span>
       {format(new Date(lastDistribution.confirmed_at), 'd MMM yyyy', { locale: es })}
       <span className="text-emerald-800/80"> | Período: </span>
       {formatLocalIsoDateLabel(lastDistribution.period_start, 'd MMM')} →{' '}
