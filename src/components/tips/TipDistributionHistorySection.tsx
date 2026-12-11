@@ -5,14 +5,12 @@ import { Check, ChevronDown, RefreshCw } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import {
   formatLocalIsoDateLabel,
   formatTipDistributionNumber,
   type TipDistributionHistoryRow,
 } from '@/lib/tip-distribution-display';
-import { WorkerPersonRow } from '@/components/staff/WorkerPersonRow';
+import { TipDistributionMatrix, type TipPreviewStaffRow } from '@/components/tips/TipDistributionMatrix';
 
 type DistributionLine = {
   id: string;
@@ -37,7 +35,7 @@ type DistributionLine = {
 
 type ProfileName = { id: string; first_name: string | null; last_name: string | null };
 
-const fmtMoney = (val: number) => (Math.abs(val) < 0.005 ? ' ' : `${Number(val).toFixed(2)}€`);
+const fmtMoney = (val: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(val);
 
 type Props = {
   refreshToken?: number;
@@ -49,6 +47,7 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [histories, setHistories] = useState<TipDistributionHistoryRow[]>([]);
+  const [totalsByDistribution, setTotalsByDistribution] = useState<Record<string, number>>({});
   const [linesByDistribution, setLinesByDistribution] = useState<Record<string, DistributionLine[]>>({});
   const [nameByUserId, setNameByUserId] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -64,7 +63,21 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
         .limit(40);
 
       if (error) throw error;
-      setHistories((data ?? []) as TipDistributionHistoryRow[]);
+      const rows = (data ?? []) as TipDistributionHistoryRow[];
+      const totals: Record<string, number> = Object.fromEntries(rows.map(row => [row.id, 0]));
+      // Read the confirmed lines, not the cash pools or live preview; paginate to avoid API row caps.
+      if (rows.length) {
+        for (let offset = 0; ; offset += 500) {
+          const { data: amounts, error: amountError } = await supabase
+            .from('tip_distribution_lines').select('distribution_id,total_amount')
+            .in('distribution_id', rows.map(row => row.id)).order('id').range(offset, offset + 499);
+          if (amountError) throw amountError;
+          for (const line of amounts ?? []) totals[line.distribution_id] += Number(line.total_amount);
+          if ((amounts?.length ?? 0) < 500) break;
+        }
+      }
+      setTotalsByDistribution(totals);
+      setHistories(rows);
     } catch (e) {
       console.error(e);
       toast.error('Error al cargar historial de repartos.');
@@ -89,7 +102,7 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
           .from('tip_distribution_lines')
           .select('*')
           .eq('distribution_id', distributionId)
-          .order('total_amount', { ascending: false });
+          .order('id', { ascending: true });
 
         if (linesError) throw linesError;
 
@@ -207,17 +220,16 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
                   >
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-black text-zinc-800">
-                        <span className="mr-2 tabular-nums">{formatTipDistributionNumber(h.distribution_number)}</span>
-                        {format(new Date(h.confirmed_at), 'd MMM yyyy HH:mm', { locale: es })}
-                      </p>
-                      <p className="text-[10px] text-zinc-500 font-bold mt-0.5">
-                        {formatLocalIsoDateLabel(h.period_start, 'd MMM')} →{' '}
+                        {formatLocalIsoDateLabel(h.period_start, h.period_start.slice(0,4) === h.period_end.slice(0,4) ? 'd MMM' : 'd MMM yyyy')} –{' '}
                         {formatLocalIsoDateLabel(h.period_end, 'd MMM yyyy')}
                       </p>
-                      <p className="text-[10px] text-zinc-600 font-bold mt-1 tabular-nums">
-                        LV {Number(h.weekday_total).toFixed(2)}€ · SD {Number(h.weekend_total).toFixed(2)}€
+                      <p className="text-[10px] text-zinc-500 font-bold mt-0.5 tabular-nums">
+                        {fmtMoney(totalsByDistribution[h.id] ?? 0)}
                       </p>
                     </div>
+                    <span className="shrink-0 text-right text-[10px] font-medium tabular-nums text-zinc-400">
+                      {formatTipDistributionNumber(h.distribution_number)}
+                    </span>
                     <ChevronDown
                       className={cn(
                         'w-4 h-4 text-zinc-400 shrink-0 mt-1 transition-transform',
@@ -227,64 +239,56 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
                   </button>
 
                   {isExpanded && (
-                    <div className="border-t border-zinc-100 bg-white px-2">
-                      {lines.length === 0 ? (
-                        <p className="px-1 py-4 text-[12px] text-zinc-400">Cargando detalle…</p>
-                      ) : (
-                        <div>
-                          {lines.map((l) => {
-                            const fullName = nameByUserId[l.user_id] ?? '—';
-                            const name = fullName.trim().split(/\s+/)[0] || fullName;
-                            const tji = Number(l.tji_pct);
-                            const pen = Number(l.penalizacion_pct);
-                            const total = Number(l.total_amount);
-                            const paid = l.paid_amount != null && Number(l.paid_amount) === total;
-                            return (
-                              <WorkerPersonRow
-                                key={l.id}
-                                name={name}
-                                onClick={onEdit ? () => onEdit(h.id, l.user_id, fullName) : undefined}
-                                muted={l.is_sanctioned}
-                                subtitle={
-                                  <>
-                                    <span>TJI {tji.toFixed(0)}%</span>
-                                    {pen > 0 ? (
-                                      <>
-                                        <span className="text-zinc-300">·</span>
-                                        <span>Pen −{pen}%</span>
-                                      </>
-                                    ) : null}
-                                    {l.is_sanctioned ? (
-                                      <>
-                                        <span className="text-zinc-300">·</span>
-                                        <span>Sin propina</span>
-                                      </>
-                                    ) : null}
-                                  </>
-                                }
-                                value={fmtMoney(total)}
-                                trailing={onEdit && total > 0 ? (
-                                  <button
-                                    type="button"
-                                    aria-label={`${paid ? 'Marcar como pendiente' : 'Marcar como pagado'}: ${fullName}`}
-                                    aria-pressed={paid}
-                                    disabled={!!savingPaid[l.id]}
-                                    onClick={() => void togglePaid(l)}
-                                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-50"
-                                  >
-                                    <span className={cn(
-                                      'flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors',
-                                      paid ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-zinc-300 bg-transparent'
-                                    )}>
-                                      {paid && <Check size={15} strokeWidth={3} aria-hidden="true" />}
-                                    </span>
-                                  </button>
-                                ) : undefined}
-                              />
-                            );
-                          })}
-                        </div>
-                      )}
+                    <div className="border-t border-zinc-100 bg-white">
+                      <TipDistributionMatrix
+                        instance="tips-history-matrix"
+                        historical
+                        loading={!linesByDistribution[h.id]}
+                        staffWithWorkedHours={lines.filter(l => Math.abs(Number(l.weekday_hours) + Number(l.weekend_hours)) > 0.005 || Number(l.total_amount) > 0).map((l): TipPreviewStaffRow => ({
+                          id: l.user_id,
+                          name: nameByUserId[l.user_id] ?? '—',
+                          role: '',
+                          weekdayHours: Number(l.weekday_hours),
+                          weekendHours: Number(l.weekend_hours),
+                          weekdayHoursRaw: Number(l.weekday_hours),
+                          weekendHoursRaw: Number(l.weekend_hours),
+                          weekdayHoursEffective: Number(l.weekday_hours_effective),
+                          weekendHoursEffective: Number(l.weekend_hours_effective),
+                          jornadasTotales: Number(l.jornadas_totales),
+                          jornadasConOlvido: Number(l.jornadas_con_olvido),
+                          tjiPct: Number(l.tji_pct),
+                          penalizacionPct: Number(l.penalizacion_pct),
+                          weekdayAmount: Number(l.weekday_amount),
+                          weekendAmount: Number(l.weekend_amount),
+                          totalAmount: Number(l.total_amount),
+                          unroundedTotalAmount: Number(l.weekday_amount) + Number(l.weekend_amount) + Number(l.weekday_bonus) + Number(l.weekend_bonus),
+                          isSanctioned: l.is_sanctioned,
+                          hasOverrides: false,
+                        })).sort((a,b) => a.name.localeCompare(b.name, 'es'))}
+                        openOverride={(_, staffId, name) => onEdit?.(h.id, staffId, name)}
+                        renderPaid={onEdit ? (row) => {
+                          const l = lines.find(line => line.user_id === row.id);
+                          if (!l || Number(l.total_amount) <= 0) return null;
+                          const paid = l.paid_amount != null && Number(l.paid_amount) === Number(l.total_amount);
+                          return (
+                            <button
+                              type="button"
+                              aria-label={`${paid ? 'Marcar como pendiente' : 'Marcar como pagado'}: ${row.name}`}
+                              aria-pressed={paid}
+                              disabled={!!savingPaid[l.id]}
+                              onClick={() => void togglePaid(l)}
+                              className="mx-auto flex h-8 w-8 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-50"
+                            >
+                              <span className={cn(
+                                'flex h-5 w-5 items-center justify-center rounded-full border-2 transition-colors',
+                                paid ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-zinc-300 bg-transparent'
+                              )}>
+                                {paid && <Check size={12} strokeWidth={3} aria-hidden="true" />}
+                              </span>
+                            </button>
+                          );
+                        } : undefined}
+                      />
                     </div>
                   )}
                 </li>
