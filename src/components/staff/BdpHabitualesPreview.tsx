@@ -60,11 +60,12 @@ export function BdpHabitualesPreview({ pantallaCompleta = false }: { pantallaCom
   const filtrados = clientes.filter(({ nombre }) => normalizarBusqueda(nombre).includes(consulta))
   const visibles = consulta ? filtrados : filtrados.slice(pagina * porPagina, (pagina + 1) * porPagina)
   const ocupados = Object.keys(reservas).length
+  const propios = seleccion ? AVISADORES.filter((numero) => reservas[numero] === seleccion.nombre) : []
 
   function elegirNumero(numero: number) {
     if (!seleccion) return
     if (!actualizar((actual) => asignarAvisador(actual, numero, seleccion.nombre))) {
-      setMensaje(`El avisador ${numero} ya no está libre.`)
+      setMensaje(`El avisador ${numero} está ocupado o el cliente ya tiene uno.`)
       return
     }
     setMensaje(`${seleccion.nombre} · Mesa ${seleccion.mesa} · Nota simulada: AVISADOR ${numero}`)
@@ -82,16 +83,16 @@ export function BdpHabitualesPreview({ pantallaCompleta = false }: { pantallaCom
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold">{seleccion.nombre}</h2>
-              <p className="text-sm text-white/70">Mesa {seleccion.mesa} · Elige un avisador libre</p>
+              <p className="text-sm text-white/70">Mesa {seleccion.mesa} · {propios.length ? `Avisador activo: ${propios.join(', ')}. Libéralo cuando te lo devuelvan.` : 'Elige un avisador libre'}</p>
             </div>
             <Button variant="secondary" instance="bdp-clientes-volver" onClick={() => { setSeleccion(null); setMensaje('') }}>Volver</Button>
           </div>
           <div aria-label="Avisadores del 1 al 40" className="grid grid-cols-5 gap-2 sm:grid-cols-8">
             {AVISADORES.map((numero) => {
               const propietario = reservas[numero]
-              return <button key={numero} type="button" disabled={!!propietario} onClick={() => elegirNumero(numero)}
-                aria-label={propietario ? `Avisador ${numero}, ocupado` : `Avisador ${numero}, libre`}
-                className={`${tile} ${propietario ? 'bg-white/5 text-white/40' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+              return <button key={numero} type="button" disabled={!!propietario || propios.length > 0} onClick={() => elegirNumero(numero)}
+                aria-label={propietario ? `Avisador ${numero}, ocupado` : propios.length ? `Avisador ${numero}, libre, no asignable hasta devolver el actual` : `Avisador ${numero}, libre`}
+                className={`${tile} ${(propietario || propios.length > 0) ? 'bg-white/5 text-white/40' : 'bg-white/10 text-white hover:bg-white/20'}`}>
                 {numero}
               </button>
             })}
@@ -101,7 +102,7 @@ export function BdpHabitualesPreview({ pantallaCompleta = false }: { pantallaCom
               setMensaje(`${seleccion.nombre} · Mesa ${seleccion.mesa} · Sin avisador`)
               setSeleccion(null)
             }}>Sin avisador</Button>
-            {AVISADORES.filter((numero) => reservas[numero] === seleccion.nombre).map((numero) => (
+            {propios.map((numero) => (
               <Button key={numero} variant="secondary" instance="bdp-clientes-devolver" onClick={() => {
                 if (actualizar((actual) => devolverAvisador(actual, numero, seleccion.nombre))) setMensaje(`Avisador ${numero} libre de nuevo.`)
               }}>Liberar {numero}</Button>

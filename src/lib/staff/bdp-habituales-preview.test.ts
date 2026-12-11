@@ -26,3 +26,10 @@ test('el buscador no exige mayúsculas ni acentos', () => {
   assert.ok(normalizarBusqueda('Albert').startsWith(normalizarBusqueda(' AL ')))
   assert.equal(normalizarBusqueda('Núria'), normalizarBusqueda('nuria'))
 })
+
+test('Albert no puede reservar el 7 hasta devolver el 2', () => {
+  const desayuno = asignarAvisador({}, 2, 'Albert')
+  assert.equal(asignarAvisador(desayuno, 7, 'Albert'), desayuno)
+  const devuelto = devolverAvisador(desayuno, 2, 'Albert')
+  assert.deepEqual(asignarAvisador(devuelto, 7, 'Albert'), {7: 'Albert'})
+})
