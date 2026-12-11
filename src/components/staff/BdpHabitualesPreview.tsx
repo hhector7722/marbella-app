@@ -1,0 +1,155 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { Button } from '@/components/ui/button'
+import { Modal } from '@/components/ui/modal'
+import { Notice } from '@/components/ui/Notice'
+import { SearchField } from '@/components/ui/SearchField'
+import { asignarAvisador, AVISADORES, devolverAvisador, normalizarBusqueda, type ReservasAvisadores } from '@/lib/staff/bdp-habituales-preview'
+
+const clientes = [
+  'Albert', 'Anna', 'Carles', 'Elena', 'Eva', 'Jana', 'Joan', 'Jordi', 'Laia', 'Marc', 'Marta', 'Núria',
+  'Oriol', 'Pau', 'Roger', 'Sílvia', 'Toni', 'Víctor',
+].map((nombre, index) => ({ nombre, mesa: 150 + index }))
+
+const cuentasAbiertas = new Set(['Anna', 'Marc', 'Núria'])
+const inicial: ReservasAvisadores = { 3: 'Anna', 12: 'Marc', 24: 'Núria' }
+const localKey = 'marbella-bdp-avisadores-preview-v1'
+const wall = 'bg-[var(--color-envolvente-bajo)] text-[var(--color-texto-invertido)]'
+const tile = 'flex min-h-12 min-w-0 items-center justify-center rounded-[var(--espacio-2)] border border-current/20 text-center font-semibold focus-visible:outline-2 focus-visible:outline-offset-2'
+const porPagina = 12
+
+function leerReservas(): ReservasAvisadores {
+  try {
+    const raw = window.localStorage.getItem(localKey)
+    if (!raw) return inicial
+    const entries = Object.entries(JSON.parse(raw)).filter(([number, owner]) =>
+      AVISADORES.includes(Number(number)) && clientes.some(({ nombre }) => nombre === owner),
+    )
+    return Object.fromEntries(entries) as ReservasAvisadores
+  } catch {
+    return inicial
+  }
+}
+
+export function BdpHabitualesPreview({ pantallaCompleta = false }: { pantallaCompleta?: boolean }) {
+  const [busqueda, setBusqueda] = useState('')
+  const [pagina, setPagina] = useState(0)
+  const [seleccion, setSeleccion] = useState<(typeof clientes)[number] | null>(null)
+  const [reservas, setReservas] = useState<ReservasAvisadores>(inicial)
+  const [mensaje, setMensaje] = useState('')
+  useEffect(() => {
+    setReservas(leerReservas())
+    function sincronizar(event: StorageEvent) {
+      if (event.key === localKey) setReservas(leerReservas())
+    }
+    window.addEventListener('storage', sincronizar)
+    return () => window.removeEventListener('storage', sincronizar)
+  }, [])
+
+  function actualizar(transformar: (valor: ReservasAvisadores) => ReservasAvisadores) {
+    const actual = leerReservas()
+    const siguiente = transformar(actual)
+    setReservas(siguiente)
+    try { window.localStorage.setItem(localKey, JSON.stringify(siguiente)) } catch { /* Sin persistencia en este navegador. */ }
+    return actual !== siguiente
+  }
+
+  const consulta = normalizarBusqueda(busqueda)
+  const filtrados = clientes.filter(({ nombre }) => normalizarBusqueda(nombre).includes(consulta))
+  const visibles = consulta ? filtrados : filtrados.slice(pagina * porPagina, (pagina + 1) * porPagina)
+  const ocupados = Object.keys(reservas).length
+
+  function elegirNumero(numero: number) {
+    if (!seleccion) return
+    if (!actualizar((actual) => asignarAvisador(actual, numero, seleccion.nombre))) {
+      setMensaje(`El avisador ${numero} ya no está libre.`)
+      return
+    }
+    setMensaje(`${seleccion.nombre} · Mesa ${seleccion.mesa} · Nota simulada: AVISADOR ${numero}`)
+    setSeleccion(null)
+  }
+
+  return (
+    <section className="mx-auto flex w-full max-w-4xl flex-col gap-[var(--espacio-4)]">
+      <Notice instance="bdp-clientes-modo-prueba" variant="info">Modo prueba · Nombres y estados de ejemplo. No abre mesas ni envía a cocina.</Notice>
+      <p aria-live="polite" className="text-sm text-white/85">
+        {mensaje || `${40 - ocupados} avisadores libres · ${ocupados} ocupados`}
+      </p>
+      {seleccion ? (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold">{seleccion.nombre}</h2>
+              <p className="text-sm text-white/70">Mesa {seleccion.mesa} · Elige un avisador libre</p>
+            </div>
+            <Button variant="secondary" instance="bdp-clientes-volver" onClick={() => { setSeleccion(null); setMensaje('') }}>Volver</Button>
+          </div>
+          <div aria-label="Avisadores del 1 al 40" className="grid grid-cols-5 gap-2 sm:grid-cols-8">
+            {AVISADORES.map((numero) => {
+              const propietario = reservas[numero]
+              return <button key={numero} type="button" disabled={!!propietario} onClick={() => elegirNumero(numero)}
+                aria-label={propietario ? `Avisador ${numero}, ocupado` : `Avisador ${numero}, libre`}
+                className={`${tile} ${propietario ? 'bg-white/5 text-white/40' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+                {numero}
+              </button>
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" instance="bdp-clientes-sin-avisador" onClick={() => {
+              setMensaje(`${seleccion.nombre} · Mesa ${seleccion.mesa} · Sin avisador`)
+              setSeleccion(null)
+            }}>Sin avisador</Button>
+            {AVISADORES.filter((numero) => reservas[numero] === seleccion.nombre).map((numero) => (
+              <Button key={numero} variant="secondary" instance="bdp-clientes-devolver" onClick={() => {
+                if (actualizar((actual) => devolverAvisador(actual, numero, seleccion.nombre))) setMensaje(`Avisador ${numero} libre de nuevo.`)
+              }}>Liberar {numero}</Button>
+            ))}
+          </div>
+          <p className="text-sm text-white/70">Libera el avisador cuando te lo devuelvan, aunque la cuenta siga abierta.</p>
+        </>
+      ) : (
+        <>
+          <SearchField instance="bdp-clientes-buscar" value={busqueda} placeholder="Buscar cliente…" onChange={(valor) => { setBusqueda(valor); setPagina(0) }} />
+          {visibles.length === 0 && <p>No hay clientes con ese nombre.</p>}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {visibles.map((cliente) => {
+              const abierta = cuentasAbiertas.has(cliente.nombre)
+              const pagers = AVISADORES.filter((numero) => reservas[numero] === cliente.nombre)
+              return (
+                <button type="button" key={cliente.nombre} onClick={() => { setSeleccion(cliente); setMensaje('') }}
+                  className={`${tile} flex-col gap-1 px-2 py-2 ${abierta ? 'bg-[var(--color-positivo)] text-[var(--color-texto-invertido)]' : 'bg-white/10 hover:bg-white/20'}`}>
+                  <span className="max-w-full truncate">{cliente.nombre}</span>
+                  <span className="text-xs font-normal">{abierta ? 'Cuenta abierta' : 'Sin cuenta abierta'}{pagers.length ? ` · ${pagers.join(', ')}` : ''}</span>
+                </button>
+              )
+            })}
+          </div>
+          {!consulta && <nav className="flex flex-wrap items-center justify-between gap-2" aria-label="Páginas de clientes">
+            <Button variant="secondary" instance="bdp-clientes-anterior" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</Button>
+            <span className="text-sm">{pagina + 1} / {Math.ceil(clientes.length / porPagina)}</span>
+            <Button variant="secondary" instance="bdp-clientes-siguiente" disabled={(pagina + 1) * porPagina >= clientes.length} onClick={() => setPagina(pagina + 1)}>Siguiente</Button>
+          </nav>}
+          {!pantallaCompleta && <Link className="inline-flex min-h-12 items-center self-start underline underline-offset-4" href="/staff/mesas/clientes">Abrir en pantalla completa</Link>}
+        </>
+      )}
+    </section>
+  )
+}
+
+export function BdpHabitualesModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return <Modal open={open} onClose={onClose} title="Clientes" instance="bdp-clientes" scheme="dark" variant="work">
+    <BdpHabitualesPreview />
+  </Modal>
+}
+
+export function BdpHabitualesPantalla() {
+  return <main className={`${wall} min-h-[100dvh] p-[var(--espacio-4)]`}>
+    <header className="mx-auto mb-[var(--espacio-4)] flex w-full max-w-4xl items-center justify-between gap-2">
+      <h1 className="text-xl font-semibold">Clientes</h1>
+      <Link href="/staff/mesas" className="inline-flex min-h-12 items-center underline underline-offset-4">Volver al plano</Link>
+    </header>
+    <BdpHabitualesPreview pantallaCompleta />
+  </main>
+}
