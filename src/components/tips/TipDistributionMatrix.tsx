@@ -1,6 +1,6 @@
 'use client';
-import { useMemo, useState, type ReactNode } from 'react';
-import { Clock, RefreshCw } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Surface } from '@/components/ui/Surface';
 import { TABLE_COMPONENT_ID } from '@/lib/design-system';
@@ -45,23 +45,23 @@ const fmtHours = (val: number) => (Math.abs(val) < 0.005 ? ' ' : (val % 1 === 0 
 const TIP_EXPAND_TH = 'bg-white/10';
 const TIP_EXPAND_TD = 'bg-ds-marca/[0.07] hover:bg-ds-marca/[0.11]';
 
-const TIP_TABLE_TH = 'whitespace-nowrap px-1 py-1 align-middle leading-none';
-const TIP_TABLE_TH_TEXT = '';
+const TIP_TABLE_TH = '!text-[9px] md:!text-[10px] whitespace-normal break-normal px-1 py-1 align-middle text-[9px] leading-tight md:text-[10px]';
+const TIP_TABLE_TH_TEXT = '!text-[9px] md:!text-[10px] !leading-tight';
 const TIP_TABLE_TH_BTN =
-  'inline-flex w-full max-w-full items-center gap-0.5 py-0 leading-none active:scale-95';
-const TIP_TABLE_BODY_TEXT = 'text-[10px] font-black leading-none md:text-[11px]';
+  'inline-flex w-full items-center gap-0.5 py-0 leading-tight active:scale-95';
+const TIP_TABLE_BODY_TEXT = '!text-[9px] font-semibold leading-tight md:!text-[10px]';
 const TIP_TABLE_DATA_CELL = cn(
   'whitespace-nowrap px-1 py-1.5 text-center align-middle tabular-nums',
   TIP_TABLE_BODY_TEXT
 );
 const TIP_TABLE_COMPACT_TH = 'px-0.5 py-0.5';
 const TIP_TABLE_COMPACT_TH_TEXT = '';
-const TIP_TABLE_COMPACT_DATA_CELL = 'px-0.5 py-1 text-[8px] md:text-[9px]';
-const TIP_TABLE_COMPACT_NAME = 'px-1 py-1 text-[8px] md:text-[9px]';
+const TIP_TABLE_COMPACT_DATA_CELL = 'px-0.5 py-1 !text-[8px] md:!text-[9px]';
+const TIP_TABLE_COMPACT_NAME = 'px-1 py-1 !text-[8px] md:!text-[9px]';
 const TIP_TABLE_NAME_TH =
   'sticky left-0 z-[1] max-w-none whitespace-nowrap px-1.5 text-left align-middle';
 const TIP_TABLE_NAME_TD = cn(
-  'sticky left-0 z-[1] max-w-none whitespace-nowrap bg-white px-1.5 py-1.5 cursor-pointer align-middle',
+  'sticky left-0 z-[1] max-w-none whitespace-normal break-normal bg-white px-1.5 py-1.5 cursor-pointer align-middle',
   TIP_TABLE_BODY_TEXT,
   'text-left text-zinc-900'
 );
@@ -69,55 +69,8 @@ const TIP_TABLE_NAME_TD = cn(
 function staffTableDisplayName(name: string): string {
   const n = (name || '').trim();
   if (!n) return ' ';
-  return n.split(/\s+/)[0] ?? ' ';
+  return n;
 }
-
-type TipTableColKey =
-  | 'name'
-  | 'h'
-  | 'hLv'
-  | 'hSd'
-  | 'pen'
-  | 'sinReg'
-  | 'propF'
-  | 'prop'
-  | 'eLv'
-  | 'eSd'
-  | 'sinPen';
-
-/** Reparte el 100% del ancho según columnas visibles (más columnas → más estrechas). */
-function buildTipTableColWidths(flags: {
-  showHoursDetail: boolean;
-  showSinRegCol: boolean;
-  showPropDetail: boolean;
-}): Record<TipTableColKey, string> {
-  const compact = flags.showPropDetail;
-  const nameWeight = compact ? 1.15 : 2.5;
-  const cols: { key: TipTableColKey; weight: number }[] = [
-    { key: 'name', weight: nameWeight },
-    { key: 'h', weight: compact ? 0.65 : 1 },
-  ];
-  if (flags.showHoursDetail) {
-    cols.push({ key: 'hLv', weight: compact ? 0.65 : 0.85 }, { key: 'hSd', weight: compact ? 0.65 : 0.85 });
-  }
-  cols.push({ key: 'pen', weight: compact ? 0.65 : flags.showPropDetail ? 0.85 : 1 });
-  if (flags.showSinRegCol) cols.push({ key: 'sinReg', weight: compact ? 0.65 : 0.85 });
-  cols.push({ key: 'propF', weight: compact ? 0.85 : flags.showPropDetail ? 1 : 1.2 });
-  if (flags.showPropDetail) {
-    cols.push(
-      { key: 'prop', weight: 0.8 },
-      { key: 'sinPen', weight: 0.75 },
-      { key: 'eLv', weight: 0.75 },
-      { key: 'eSd', weight: 0.85 }
-    );
-  }
-  const total = cols.reduce((sum, c) => sum + c.weight, 0);
-  return Object.fromEntries(cols.map((c) => [c.key, `${(c.weight / total) * 100}%`])) as Record<
-    TipTableColKey,
-    string
-  >;
-}
-
 
 export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, openOverride, renderPaid, historical = false, instance = 'tips-matrix' }: {
   staffWithWorkedHours: TipPreviewStaffRow[];
@@ -134,16 +87,6 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
   const tableColCount =
     4 + (renderPaid ? 1 : 0) + (showHoursDetail ? 2 : 0) + (showSinRegCol ? 1 : 0) + (showPropDetail ? 4 : 0);
 
-  const colWidths = useMemo(
-    () =>
-      buildTipTableColWidths({
-        showHoursDetail,
-        showSinRegCol,
-        showPropDetail,
-      }),
-    [showHoursDetail, showSinRegCol, showPropDetail]
-  );
-
   const tableCompact = showPropDetail;
 
   const tipThClass = cn(TIP_TABLE_TH, tableCompact && TIP_TABLE_COMPACT_TH);
@@ -152,7 +95,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
   const tipDataCellClass = cn(TIP_TABLE_DATA_CELL, tableCompact && TIP_TABLE_COMPACT_DATA_CELL);
   const tipNameThClass = cn(TIP_TABLE_NAME_TH, tipThClass, tipThTextClass);
   const tipNameTdClass = cn(TIP_TABLE_NAME_TD, tableCompact && TIP_TABLE_COMPACT_NAME);
-  const tipBodyTextClass = cn(TIP_TABLE_BODY_TEXT, tableCompact && 'text-[8px] md:text-[9px]');
+  const tipBodyTextClass = cn(TIP_TABLE_BODY_TEXT, tableCompact && '!text-[8px] md:!text-[9px]');
 
 
   return (
@@ -163,15 +106,15 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                   Calculando…
                 </div>
               )}
-              <div className="isolate overflow-x-hidden touch-pan-y overscroll-y-auto md:overflow-x-visible">
-                <table data-component={TABLE_COMPONENT_ID} data-instance={instance === "tips-matrix" ? "propinas-reparto" : instance} className="w-full border-collapse table-fixed">
+              <div className="isolate overflow-x-auto overscroll-x-contain touch-auto">
+                <table data-component={TABLE_COMPONENT_ID} data-instance={instance === "tips-matrix" ? "propinas-reparto" : instance} className="w-full border-collapse table-auto">
                   <thead>
                     <tr className="align-middle">
                       <th
-                        style={{ width: colWidths.name }}
+                        
                         className={tipNameThClass}
-                      />
-                      <th style={{ width: colWidths.h }} className={cn('text-center', tipThClass)}>
+                      >Empleado</th>
+                      <th  className={cn('text-center', tipThClass)}>
                         <button
                           type="button"
                           onClick={() => setShowHoursDetail((v) => !v)}
@@ -182,14 +125,14 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                           )}
                           title={showHoursDetail ? 'Ocultar desglose de horas' : 'Mostrar H Lun–Vie y H Sáb–Dom'}
                         >
-                          <span>H</span>
+                          <span>Horas</span>
                           <TipExpandBadge size={8} />
                         </button>
                       </th>
                       {showHoursDetail && (
                         <>
                           <th
-                            style={{ width: colWidths.hLv }}
+                            
                             className={cn(
                               'text-center',
                               tipThClass,
@@ -203,12 +146,12 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                                 tipThTextClass
                               )}
                             >
-                              <Clock size={8} strokeWidth={2.5} className="shrink-0" aria-hidden />
-                              <span>L - V</span>
+                              
+                              <span>Lunes a viernes</span>
                             </span>
                           </th>
                           <th
-                            style={{ width: colWidths.hSd }}
+                            
                             className={cn(
                               'text-center',
                               tipThClass,
@@ -222,13 +165,13 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                                 tipThTextClass
                               )}
                             >
-                              <Clock size={8} strokeWidth={2.5} className="shrink-0" aria-hidden />
-                              <span>S - D</span>
+                              
+                              <span>Sábado y domingo</span>
                             </span>
                           </th>
                         </>
                       )}
-                      <th style={{ width: colWidths.pen }} className={cn('text-center', tipThClass)}>
+                      <th  className={cn('text-center', tipThClass)}>
                         <button
                           type="button"
                           onClick={() => setShowSinRegCol((v) => !v)}
@@ -239,13 +182,13 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                           )}
                           title={showSinRegCol ? 'Ocultar Sin reg' : 'Mostrar jornadas sin registro'}
                         >
-                          <span>PEN</span>
+                          <span>Penalización</span>
                           <TipSinRegHeaderBadge size={8} />
                         </button>
                       </th>
                       {showSinRegCol && (
                         <th
-                          style={{ width: colWidths.sinReg }}
+                          
                           className={cn(
                             'text-center',
                             tipThClass,
@@ -253,10 +196,10 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                             TIP_EXPAND_TH
                           )}
                         >
-                          Sin reg
+                          Sin registrar
                         </th>
                       )}
-                      <th style={{ width: colWidths.propF }} className={cn('text-right', tipThClass)}>
+                      <th  className={cn('text-right', tipThClass)}>
                         <button
                           type="button"
                           onClick={() => setShowPropDetail((v) => !v)}
@@ -271,14 +214,14 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                               : 'Mostrar desglose de propinas'
                           }
                         >
-                          <span>PROP F</span>
+                          <span>Propina final</span>
                           <TipExpandBadge size={8} />
                         </button>
                       </th>
                       {showPropDetail && (
                         <>
                           <th
-                            style={{ width: colWidths.prop }}
+                            
                             className={cn(
                               'text-right',
                               tipThClass,
@@ -286,10 +229,10 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                               TIP_EXPAND_TH
                             )}
                           >
-                            PROP
+                            Propina
                           </th>
                           <th
-                            style={{ width: colWidths.sinPen }}
+                            
                             className={cn(
                               'text-center',
                               tipThClass,
@@ -297,10 +240,10 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                               TIP_EXPAND_TH
                             )}
                           >
-                            Sin pen
+                            Sin penalización
                           </th>
                           <th
-                            style={{ width: colWidths.eLv }}
+                            
                             className={cn(
                               'text-center',
                               tipThClass,
@@ -308,10 +251,10 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                               TIP_EXPAND_TH
                             )}
                           >
-                            € L-V
+                            € Lunes a viernes
                           </th>
                           <th
-                            style={{ width: colWidths.eSd }}
+                            
                             className={cn(
                               'text-center',
                               tipThClass,
@@ -319,11 +262,11 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                               TIP_EXPAND_TH
                             )}
                           >
-                            € S-D
+                            € Sábado y domingo
                           </th>
                         </>
                       )}
-                      {renderPaid && <th className={tipThClass} style={{ width: "32px" }} aria-label="Pagado" />}
+                      {renderPaid && <th className={tipThClass} style={{ minWidth: "32px" }} aria-label="Pagado" />}
                     </tr>
                   </thead>
                   <tbody>
@@ -356,14 +299,14 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                             className="align-middle hover:bg-zinc-50/60 transition-colors border-y border-zinc-200/70"
                           >
                             <td
-                              style={{ width: colWidths.name }}
+                              
                               className={cn(tipNameTdClass, strikeClass)}
                               onClick={openRow}
                             >
                               {staffTableDisplayName(s.name)}
                             </td>
                             <td
-                              style={{ width: colWidths.h }}
+                              
                               className={cn(
                                 tipDataCellClass,
                                 'text-zinc-700 cursor-pointer',
@@ -376,7 +319,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                             {showHoursDetail && (
                               <>
                                 <td
-                                  style={{ width: colWidths.hLv }}
+                                  
                                   className={cn(
                                     tipDataCellClass,
                                     'text-zinc-600 cursor-pointer',
@@ -388,7 +331,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                                   {fmtHours(s.weekdayHoursRaw)}
                                 </td>
                                 <td
-                                  style={{ width: colWidths.hSd }}
+                                  
                                   className={cn(
                                     tipDataCellClass,
                                     'text-zinc-600 cursor-pointer',
@@ -402,7 +345,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                               </>
                             )}
                             <td
-                              style={{ width: colWidths.pen }}
+                              
                               className={cn(
                                 tipDataCellClass,
                                 'cursor-pointer',
@@ -415,7 +358,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                             </td>
                             {showSinRegCol && (
                               <td
-                                style={{ width: colWidths.sinReg }}
+                                
                                 className={cn(
                                   tipDataCellClass,
                                   'cursor-pointer',
@@ -429,7 +372,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                               </td>
                             )}
                             <td
-                              style={{ width: colWidths.propF }}
+                              
                               className={cn(
                                 tipDataCellClass,
                                 'text-right text-emerald-600',
@@ -451,7 +394,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                             {showPropDetail && (
                               <>
                                 <td
-                                  style={{ width: colWidths.prop }}
+                                  
                                   className={cn(
                                     tipDataCellClass,
                                     'text-right text-emerald-600',
@@ -468,7 +411,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                                   />
                                 </td>
                                 <td
-                                  style={{ width: colWidths.sinPen }}
+                                  
                                   className={cn(
                                     tipDataCellClass,
                                     'text-zinc-500 cursor-pointer',
@@ -480,7 +423,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                                   {fmtZeroBlank(totSinPen)}
                                 </td>
                                 <td
-                                  style={{ width: colWidths.eLv }}
+                                  
                                   className={cn(
                                     tipDataCellClass,
                                     'text-ds-marca cursor-pointer',
@@ -492,7 +435,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
                                   {fmtZeroBlank(wdAmtTeor)}
                                 </td>
                                 <td
-                                  style={{ width: colWidths.eSd }}
+                                  
                                   className={cn(
                                     tipDataCellClass,
                                     'text-ds-marca cursor-pointer',
