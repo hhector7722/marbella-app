@@ -378,7 +378,7 @@ export default function TipsDashboardView({
               </div>
             </div>
 
-            <TipDistributionMatrix staffWithWorkedHours={staffWithWorkedHours} loading={loading} openOverride={openOverride} />
+            <TipDistributionMatrix staffWithWorkedHours={staffWithWorkedHours} loading={loading} openOverride={canEditOverrides ? openOverride : undefined} />
 
         <TipDistributionHistorySection refreshToken={historyRefreshToken} onEdit={canEditOverrides ? (distributionId, staffId, staffName) => setOverrideModal({ open: true, poolType: 'weekday', staffId, staffName, distributionId }) : undefined} />
         <div className="scroll-end-touch" aria-hidden />

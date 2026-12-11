@@ -261,11 +261,12 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
                           weekdayAmount: Number(l.weekday_amount),
                           weekendAmount: Number(l.weekend_amount),
                           totalAmount: Number(l.total_amount),
+                          redistributionBonus: Number(l.weekday_bonus) + Number(l.weekend_bonus),
                           unroundedTotalAmount: Number(l.weekday_amount) + Number(l.weekend_amount) + Number(l.weekday_bonus) + Number(l.weekend_bonus),
                           isSanctioned: l.is_sanctioned,
                           hasOverrides: false,
                         })).sort((a,b) => a.name.localeCompare(b.name, 'es'))}
-                        openOverride={(_, staffId, name) => onEdit?.(h.id, staffId, name)}
+                        openOverride={onEdit ? (_, staffId, name) => onEdit(h.id, staffId, name) : undefined}
                         renderPaid={onEdit ? (row) => {
                           const l = lines.find(line => line.user_id === row.id);
                           if (!l || Number(l.total_amount) <= 0) return null;

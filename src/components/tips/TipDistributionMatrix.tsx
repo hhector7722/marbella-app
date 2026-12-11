@@ -3,10 +3,10 @@ import { useState, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Surface } from '@/components/ui/Surface';
+import { Button } from '@/components/ui/button';
 import { TABLE_COMPONENT_ID } from '@/lib/design-system';
-import { SanctionedTipMoney } from '@/components/tips/SanctionedTipMoney';
-import { TipExpandBadge, TipSinRegHeaderBadge } from '@/components/tips/TipColumnToggleBadge';
-import { formatTipInt, penalizacionColorClass, roundTipToHalfEuro, tjiColorClass, tipTheoreticalPoolAmounts } from '@/lib/tip-distribution-display';
+import { StaffTipModalShell } from '@/components/tips/StaffTipModalShell';
+import { roundTipToHalfEuro, tipTheoreticalPoolAmounts } from '@/lib/tip-distribution-display';
 import type { TipPoolType } from '@/components/tips/TipPoolCashModal';
 
 export type TipPreviewStaffRow = {
@@ -34,428 +34,98 @@ export type TipPreviewStaffRow = {
   hasOverrides: boolean;
   theoreticalAmounts?: { weekday: number; weekend: number; total: number };
   unroundedTotalAmount?: number;
+  redistributionBonus?: number;
+  bonusAmount?: number;
 };
 
 
-const fmtZeroBlank = (val: number, digits = 2) => (Math.abs(val) < 0.005 ? ' ' : val.toFixed(digits));
-const fmtMoney = (val: number) => (Math.abs(val) < 0.005 ? ' ' : `${val.toFixed(2)}€`);
-const fmtHours = (val: number) => (Math.abs(val) < 0.005 ? ' ' : (val % 1 === 0 ? val.toFixed(0) : val.toFixed(1)));
 
-/** Columnas desplegables (desglose H/€, Sin reg) vs fijas (nombre, H, PEN, PROP). */
-const TIP_EXPAND_TH = 'bg-white/10';
-const TIP_EXPAND_TD = 'bg-ds-marca/[0.07] hover:bg-ds-marca/[0.11]';
-
-const TIP_TABLE_TH = '!text-[9px] md:!text-[10px] whitespace-normal break-normal px-1 py-1 align-middle text-[9px] leading-tight md:text-[10px]';
-const TIP_TABLE_TH_TEXT = '!text-[9px] md:!text-[10px] !leading-tight';
-const TIP_TABLE_TH_BTN =
-  'inline-flex w-full items-center gap-0.5 py-0 leading-tight active:scale-95';
-const TIP_TABLE_BODY_TEXT = '!text-[9px] font-semibold leading-tight md:!text-[10px]';
-const TIP_TABLE_DATA_CELL = cn(
-  'whitespace-nowrap px-1 py-1.5 text-center align-middle tabular-nums',
-  TIP_TABLE_BODY_TEXT
-);
-const TIP_TABLE_COMPACT_TH = 'px-0.5 py-0.5';
-const TIP_TABLE_COMPACT_TH_TEXT = '';
-const TIP_TABLE_COMPACT_DATA_CELL = 'px-0.5 py-1 !text-[8px] md:!text-[9px]';
-const TIP_TABLE_COMPACT_NAME = 'px-1 py-1 !text-[8px] md:!text-[9px]';
-const TIP_TABLE_NAME_TH =
-  'sticky left-0 z-[1] max-w-none whitespace-nowrap px-1.5 text-left align-middle';
-const TIP_TABLE_NAME_TD = cn(
-  'sticky left-0 z-[1] max-w-none whitespace-normal break-normal bg-white px-1.5 py-1.5 cursor-pointer align-middle',
-  TIP_TABLE_BODY_TEXT,
-  'text-left text-zinc-900'
-);
-
-function staffTableDisplayName(name: string): string {
-  const n = (name || '').trim();
-  if (!n) return ' ';
-  return n;
+const money = (n: number) => new Intl.NumberFormat('es-ES', {style:'currency',currency:'EUR'}).format(n);
+const hours = (n: number) => new Intl.NumberFormat('es-ES', {maximumFractionDigits:2}).format(n);
+const pct = (n: number) => new Intl.NumberFormat('es-ES', {maximumFractionDigits:2}).format(n) + '%';
+const th = '!text-[10px] md:!text-xs px-1.5 py-2 whitespace-normal leading-tight';
+const td = '!text-[11px] md:!text-xs px-1.5 py-2 tabular-nums align-middle leading-tight';
+function adjustment(row: TipPreviewStaffRow) {
+  const penalty = row.penalizacionPct ?? 0;
+  const bonus = row.redistributionBonus ?? row.bonusAmount ?? 0;
+  if (row.isSanctioned) return { label: 'Sin propina', color: 'text-rose-600' };
+  if (penalty > 0) return { label: '−' + pct(penalty), color: 'text-rose-600' };
+  if (bonus > 0.005) return { label: '+' + money(bonus), color: 'text-emerald-600' };
+  return { label: '—', color: 'text-zinc-400' };
 }
-
 export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, openOverride, renderPaid, historical = false, instance = 'tips-matrix' }: {
   staffWithWorkedHours: TipPreviewStaffRow[];
   loading?: boolean;
-  openOverride: (poolType: TipPoolType, staffId: string, staffName: string) => void;
+  openOverride?: (poolType: TipPoolType, staffId: string, staffName: string) => void;
   renderPaid?: (row: TipPreviewStaffRow) => ReactNode;
   historical?: boolean;
   instance?: string;
 }) {
-  const [showHoursDetail, setShowHoursDetail] = useState(false);
-  const [showSinRegCol, setShowSinRegCol] = useState(false);
-  const [showPropDetail, setShowPropDetail] = useState(false);
-
-  const tableColCount =
-    4 + (renderPaid ? 1 : 0) + (showHoursDetail ? 2 : 0) + (showSinRegCol ? 1 : 0) + (showPropDetail ? 4 : 0);
-
-  const tableCompact = showPropDetail;
-
-  const tipThClass = cn(TIP_TABLE_TH, tableCompact && TIP_TABLE_COMPACT_TH);
-  const tipThTextClass = cn(TIP_TABLE_TH_TEXT, tableCompact && TIP_TABLE_COMPACT_TH_TEXT);
-  const tipThBtnClass = cn(TIP_TABLE_TH_BTN, tableCompact && 'gap-0');
-  const tipDataCellClass = cn(TIP_TABLE_DATA_CELL, tableCompact && TIP_TABLE_COMPACT_DATA_CELL);
-  const tipNameThClass = cn(TIP_TABLE_NAME_TH, tipThClass, tipThTextClass);
-  const tipNameTdClass = cn(TIP_TABLE_NAME_TD, tableCompact && TIP_TABLE_COMPACT_NAME);
-  const tipBodyTextClass = cn(TIP_TABLE_BODY_TEXT, tableCompact && '!text-[8px] md:!text-[9px]');
-
-
-  return (
+  const [selectedId,setSelectedId] = useState<string|null>(null);
+  const selected = staffWithWorkedHours.find(row=>row.id===selectedId);
+  const total = (row:TipPreviewStaffRow) => historical ? row.totalAmount : roundTipToHalfEuro(row.totalAmount);
+  const details = (row:TipPreviewStaffRow): Array<[string,string]> => {
+    const theoretical = row.theoreticalAmounts ?? tipTheoreticalPoolAmounts(row);
+    const bonus = row.redistributionBonus ?? row.bonusAmount;
+    const unrounded = row.unroundedTotalAmount ?? row.totalAmount;
+    return [
+      ['Horas totales',hours(row.weekdayHoursRaw+row.weekendHoursRaw)],
+      ['Horas de lunes a viernes',hours(row.weekdayHoursRaw)],
+      ['Horas de sábado y domingo',hours(row.weekendHoursRaw)],
+      ['Horas efectivas de lunes a viernes',hours(row.weekdayHoursEffective ?? row.weekdayHours)],
+      ['Horas efectivas de sábado y domingo',hours(row.weekendHoursEffective ?? row.weekendHours)],
+      ['Jornadas totales',String(row.jornadasTotales ?? 0)],
+      ['Jornadas sin registrar',String(row.jornadasConOlvido ?? 0)],
+      ['Tasa de errores de fichaje',pct(row.tjiPct ?? 0)],
+      ['Penalización',pct(row.penalizacionPct ?? 0)],
+      ['Excluido del reparto',row.isSanctioned?'Sí':'No'],
+      ['Propina teórica sin penalización',money(theoretical.total)],
+      ['Propina de lunes a viernes',money(row.weekdayAmount)],
+      ['Propina de sábado y domingo',money(row.weekendAmount)],
+      ['Bonificación por redistribución',bonus == null ? '—' : money(bonus)],
+      ['Importe antes del redondeo',money(unrounded)],
+      ['Propina final',money(total(row))]
+    ];
+  };
+  return <>
     <Surface variant="block" instance={instance} className="overflow-hidden">
-              {loading && (
-                <div className="px-4 py-2 flex items-center gap-2 text-zinc-400 text-[10px] font-black uppercase tracking-widest">
-                  <RefreshCw className="animate-spin shrink-0" size={12} strokeWidth={3} />
-                  Calculando…
-                </div>
-              )}
-              <div className="isolate overflow-x-auto overscroll-x-contain touch-auto">
-                <table data-component={TABLE_COMPONENT_ID} data-instance={instance === "tips-matrix" ? "propinas-reparto" : instance} className="w-full border-collapse table-auto">
-                  <thead>
-                    <tr className="align-middle">
-                      <th
-                        
-                        className={tipNameThClass}
-                      >Empleado</th>
-                      <th  className={cn('text-center', tipThClass)}>
-                        <button
-                          type="button"
-                          onClick={() => setShowHoursDetail((v) => !v)}
-                          className={cn(
-                            tipThBtnClass,
-                            'justify-center',
-                            tipThTextClass
-                          )}
-                          title={showHoursDetail ? 'Ocultar desglose de horas' : 'Mostrar H Lun–Vie y H Sáb–Dom'}
-                        >
-                          <span>Horas</span>
-                          <TipExpandBadge size={8} />
-                        </button>
-                      </th>
-                      {showHoursDetail && (
-                        <>
-                          <th
-                            
-                            className={cn(
-                              'text-center',
-                              tipThClass,
-                              tipThTextClass,
-                              TIP_EXPAND_TH
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                'inline-flex items-center justify-center gap-0.5',
-                                tipThTextClass
-                              )}
-                            >
-                              
-                              <span>Lunes a viernes</span>
-                            </span>
-                          </th>
-                          <th
-                            
-                            className={cn(
-                              'text-center',
-                              tipThClass,
-                              tipThTextClass,
-                              TIP_EXPAND_TH
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                'inline-flex items-center justify-center gap-0.5',
-                                tipThTextClass
-                              )}
-                            >
-                              
-                              <span>Sábado y domingo</span>
-                            </span>
-                          </th>
-                        </>
-                      )}
-                      <th  className={cn('text-center', tipThClass)}>
-                        <button
-                          type="button"
-                          onClick={() => setShowSinRegCol((v) => !v)}
-                          className={cn(
-                            tipThBtnClass,
-                            'justify-center',
-                            tipThTextClass
-                          )}
-                          title={showSinRegCol ? 'Ocultar Sin reg' : 'Mostrar jornadas sin registro'}
-                        >
-                          <span>Penalización</span>
-                          <TipSinRegHeaderBadge size={8} />
-                        </button>
-                      </th>
-                      {showSinRegCol && (
-                        <th
-                          
-                          className={cn(
-                            'text-center',
-                            tipThClass,
-                            tipThTextClass,
-                            TIP_EXPAND_TH
-                          )}
-                        >
-                          Sin registrar
-                        </th>
-                      )}
-                      <th  className={cn('text-right', tipThClass)}>
-                        <button
-                          type="button"
-                          onClick={() => setShowPropDetail((v) => !v)}
-                          className={cn(
-                            tipThBtnClass,
-                            'justify-end',
-                            tipThTextClass
-                          )}
-                          title={
-                            showPropDetail
-                              ? 'Ocultar PROP, Sin pen, € Lun–Vie y € Sáb–Dom'
-                              : 'Mostrar desglose de propinas'
-                          }
-                        >
-                          <span>Propina final</span>
-                          <TipExpandBadge size={8} />
-                        </button>
-                      </th>
-                      {showPropDetail && (
-                        <>
-                          <th
-                            
-                            className={cn(
-                              'text-right',
-                              tipThClass,
-                              tipThTextClass,
-                              TIP_EXPAND_TH
-                            )}
-                          >
-                            Propina
-                          </th>
-                          <th
-                            
-                            className={cn(
-                              'text-center',
-                              tipThClass,
-                              tipThTextClass,
-                              TIP_EXPAND_TH
-                            )}
-                          >
-                            Sin penalización
-                          </th>
-                          <th
-                            
-                            className={cn(
-                              'text-center',
-                              tipThClass,
-                              tipThTextClass,
-                              TIP_EXPAND_TH
-                            )}
-                          >
-                            € Lunes a viernes
-                          </th>
-                          <th
-                            
-                            className={cn(
-                              'text-center',
-                              tipThClass,
-                              tipThTextClass,
-                              TIP_EXPAND_TH
-                            )}
-                          >
-                            € Sábado y domingo
-                          </th>
-                        </>
-                      )}
-                      {renderPaid && <th className={tipThClass} style={{ minWidth: "32px" }} aria-label="Pagado" />}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {staffWithWorkedHours.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={tableColCount}
-                          className="h-10"
-                        >
-                          {'\u00a0'}
-                        </td>
-                      </tr>
-                    ) : (
-                      staffWithWorkedHours.map((s) => {
-                        const isSanc = s.isSanctioned;
-                        const strikeClass = isSanc ? 'opacity-40' : '';
-                        const tji = s.tjiPct ?? 0;
-                        const pen = s.penalizacionPct ?? 0;
-                        const teor = s.theoreticalAmounts ?? tipTheoreticalPoolAmounts(s);
-                        const wdAmtTeor = teor.weekday;
-                        const weAmtTeor = teor.weekend;
-                        const totSinPen = teor.total;
-                        const hTotal = (s.weekdayHoursRaw ?? 0) + (s.weekendHoursRaw ?? 0);
-                        const penLabel = pen > 0 ? `${pen}%` : ' ';
-                        const openRow = () => openOverride('weekday', s.id, s.name);
-
-                        return (
-                          <tr
-                            key={s.id}
-                            className="align-middle hover:bg-zinc-50/60 transition-colors border-y border-zinc-200/70"
-                          >
-                            <td
-                              
-                              className={cn(tipNameTdClass, strikeClass)}
-                              onClick={openRow}
-                            >
-                              {staffTableDisplayName(s.name)}
-                            </td>
-                            <td
-                              
-                              className={cn(
-                                tipDataCellClass,
-                                'text-zinc-700 cursor-pointer',
-                                strikeClass
-                              )}
-                              onClick={openRow}
-                            >
-                              {fmtHours(hTotal)}
-                            </td>
-                            {showHoursDetail && (
-                              <>
-                                <td
-                                  
-                                  className={cn(
-                                    tipDataCellClass,
-                                    'text-zinc-600 cursor-pointer',
-                                    TIP_EXPAND_TD,
-                                    strikeClass
-                                  )}
-                                  onClick={openRow}
-                                >
-                                  {fmtHours(s.weekdayHoursRaw)}
-                                </td>
-                                <td
-                                  
-                                  className={cn(
-                                    tipDataCellClass,
-                                    'text-zinc-600 cursor-pointer',
-                                    TIP_EXPAND_TD,
-                                    strikeClass
-                                  )}
-                                  onClick={() => openOverride('weekend', s.id, s.name)}
-                                >
-                                  {fmtHours(s.weekendHoursRaw)}
-                                </td>
-                              </>
-                            )}
-                            <td
-                              
-                              className={cn(
-                                tipDataCellClass,
-                                'cursor-pointer',
-                                penalizacionColorClass(pen),
-                                strikeClass
-                              )}
-                              onClick={openRow}
-                            >
-                              {penLabel}
-                            </td>
-                            {showSinRegCol && (
-                              <td
-                                
-                                className={cn(
-                                  tipDataCellClass,
-                                  'cursor-pointer',
-                                  TIP_EXPAND_TD,
-                                  tjiColorClass(tji),
-                                  strikeClass
-                                )}
-                                onClick={openRow}
-                              >
-                                {formatTipInt(s.jornadasConOlvido ?? 0)}
-                              </td>
-                            )}
-                            <td
-                              
-                              className={cn(
-                                tipDataCellClass,
-                                'text-right text-emerald-600',
-                                strikeClass
-                              )}
-                            >
-                              <SanctionedTipMoney
-                                amount={historical ? s.totalAmount : roundTipToHalfEuro(s.totalAmount)}
-                                shadowAmount={
-                                  isSanc && s.shadowAmount != null
-                                    ? roundTipToHalfEuro(s.shadowAmount)
-                                    : null
-                                }
-                                isSanctioned={isSanc}
-                                className={cn(tipBodyTextClass, 'text-emerald-600')}
-                                formatFn={fmtMoney}
-                              />
-                            </td>
-                            {showPropDetail && (
-                              <>
-                                <td
-                                  
-                                  className={cn(
-                                    tipDataCellClass,
-                                    'text-right text-emerald-600',
-                                    TIP_EXPAND_TD,
-                                    strikeClass
-                                  )}
-                                >
-                                  <SanctionedTipMoney
-                                    amount={s.unroundedTotalAmount ?? s.totalAmount}
-                                    shadowAmount={s.shadowAmount ?? null}
-                                    isSanctioned={isSanc}
-                                    className={cn(tipBodyTextClass, 'text-emerald-600')}
-                                    formatFn={fmtMoney}
-                                  />
-                                </td>
-                                <td
-                                  
-                                  className={cn(
-                                    tipDataCellClass,
-                                    'text-zinc-500 cursor-pointer',
-                                    TIP_EXPAND_TD,
-                                    strikeClass
-                                  )}
-                                  onClick={openRow}
-                                >
-                                  {fmtZeroBlank(totSinPen)}
-                                </td>
-                                <td
-                                  
-                                  className={cn(
-                                    tipDataCellClass,
-                                    'text-ds-marca cursor-pointer',
-                                    TIP_EXPAND_TD,
-                                    strikeClass
-                                  )}
-                                  onClick={openRow}
-                                >
-                                  {fmtZeroBlank(wdAmtTeor)}
-                                </td>
-                                <td
-                                  
-                                  className={cn(
-                                    tipDataCellClass,
-                                    'text-ds-marca cursor-pointer',
-                                    TIP_EXPAND_TD,
-                                    strikeClass
-                                  )}
-                                  onClick={() => openOverride('weekend', s.id, s.name)}
-                                >
-                                  {fmtZeroBlank(weAmtTeor)}
-                                </td>
-                              </>
-                            )}
-                            {renderPaid && <td className="text-center align-middle">{renderPaid(s)}</td>}
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Surface>
-  );
+      {loading && <div className="flex items-center gap-2 px-4 py-2 text-[10px] text-zinc-400"><RefreshCw size={12} className="animate-spin"/>Calculando…</div>}
+      <div className="overflow-x-auto">
+        <table data-component={TABLE_COMPONENT_ID} data-instance={instance === 'tips-matrix' ? 'propinas-reparto' : instance} className="w-full table-auto border-collapse">
+          <thead><tr>
+            <th className={cn(th,'text-left')}>Nombre</th>
+            <th className={cn(th,'text-center')}>Horas</th>
+            <th className={cn(th,'text-center')}>Ajuste</th>
+            <th className={cn(th,'text-right')}>Importe</th>
+            {renderPaid && <th className={th} aria-label="Pagado"/>}
+          </tr></thead>
+          <tbody>
+            {!staffWithWorkedHours.length && <tr><td colSpan={renderPaid?5:4} className="h-10">{'\u00a0'}</td></tr>}
+            {staffWithWorkedHours.map(row=>{
+              const adj=adjustment(row);
+              return <tr key={row.id} className="border-y border-zinc-200/70 cursor-pointer hover:bg-zinc-50" onClick={()=>setSelectedId(row.id)}>
+                <td className={cn(td,'text-left text-zinc-900 font-semibold break-words')}><button type="button" className="w-full text-left" onClick={e=>{e.stopPropagation();setSelectedId(row.id)}}>{row.name}</button></td>
+                <td className={cn(td,'text-center whitespace-nowrap text-zinc-700')}>{hours(row.weekdayHoursRaw+row.weekendHoursRaw)}</td>
+                <td className={cn(td,'text-center font-semibold whitespace-nowrap',adj.color)}>{adj.label}</td>
+                <td className={cn(td,'text-right whitespace-nowrap font-semibold',row.isSanctioned?'text-zinc-400':'text-emerald-600')}>{money(total(row))}</td>
+                {renderPaid && <td className="align-middle text-center" onClick={e=>e.stopPropagation()}>{renderPaid(row)}</td>}
+              </tr>;
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Surface>
+    {selected && <StaffTipModalShell title={selected.name} onClose={()=>setSelectedId(null)} instance="tip-matrix-row-detail" usageId="tip-matrix-row-detail" usageLabel="Detalle de propinas">
+      <Surface variant="block" instance="tip-matrix-row-detail-table" className="overflow-hidden">
+        <table data-component={TABLE_COMPONENT_ID} data-instance="tip-matrix-row-detail" className="w-full border-collapse">
+          <thead><tr><th className={cn(th,'text-left')}>Concepto</th><th className={cn(th,'text-right')}>Valor</th></tr></thead>
+          <tbody>{details(selected).map(([label,value],i)=><tr key={label} className="border-b border-zinc-200/70"><td className={cn(td,'text-left text-zinc-700')}>{label}</td><td className={cn(td,'text-right whitespace-nowrap font-semibold',i===15?'text-emerald-600':'text-zinc-900')}>{value}</td></tr>)}</tbody>
+        </table>
+      </Surface>
+      {openOverride && <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="secondary" instance="tip-matrix-edit-weekday" onClick={()=>{setSelectedId(null);openOverride('weekday',selected.id,selected.name)}}>{historical?'Editar reparto':'Editar lunes a viernes'}</Button>
+        {!historical && <Button type="button" variant="secondary" instance="tip-matrix-edit-weekend" onClick={()=>{setSelectedId(null);openOverride('weekend',selected.id,selected.name)}}>Editar sábado y domingo</Button>}
+      </div>}
+    </StaffTipModalShell>}
+  </>;
 }
