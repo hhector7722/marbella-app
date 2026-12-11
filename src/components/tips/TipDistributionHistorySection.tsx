@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, RefreshCw } from 'lucide-react';
+import { Check, ChevronDown, RefreshCw } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -31,6 +31,7 @@ type DistributionLine = {
   weekday_bonus: number;
   weekend_bonus: number;
   is_sanctioned: boolean;
+  paid_amount: number | null;
 };
 
 type ProfileName = { id: string; first_name: string | null; last_name: string | null };
@@ -50,6 +51,7 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
   const [linesByDistribution, setLinesByDistribution] = useState<Record<string, DistributionLine[]>>({});
   const [nameByUserId, setNameByUserId] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [savingPaid, setSavingPaid] = useState<Record<string, boolean>>({});
 
   const loadHistories = useCallback(async () => {
     setLoading(true);
@@ -119,6 +121,32 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
     },
     [supabase, linesByDistribution]
   );
+
+  const togglePaid = async (line: DistributionLine) => {
+    if (!onEdit || savingPaid[line.id]) return;
+    const total = Number(line.total_amount);
+    const paid = line.paid_amount != null && Number(line.paid_amount) === total;
+    setSavingPaid(prev => ({ ...prev, [line.id]: true }));
+    try {
+      const { error } = await supabase.rpc('set_tip_distribution_line_paid', {
+        p_line_id: line.id,
+        p_paid: !paid,
+        p_expected_amount: total,
+      });
+      if (error) throw error;
+      setLinesByDistribution(prev => ({
+        ...prev,
+        [line.distribution_id]: (prev[line.distribution_id] ?? []).map(row =>
+          row.id === line.id ? { ...row, paid_amount: paid ? null : total } : row
+        ),
+      }));
+    } catch (e) {
+      console.error(e);
+      toast.error('No se pudo actualizar el estado de pago.');
+    } finally {
+      setSavingPaid(prev => ({ ...prev, [line.id]: false }));
+    }
+  };
 
   const toggleExpand = (id: string) => {
     if (expandedId === id) {
@@ -207,6 +235,8 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
                             const name = fullName.trim().split(/\s+/)[0] || fullName;
                             const tji = Number(l.tji_pct);
                             const pen = Number(l.penalizacion_pct);
+                            const total = Number(l.total_amount);
+                            const paid = l.paid_amount != null && Number(l.paid_amount) === total;
                             return (
                               <WorkerPersonRow
                                 key={l.id}
@@ -230,7 +260,24 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
                                     ) : null}
                                   </>
                                 }
-                                value={fmtMoney(Number(l.total_amount))}
+                                value={fmtMoney(total)}
+                                trailing={onEdit && total > 0 ? (
+                                  <button
+                                    type="button"
+                                    aria-label={`${paid ? 'Marcar como pendiente' : 'Marcar como pagado'}: ${fullName}`}
+                                    aria-pressed={paid}
+                                    disabled={!!savingPaid[l.id]}
+                                    onClick={() => void togglePaid(l)}
+                                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-50"
+                                  >
+                                    <span className={cn(
+                                      'flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors',
+                                      paid ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-zinc-300 bg-transparent'
+                                    )}>
+                                      {paid && <Check size={15} strokeWidth={3} aria-hidden="true" />}
+                                    </span>
+                                  </button>
+                                ) : undefined}
                               />
                             );
                           })}
