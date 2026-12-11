@@ -40,18 +40,23 @@ export type TipPreviewStaffRow = {
 
 
 
-const money = (n: number) => new Intl.NumberFormat('es-ES', {style:'currency',currency:'EUR'}).format(n);
-const hours = (n: number) => new Intl.NumberFormat('es-ES', {maximumFractionDigits:2}).format(n);
-const pct = (n: number) => new Intl.NumberFormat('es-ES', {maximumFractionDigits:2}).format(n) + '%';
+const number = (n: number | null | undefined) => n == null || !Number.isFinite(n) || Math.abs(n) < 0.005 ? ' ' : new Intl.NumberFormat('es-ES', {minimumFractionDigits:0,maximumFractionDigits:2}).format(n);
+const money = (n: number | null | undefined) => number(n).trim() ? number(n) + ' €' : ' ';
+const hours = number;
+const pct = (n: number | null | undefined) => number(n).trim() ? number(n) + '%' : ' ';
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || ' ';
 const th = '!text-[10px] md:!text-xs px-1.5 py-2 whitespace-normal leading-tight';
 const td = '!text-[11px] md:!text-xs px-1.5 py-2 tabular-nums align-middle leading-tight';
 function adjustment(row: TipPreviewStaffRow) {
   const penalty = row.penalizacionPct ?? 0;
   const bonus = row.redistributionBonus ?? row.bonusAmount ?? 0;
-  if (row.isSanctioned) return { label: 'Sin propina', color: 'text-rose-600' };
+  if (row.isSanctioned) return { label: '−100%', color: 'text-rose-600' };
   if (penalty > 0) return { label: '−' + pct(penalty), color: 'text-rose-600' };
-  if (bonus > 0.005) return { label: '+' + money(bonus), color: 'text-emerald-600' };
-  return { label: '—', color: 'text-zinc-400' };
+  // Use the pre-rounding amount, not the cash rounding difference, as the basis.
+  const unrounded = row.unroundedTotalAmount ?? row.totalAmount;
+  const base = unrounded - bonus;
+  if (bonus > 0.005 && base > 0.005) return { label: '+' + pct(100 * bonus / base), color: 'text-emerald-600' };
+  return { label: ' ', color: 'text-zinc-400' };
 }
 export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, openOverride, renderPaid, historical = false, instance = 'tips-matrix' }: {
   staffWithWorkedHours: TipPreviewStaffRow[];
@@ -74,15 +79,15 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
       ['Horas de sábado y domingo',hours(row.weekendHoursRaw)],
       ['Horas efectivas de lunes a viernes',hours(row.weekdayHoursEffective ?? row.weekdayHours)],
       ['Horas efectivas de sábado y domingo',hours(row.weekendHoursEffective ?? row.weekendHours)],
-      ['Jornadas totales',String(row.jornadasTotales ?? 0)],
-      ['Jornadas sin registrar',String(row.jornadasConOlvido ?? 0)],
+      ['Jornadas totales',number(row.jornadasTotales)],
+      ['Jornadas sin registrar',number(row.jornadasConOlvido)],
       ['Tasa de errores de fichaje',pct(row.tjiPct ?? 0)],
       ['Penalización',pct(row.penalizacionPct ?? 0)],
       ['Excluido del reparto',row.isSanctioned?'Sí':'No'],
       ['Propina teórica sin penalización',money(theoretical.total)],
       ['Propina de lunes a viernes',money(row.weekdayAmount)],
       ['Propina de sábado y domingo',money(row.weekendAmount)],
-      ['Bonificación por redistribución',bonus == null ? '—' : money(bonus)],
+      ['Bonificación por redistribución',money(bonus)],
       ['Importe antes del redondeo',money(unrounded)],
       ['Propina final',money(total(row))]
     ];
@@ -95,7 +100,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
           <thead><tr>
             <th className={cn(th,'text-left')}>Nombre</th>
             <th className={cn(th,'text-center')}>Horas</th>
-            <th className={cn(th,'text-center')}>Ajuste</th>
+            <th className={cn(th,'text-center')}>Tasa</th>
             <th className={cn(th,'text-right')}>Importe</th>
             {renderPaid && <th className={th} aria-label="Pagado"/>}
           </tr></thead>
@@ -104,7 +109,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
             {staffWithWorkedHours.map(row=>{
               const adj=adjustment(row);
               return <tr key={row.id} className="border-y border-zinc-200/70 cursor-pointer hover:bg-zinc-50" onClick={()=>setSelectedId(row.id)}>
-                <td className={cn(td,'text-left text-zinc-900 font-semibold break-words')}><button type="button" className="w-full text-left" onClick={e=>{e.stopPropagation();setSelectedId(row.id)}}>{row.name}</button></td>
+                <td className={cn(td,'text-left text-zinc-900 font-semibold break-words')}><button type="button" className="w-full text-left" onClick={e=>{e.stopPropagation();setSelectedId(row.id)}}>{firstName(row.name)}</button></td>
                 <td className={cn(td,'text-center whitespace-nowrap text-zinc-700')}>{hours(row.weekdayHoursRaw+row.weekendHoursRaw)}</td>
                 <td className={cn(td,'text-center font-semibold whitespace-nowrap',adj.color)}>{adj.label}</td>
                 <td className={cn(td,'text-right whitespace-nowrap font-semibold',row.isSanctioned?'text-zinc-400':'text-emerald-600')}>{money(total(row))}</td>
@@ -115,7 +120,7 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
         </table>
       </div>
     </Surface>
-    {selected && <StaffTipModalShell title={selected.name} onClose={()=>setSelectedId(null)} instance="tip-matrix-row-detail" usageId="tip-matrix-row-detail" usageLabel="Detalle de propinas">
+    {selected && <StaffTipModalShell title={firstName(selected.name)} onClose={()=>setSelectedId(null)} instance="tip-matrix-row-detail" usageId="tip-matrix-row-detail" usageLabel="Detalle de propinas">
       <Surface variant="block" instance="tip-matrix-row-detail-table" className="overflow-hidden">
         <table data-component={TABLE_COMPONENT_ID} data-instance="tip-matrix-row-detail" className="w-full border-collapse">
           <thead><tr><th className={cn(th,'text-left')}>Concepto</th><th className={cn(th,'text-right')}>Valor</th></tr></thead>
