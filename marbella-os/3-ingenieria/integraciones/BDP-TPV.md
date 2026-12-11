@@ -47,6 +47,10 @@ La bandeja inferior plegada es el único estado de vista previa y no tiene cabec
 
 Los usuarios con permiso operativo en Bdp pueden solicitar una anulación de línea o de cuenta, con motivo, cuando TPV1 anuncia esas capacidades. El agente comprueba que la cuenta coincide con la inspección y concilia el saldo y la auditoría de BDP antes de confirmar. Las cuentas con pagos y las líneas que BDP no permite identificar de forma inequívoca requieren revisión en TPV1. Una respuesta incierta requiere conciliación antes de repetir la operación.
 
+### Vista previa privada de Clientes
+
+El acceso «Clientes» del plano abre el mismo panel que la vista completa para iPad. La vista previa es exclusiva de la propiedad y muestra datos de ejemplo, no fichas reales ni saldos. Permite probar la búsqueda, el estado de las cuentas y la asignación de un avisador disponible (1–40) o ninguno. El estado de la simulación es local al navegador; liberar el avisador no cambia la cuenta. La vista previa no llama al agente, no genera ventas ni imprime. La apertura de cuenta en el TPV nativo y la impresión de la nota general en el mismo envío siguen pendientes de verificación.
+
 ## Flujo de datos
 
 1. **TPV (MSSQL)** → extractor periódico → JSON → **receptor** (DuckDNS/Express) → `POST` telemetría.
