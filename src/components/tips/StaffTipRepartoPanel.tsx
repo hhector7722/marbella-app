@@ -87,8 +87,10 @@ export function StaffTipRepartoPanel({
   entry,
   breakdownLayer = 'base',
   breakdownParentInstance,
+  hidePeriodIndicator = false,
 }: {
   entry: StaffTipHistoryEntry;
+  hidePeriodIndicator?: boolean;
   /** Layer del desglose: `base` en página; `derived` encima del detalle (ADR-0007). */
   breakdownLayer?: ModalLayer;
   breakdownParentInstance?: string;
@@ -111,9 +113,11 @@ export function StaffTipRepartoPanel({
 
   return (
     <>
-      <p className="text-center text-[10px] font-bold uppercase tracking-wide text-zinc-500">
-        Período · {formatTipDistributionNumber(entry.distributionNumber)}
-      </p>
+      {!hidePeriodIndicator && (
+        <p className="text-center text-[10px] font-normal tabular-nums text-zinc-400">
+          {formatTipDistributionNumber(entry.distributionNumber)}
+        </p>
+      )}
       <p className="mt-0.5 text-center text-sm font-black leading-snug text-zinc-900">
         {periodLabel}
       </p>

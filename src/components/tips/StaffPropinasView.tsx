@@ -290,7 +290,7 @@ export default function StaffPropinasView({
                 title={emptyLastMessage}
               />
             ) : (
-              <StaffTipRepartoPanel entry={lastEntry} />
+              <StaffTipRepartoPanel entry={lastEntry} hidePeriodIndicator />
             )}
           </div>
         </Surface>
@@ -319,7 +319,7 @@ export default function StaffPropinasView({
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-bold">
-                          <span className="mr-2 tabular-nums">{formatTipDistributionNumber(entry.distributionNumber)}</span>
+                          <span className="mr-2 text-[10px] font-normal tabular-nums opacity-60">{formatTipDistributionNumber(entry.distributionNumber)}</span>
                           {formatLocalIsoDateLabel(entry.periodStart, 'd MMM')} –{' '}
                           {formatLocalIsoDateLabel(entry.periodEnd, 'd MMM yyyy')}
                         </p>
