@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { Surface } from '@/components/ui/Surface';
 import { Button } from '@/components/ui/button';
 import { TABLE_COMPONENT_ID } from '@/lib/design-system';
-import { StaffTipModalShell } from '@/components/tips/StaffTipModalShell';
+import { Modal } from '@/components/ui/modal';
 import { roundTipToHalfEuro, tipTheoreticalPoolAmounts } from '@/lib/tip-distribution-display';
 import type { TipPoolType } from '@/components/tips/TipPoolCashModal';
 
@@ -77,13 +77,11 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
       ['Horas totales',hours(row.weekdayHoursRaw+row.weekendHoursRaw)],
       ['Horas de lunes a viernes',hours(row.weekdayHoursRaw)],
       ['Horas de sábado y domingo',hours(row.weekendHoursRaw)],
-      ['Horas efectivas de lunes a viernes',hours(row.weekdayHoursEffective ?? row.weekdayHours)],
-      ['Horas efectivas de sábado y domingo',hours(row.weekendHoursEffective ?? row.weekendHours)],
       ['Jornadas totales',number(row.jornadasTotales)],
       ['Jornadas sin registrar',number(row.jornadasConOlvido)],
       ['Tasa de errores de fichaje',pct(row.tjiPct ?? 0)],
       ['Penalización',pct(row.penalizacionPct ?? 0)],
-      ['Excluido del reparto',row.isSanctioned?'Sí':'No'],
+      ['Excluido del reparto',row.isSanctioned?'Sí':' '],
       ['Propina teórica sin penalización',money(theoretical.total)],
       ['Propina de lunes a viernes',money(row.weekdayAmount)],
       ['Propina de sábado y domingo',money(row.weekendAmount)],
@@ -120,17 +118,15 @@ export function TipDistributionMatrix({ staffWithWorkedHours, loading = false, o
         </table>
       </div>
     </Surface>
-    {selected && <StaffTipModalShell title={firstName(selected.name)} onClose={()=>setSelectedId(null)} instance="tip-matrix-row-detail" usageId="tip-matrix-row-detail" usageLabel="Detalle de propinas">
-      <Surface variant="block" instance="tip-matrix-row-detail-table" className="overflow-hidden">
+    {selected && <Modal open title={firstName(selected.name)} ariaLabel={'Detalle de propinas de ' + firstName(selected.name)} onClose={()=>setSelectedId(null)} variant="compact" layer="base" hideHeader fullBleedBody instance="tip-matrix-row-detail" usageId="tip-matrix-row-detail" usageLabel="Detalle de propinas">
         <table data-component={TABLE_COMPONENT_ID} data-instance="tip-matrix-row-detail" className="w-full border-collapse">
-          <thead><tr><th className={cn(th,'text-left')}>Concepto</th><th className={cn(th,'text-right')}>Valor</th></tr></thead>
-          <tbody>{details(selected).map(([label,value],i)=><tr key={label} className="border-b border-zinc-200/70"><td className={cn(td,'text-left text-zinc-700')}>{label}</td><td className={cn(td,'text-right whitespace-nowrap font-semibold',i===15?'text-emerald-600':'text-zinc-900')}>{value}</td></tr>)}</tbody>
+          <thead><tr><th scope="col" className={cn(th,'text-left')}>{firstName(selected.name)}</th><th scope="col" className={cn(th,'text-right')}>Valor</th></tr></thead>
+          <tbody>{details(selected).map(([label,value])=><tr key={label} className="border-b border-zinc-200/70"><td className={cn(td,'text-left text-zinc-700')}>{label}</td><td className={cn(td,'text-right whitespace-nowrap font-semibold',label==='Propina final'?'text-emerald-600':'text-zinc-900')}>{value}</td></tr>)}</tbody>
         </table>
-      </Surface>
-      {openOverride && <div className="mt-3 flex flex-wrap justify-end gap-2">
+      {openOverride && <div className="flex flex-wrap justify-end gap-2 p-2">
         <Button type="button" variant="secondary" instance="tip-matrix-edit-weekday" onClick={()=>{setSelectedId(null);openOverride('weekday',selected.id,selected.name)}}>{historical?'Editar reparto':'Editar lunes a viernes'}</Button>
         {!historical && <Button type="button" variant="secondary" instance="tip-matrix-edit-weekend" onClick={()=>{setSelectedId(null);openOverride('weekend',selected.id,selected.name)}}>Editar sábado y domingo</Button>}
       </div>}
-    </StaffTipModalShell>}
+    </Modal>}
   </>;
 }
