@@ -145,7 +145,8 @@ export default function CashClosingModal({ isOpen, onClose, onBack, onSuccess, i
         setBdpTicketPhotoFile(null);
     };
 
-    const photosReady = Boolean(dataphonePhotoFile && bdpTicketPhotoFile);
+    const photosOptional = format(parseDateTimeLocal(selectedDateTime), 'yyyy-MM-dd') === '2026-12-12';
+    const photosReady = photosOptional || Boolean(dataphonePhotoFile && bdpTicketPhotoFile);
 
     // Una URL blob por archivo; el efecto la crea y la revoca (setState en callback async)
     useEffect(() => {
@@ -406,6 +407,7 @@ export default function CashClosingModal({ isOpen, onClose, onBack, onSuccess, i
     };
 
     const ensurePhotosAttached = () => {
+        if (photosOptional) return true;
         if (!bdpTicketPhotoFile) {
             toast.error('Adjunta el informe TPV en la fila Informe TPV');
             return false;
@@ -477,8 +479,8 @@ export default function CashClosingModal({ isOpen, onClose, onBack, onSuccess, i
             };
 
             const [dataphonePath, bdpTicketPath] = await Promise.all([
-                uploadOne(dataphonePhotoFile!, 'dataphone'),
-                uploadOne(bdpTicketPhotoFile!, 'bdp-ticket'),
+                dataphonePhotoFile ? uploadOne(dataphonePhotoFile, 'dataphone') : Promise.resolve(null),
+                bdpTicketPhotoFile ? uploadOne(bdpTicketPhotoFile, 'bdp-ticket') : Promise.resolve(null),
             ]);
 
             // Format movement name for treasury: "Cierre Sab 14 Feb"
