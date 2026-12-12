@@ -1,4 +1,5 @@
 "use client";
+import { staffResourceByTitle } from "@/lib/copilot/staff-resources";
 import { useMemo, useRef, useState, useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
 import { Mic, Phone, Plus, Send, FileText, Image as ImageIcon, X } from 'lucide-react';
@@ -524,7 +525,22 @@ function TextChatView({ isOpen, onCallOpen }: { isOpen: boolean; onCallOpen: () 
                 ? messageCombinedText(m.parts).replace(/\*\*(.*?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1')
                 : messageCombinedText(m.parts)
             }</div>
+            {m.role === 'assistant' && messageCombinedText(m.parts).split("\n").map((line, index) => {
+              if (!line.startsWith("Recurso interno · ")) return null;
+              const resource = staffResourceByTitle(line.slice("Recurso interno · ".length));
+              if (!resource) return null;
+              return <div key={index} className="mt-2">
+                {resource.kind === "image" && <ChatImageCard src={resource.href} alt={resource.title} size={320} />}
+                {resource.kind === "video" && <video controls preload="none" src={resource.href} aria-label={resource.title} className="max-w-full" />}
+                <a className="inline-flex min-h-12 items-center underline" href={resource.href}>Abrir {resource.title}</a>
+              </div>;
+            })}
             {m.role === 'assistant' && (m.parts ?? []).map((part, index) => {
+              if (part.type === 'data-section') {
+                const data = part.data as {title?:unknown;href?:unknown} | null;
+                if (typeof data?.href !== "string" || !/^\/[a-z][a-z0-9/?=&_%.-]*$/i.test(data.href) || typeof data.title !== "string") return null;
+                return <a key={index} href={data.href} className="flex min-h-12 items-center underline">{data.title}</a>;
+              }
               if (part.type === 'data-recipe-image') {
                 const photo = recipeImageFromResult(part.data);
                 return photo ? (

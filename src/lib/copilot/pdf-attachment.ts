@@ -1,7 +1,7 @@
 import PDFParser from 'pdf2json';
 
 /** Extrae páginas textuales sin OCR ni modificar el PDF original. */
-export async function readChatPdf(bytes:Buffer):Promise<{text:string;pages:number;scanned:boolean}> {
+export async function readChatPdf(bytes:Buffer, maxChars=14000):Promise<{text:string;pages:number;scanned:boolean}> {
   if(bytes.length<50 || bytes.subarray(0,5).toString('ascii')!=='%PDF-')throw new Error('El archivo no es un PDF válido.');
   const parsed = await new Promise<unknown>((resolve,reject)=>{
     const parser=new PDFParser(null,false);
@@ -18,5 +18,5 @@ export async function readChatPdf(bytes:Buffer):Promise<{text:string;pages:numbe
     }).join(' ').trim();
     return text?`Página ${i+1}: ${text}`:'';
   }).filter(Boolean);
-  return {text:lines.join('\n\n').slice(0,14000),pages:pages.length,scanned:lines.length===0};
+  return {text:lines.join('\n\n').slice(0,maxChars),pages:pages.length,scanned:lines.length===0};
 }
