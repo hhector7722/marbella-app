@@ -145,7 +145,7 @@ export default function CashClosingModal({ isOpen, onClose, onBack, onSuccess, i
         setBdpTicketPhotoFile(null);
     };
 
-    const photosOptional = format(parseDateTimeLocal(selectedDateTime), 'yyyy-MM-dd') === '2026-12-12';
+    const photosOptional = ['2026-12-12', '2026-12-13'].includes(format(parseDateTimeLocal(selectedDateTime), 'yyyy-MM-dd'));
     const photosReady = photosOptional || Boolean(dataphonePhotoFile && bdpTicketPhotoFile);
 
     // Una URL blob por archivo; el efecto la crea y la revoca (setState en callback async)
