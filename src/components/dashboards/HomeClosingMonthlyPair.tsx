@@ -6,6 +6,7 @@ import { es } from 'date-fns/locale';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { formatRoundedCurrencySpanish } from '@/lib/rounded-currency';
+import { liveNetSales } from '@/lib/live-sales-net';
 import { formatCurrencySpanish, formatNumberSpanish } from '@/lib/cash-closing-metrics';
 import { SalesLaborKpi, useSalesLaborRatio } from './SalesLaborKpi';
 import { MasterLastClosingWidget } from './MasterLastClosingWidget';
@@ -17,7 +18,7 @@ type MonthlySnapshot = {
     net: number | null;
     tickets: number;
     daily: number | null;
-    closingDays: number;
+    salesDays: number;
     closingRevision: string | null;
     previousSales: number | null;
     previousMonthLabel: string;
@@ -88,7 +89,8 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
     const monthStart = format(startOfMonth(month), 'yyyy-MM-dd');
     const monthEnd = format(endOfMonth(month), 'yyyy-MM-dd');
     const key = monthStart + ':' + monthEnd;
-    const isCurrentMonth = format(month, 'yyyy-MM') === format(new Date(), 'yyyy-MM');
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const isCurrentMonth = format(month, 'yyyy-MM') === today.slice(0, 7);
     // Agosto es mes de cierre: en septiembre la referencia válida es julio.
     const comparisonMonth = month.getMonth() === 8 ? subMonths(month, 2) : subMonths(month, 1);
     const comparisonStart = format(startOfMonth(comparisonMonth), 'yyyy-MM-dd');
@@ -113,7 +115,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
         const useCachedComparison = Boolean(cachedComparison && cachedComparison.expiresAt > Date.now());
         // Reutilizar las mismas fuentes que el resumen mensual de /dashboard/ventas.
         // La RPC contiene todas las facturas del periodo, independientemente del cierre.
-        const [ticketsResult, closingsResult, comparisonResult, matchingCurrentResult] = await Promise.all([
+        const [ticketsResult, closingsResult, comparisonResult, matchingCurrentResult, todayResult] = await Promise.all([
             supabase.rpc('get_ventas_crossfilter', {
                 p_start_date: monthStart, p_end_date: monthEnd, p_limit: 1,
             }),
@@ -128,6 +130,9 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
                 supabase.rpc('get_ventas_crossfilter', {
                     p_start_date: monthStart, p_end_date: matchingCurrentEnd, p_limit: 1,
                 }),
+            isCurrentMonth ? supabase.rpc('get_ventas_crossfilter', {
+                p_start_date: today, p_end_date: today, p_limit: 1,
+            }) : Promise.resolve(null),
         ]);
         if (signal?.aborted) return;
         if (ticketsResult.error) {
@@ -176,15 +181,21 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
                 net_sales: Number(c.net_sales ?? 0),
             });
         }
+        // Si hoy ya tiene cierre, conservar el dato oficial y no duplicar el día.
+        const needsToday = isCurrentMonth && !unique.has(today);
+        const todaySummary = todayResult?.error ? null :
+            (todayResult?.data as { summary?: { totalSales?: number } } | null)?.summary;
+        const todayGross = needsToday ? Number(todaySummary?.totalSales ?? NaN) : 0;
+        const complete = !closingsResult.error && Number.isFinite(todayGross);
         const positiveDays = [...unique.values()].filter(item => item.tpv_sales > 0);
-        const closingDays = positiveDays.length;
+        const salesDays = positiveDays.length + (todayGross > 0 ? 1 : 0);
         const closedSales = positiveDays.reduce((sum, item) => sum + item.tpv_sales, 0);
         setSnapshot({
-            key, sales, net: closingsResult.error ? null :
-                [...unique.values()].reduce((sum, item) => sum + item.net_sales, 0),
+            key, sales, net: complete ?
+                [...unique.values()].reduce((sum, item) => sum + item.net_sales, 0) + liveNetSales(todayGross) : null,
             tickets,
-            daily: closingDays ? closedSales / closingDays : null,
-            closingDays,
+            daily: complete && salesDays ? (closedSales + Math.max(0, todayGross)) / salesDays : null,
+            salesDays,
             closingRevision: closingsResult.error || !closingsResult.data?.length ? null :
                 JSON.stringify(closingsResult.data.map(c => [c.id, c.closing_date, c.closed_at, c.net_sales])),
             previousSales,
@@ -196,7 +207,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
         } finally {
             if (inFlightKeyRef.current === key) inFlightKeyRef.current = null;
         }
-    }, [supabase, monthStart, monthEnd, comparisonStart, comparisonEnd, matchingCurrentEnd, comparisonLabel, comparisonDays, key, isCurrentMonth]);
+    }, [supabase, monthStart, monthEnd, comparisonStart, comparisonEnd, matchingCurrentEnd, comparisonLabel, comparisonDays, key, isCurrentMonth, today]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -259,7 +270,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
                         </div>
                         <div className="col-span-3 flex min-w-0 justify-center">
                             <MasterFullMonthlyMetric label="Venta neta" value={visible.net === null ? '—' : formatCurrencySpanish(visible.net)}
-                                tone="net" title="Ventas netas de los cierres registrados. El día abierto puede estar pendiente de cierre."/>
+                                tone="net" title="Ventas netas de los cierres registrados más el neto provisional de hoy si no tiene cierre."/>
                         </div>
                         <div data-element="monthly-comparison" className="hidden min-w-0 justify-center lg:flex"
                             title={visible.previousSales === null
@@ -273,7 +284,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
                         </div>
                         <div data-element="monthly-secondary-metric" className="col-span-2 flex min-w-0 justify-center">
                             <MasterFullMonthlyMetric label="Media" value={visible.daily === null ? '—' : formatCurrencySpanish(visible.daily)}
-                                title={`Media de ventas entre los ${visible.closingDays} días con cierre y ventas positivas`}/>
+                                title={`Media de ventas entre los ${visible.salesDays} días con ventas positivas, incluido hoy sin cierre`}/>
                         </div>
                         <div data-element="monthly-secondary-metric" className="col-span-2 flex min-w-0 justify-center">
                             <MasterFullMonthlyMetric label="Tickets" value={formatNumberSpanish(visible.tickets)}/>
@@ -286,7 +297,7 @@ function HomeMonthlySalesWidget({ fullWidget = false }: { fullWidget?: boolean }
                     <div data-element="monthly-primary-cards" className="grid h-full w-full min-w-0 grid-cols-1 items-stretch gap-1.5">
                         <MonthlyMetric label="Ventas" value={formatRoundedCurrencySpanish(visible.sales)} tone="sales"/>
                         <MonthlyMetric label="Venta neta" value={visible.net === null ? '—' : formatRoundedCurrencySpanish(visible.net)}
-                            tone="net" title="Ventas netas de los cierres registrados. El día abierto puede estar pendiente de cierre."/>
+                            tone="net" title="Ventas netas de los cierres registrados más el neto provisional de hoy si no tiene cierre."/>
                     </div>
                     )}
                 </div>
