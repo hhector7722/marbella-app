@@ -73,3 +73,14 @@ test("salsa expresamente pedida no se sustituye por bravas comercial",async()=>{
  assert.match(answer??"",/^Ingredientes de Salsa brava:/);
  assert.doesNotMatch(answer??"",/Patata monalisa/);
 });
+
+for (const role of ["staff", "chef", "manager"] as const) {
+  test("Producción conserva la elaboración y el rendimiento con perfil "+role, async () => {
+    for (const question of ["¿Cómo se hace la producción de patatas bravas?", "Lote de bravas", "Tanda de patatas bravas"]) {
+      const answer = await tryDirectRecipeAnswer(question, {supabase:createFixture(),role,userId:"u",today:"2026-12-12"});
+      assert.match(answer ?? "", /Cocinar/);
+      assert.match(answer ?? "", /20 ud/);
+      assert.doesNotMatch(answer ?? "", /Freír y servir/);
+    }
+  });
+}

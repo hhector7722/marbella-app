@@ -3,7 +3,7 @@
  * Los documentos e imágenes permanecen bajo `public/`; los vídeos se sirven
  * desde el bucket público `manuales` de Supabase Storage.
  */
-import { manualesVideoUrl, privateManualesVideoUrl } from '@/lib/public-storage';
+import { manualesVideoUrl, privateManualesVideoUrl } from './public-storage.ts';
 
 export const STAFF_MANUAL_ASSETS = {
     checkListPdf: '/docs/manuals/check-list.pdf?v=20260904',

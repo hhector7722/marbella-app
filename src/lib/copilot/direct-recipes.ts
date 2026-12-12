@@ -125,15 +125,18 @@ export async function tryDirectRecipeAnswer(
       (names.length?names.map(n=>"• "+n).join("\n"):"No se encontraron recetas visibles.")+note;
   }
   const directIntent=/(?:que.*(?:ingredientes|lleva)|ingredientes de|como (?:se )?(?:prepara|hace|elabora|preparar|hacer|elaborar)|elaboracion de|preparar \d+|cantidades.*preparar|cuantos? gramos|cuantas? (?:unidades|raciones) lleva)/.test(query);
-  if (!directIntent || /(?:que recetas|cuales recetas|comprar|stock|inventario|precio|coste|margen|rentab|mas de precio|han subido)/.test(query)) return null;
+  const production = /\b(?:produccion|lote|tanda|subreceta)\b/.test(query);
+  if ((!directIntent && !production) || /(?:que recetas|cuales recetas|comprar|stock|inventario|precio|coste|margen|rentab|mas de precio|han subido)/.test(query)) return null;
+  if (!canExecute(ctx.role,"gestionar_recetas")) return "Tu perfil no tiene permiso para consultar recetas.";
   const {data,error}=await ctx.supabase.from("recipes").select("name,is_sellable").order("name").limit(1000);
-  if (error || !Array.isArray(data)) return null;
+  if (error || !Array.isArray(data)) return production ? "No he podido consultar las fichas de producción." : null;
   const candidates=data
     .filter((row): row is {name:string;is_sellable:boolean|null}=>typeof row?.name==="string")
+    .filter(row=>!production || row.is_sellable===false)
     .map(row=>({name:row.name,key:normalized(row.name),sellable:row.is_sellable===true}))
     .filter(row=>query.includes(row.key) || row.key.split(/\s+/).some(word=>
-      word.length>=5 && !["plato","preparado","racion","grande","medio"].includes(word) && query.includes(word)));
-  if (!candidates.length) return null;
+      word.length>=(production?3:5) && !["plato","preparado","racion","grande","medio","produccion","lote","tanda","subreceta"].includes(word) && (production ? query.split(/[^\p{L}\p{N}]+/u).includes(word) : query.includes(word))));
+  if (!candidates.length) return production ? "No he podido identificar la ficha de producción con ese nombre. ¿Cómo figura en el recetario?" : null;
   // Explicit exact names beat production recipes; otherwise choose the unique sellable dish.
   const mentioned=candidates.filter(row=>query.includes(row.key));
   const pool=mentioned.length?mentioned:candidates;
@@ -146,7 +149,7 @@ export async function tryDirectRecipeAnswer(
   }
   const chosen=ranked[0];
   const found=await runKnowledgeTool("consultar_receta_detallada",{nombre:chosen.name},ctx) as RecipeData;
-  if (found.error || !found.nombre || !Array.isArray(found.ingredientes)) return null;
+  if (found.error || !found.nombre || !Array.isArray(found.ingredientes)) return production ? "No he podido recuperar el detalle de "+chosen.name+"." : null;
 
   const scaleMatch=query.match(/(?:preparar|para)\s+(\d{1,3})\s+(?:sangrias?|raciones?|porciones?|unidades?|platos?)/);
   const count=scaleMatch?Number(scaleMatch[1]):null;
@@ -164,7 +167,7 @@ export async function tryDirectRecipeAnswer(
     const meat=ingredients.filter(p=>normalized(p.nombre).includes(normalized(found.nombre)));
     if (meat.length) ingredients=meat;
   }
-  if (!ingredients.length && !(found.subrecetas?.length)) {
+  if (!production && !ingredients.length && !(found.subrecetas?.length)) {
     return "La receta "+found.nombre+" no tiene ingredientes verificables para esta consulta.";
   }
   const unit=count!==null && count>1 && found.unidad_rendimiento==="ración"
@@ -177,9 +180,10 @@ export async function tryDirectRecipeAnswer(
     for (const sub of found.subrecetas) lines.push(...renderSubrecipe(sub,0,scale??1));
     lines.push("Los ingredientes interiores indican el lote base de cada subreceta, no el consumo total de esta ración.");
   }
-  if (/(?:como (?:se )?(?:prepara|hace|elabora|preparar|hacer|elaborar)|elaboracion)/.test(query) && found.elaboracion?.trim()) {
+  if (production && found.rendimiento && found.unidad_rendimiento) lines.push("Rendimiento de la ficha: "+formatted(found.rendimiento)+" "+found.unidad_rendimiento+".");
+  if ((production || /(?:como (?:se )?(?:prepara|hace|elabora|preparar|hacer|elaborar)|elaboracion)/.test(query)) && found.elaboracion?.trim()) {
     lines.push("Elaboración: "+found.elaboracion.trim());
-  }
+  } else if (production) lines.push("La ficha no indica el procedimiento de elaboración.");
   if (found.posible_truncamiento) lines.push("Atención: el detalle de ingredientes podría estar truncado.");
   if (count!==null) lines.push("Cálculo basado en el rendimiento registrado, sin comprobar existencias.");
   const image = recipeImageFromResult(found);

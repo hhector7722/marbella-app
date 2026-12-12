@@ -1,3 +1,6 @@
+import { searchFunctions } from "@/lib/global-search/catalog";
+import { companyDocumentExcerpt } from "@/lib/copilot/company-document-excerpt";
+import { resolveStaffResources, staffResourceByTitle, staffResourceTitles } from "@/lib/copilot/staff-resources";
 import {
   createUIMessageStream,
   createUIMessageStreamResponse,
@@ -108,6 +111,14 @@ function availableTools(role: RoleName, question: string, mayProposeWeekendNote:
     .filter((name) => toolEnabled(role, name))
     .map((name) => KNOWLEDGE_TOOL_DEFS[name]);
   const chosen = selectGroqTools(question, [...knowledge, ...all]);
+  if (canExecute(role, "consultar_manuales") && !chosen.some(tool => tool.function.name === "consultar_actividades_horario")) chosen.push({
+    type: "function",
+    function: {
+      name: "localizar_recurso_interno",
+      description: "Localiza por significado el tutorial, documento o material que corresponde a la pregunta. Selecciona solo un título pertinente, nunca uno aproximado sin relación.",
+      parameters: { type: "object", properties: { titulo: { type: "string", enum: staffResourceTitles } }, required: ["titulo"], additionalProperties: false },
+    },
+  });
   const dataTool=appDataToolForRole(role);
   const payQuery=/\b(extra(?:s)?|nomina|salario|sueldo|cobr\w*|pag\w*|importe|liquidac\w*)\b/i.test(question)
     && /\b(cobr\w*|pag\w*|nomina|salario|sueldo|horas? extra|importe extra|liquidac\w*)\b/i.test(question);
@@ -175,6 +186,7 @@ export async function POST(req: Request) {
   if (!detectOvertimeTotalIntent(userText, previousUserTexts).matched
     && !detectOvertimeBreakdownIntent(userText, previousUserTexts).matched
     && !matchesTodayPublishedScheduleIntent(userText)
+    && !resolveStaffResources(userText, previousUserTexts).length
     && configuredFreeProviders(freeKeys).length === 0) {
     return Response.json(
       { error: "Falta configurar al menos una API gratuita para el copiloto." },
@@ -281,6 +293,7 @@ export async function POST(req: Request) {
     "Contesta en español claro y breve. SOLO TEXTO PLANO sin Markdown ni asteriscos. No inventes cantidades, ventas, empleados, precios ni ingredientes.",
     "FORMATO: Si la respuesta enumera ingredientes, productos, personas, tareas o cualquier conjunto de 3 o más elementos, usa un encabezado breve y una lista vertical de texto plano. Cada elemento en su propia línea, empezando por «• »; separa nombre y cantidad con « — » cuando corresponda. Nunca juntes una lista completa en una sola frase separada por comas. Mantén los nombres, las unidades y los valores exactamente como vengan de las herramientas. Si solo hay uno o dos datos, contesta de forma natural y breve.",
     "Si te preguntan por datos del negocio, consulta primero la base mediante herramientas antes de responder.",
+    "Para procedimientos internos, consulta localizar_recurso_interno. Ofrece el material original. Explica solo los pasos que consten en la fuente. Para producción consulta la elaboración interna y su rendimiento. Si hay varias, pide aclaración.",
     "Para unidades vendidas de productos utiliza consultar_ventas_productos, no el recuento de tickets.",
     "Para qué lleva una receta utiliza consultar_receta_detallada y sus componentes reales.",
     "Si preguntan qué actividades, eventos o partidos hay el finde/fin de semana o en el horario, usa EXCLUSIVAMENTE consultar_actividades_horario para el calendario /horario (pistas P1-P4). No uses consultar_reservas para esa pregunta ni confundas ausencia de reservas con ausencia de actividades.",
@@ -356,8 +369,30 @@ ${body.attachmentContext}`;
           writer.write({ type: "text-end", id: "answer" });
           return;
         }
+        if (canExecute(role, "consultar_manuales")) {
+          const resources = resolveStaffResources(userText, previousUserTexts);
+          if (resources.length) {
+            const lines = [];
+            for (const resource of resources) {
+              if (resource.kind === "document") {
+                const passage = await companyDocumentExcerpt(resource.href, userText).catch(() => "");
+                if (passage) lines.push(passage);
+              }
+              lines.push("Recurso interno · " + resource.title);
+            }
+            answer = lines.join("\n");
+          }
+        }
+        const navigation = userText.match(/(?:d[oó]nde (?:puedo (?:ver|encontrar)|est[aá]n?|veo)|(?:c[oó]mo )?(?:accedo|entro|llego) a)\s+(?:(?:el|la|los|las|mis?)\s+)?(.+?)[?!.]*$/i);
+        if (!answer && navigation) {
+          const sections = searchFunctions(navigation[1], {userId:user.id,role,email:user.email ?? null,isViewingAs:false}).slice(0,4);
+          if (sections.length) {
+            answer = sections.map(section => section.title+" — "+section.subtitle).join("\n");
+            for (const section of sections) writer.write({type:"data-section",data:{title:section.title,href:section.href}});
+          }
+        }
         try {
-          answer = await tryDirectSalesAnswer(userText, { supabase, role, today }) ?? "";
+          if (!answer) answer = await tryDirectSalesAnswer(userText, { supabase, role, today }) ?? "";
         } catch {
           console.warn("[copiloto] direct_sales_unavailable");
         }
@@ -440,6 +475,14 @@ ${body.attachmentContext}`;
                   ? { ...(args && typeof args === "object" && !Array.isArray(args) ? args : {}), ...resolved.args }
                   : args;
             const exposed = tools.some((tool) => tool.function.name === call.function.name);
+            if (exposed && call.function.name === "localizar_recurso_interno" && canExecute(role, "consultar_manuales")) {
+              const resource = staffResourceByTitle(String((args as {titulo?:unknown} | null)?.titulo ?? ""));
+              const result = resource ? {titulo:resource.title} : {error:"Sin coincidencia en los recursos consultados."};
+              writer.write({ type: "tool-output-available", toolCallId: call.id, output: result });
+              history.push({role:"tool",tool_call_id:call.id,name:call.function.name,content:JSON.stringify(result)});
+              if (resource) answer = "Recurso interno · " + resource.title;
+              continue;
+            }
             const output = !exposed
               ? { ok: false, error: "Herramienta no autorizada." }
               : call.function.name === WEEKEND_NOTE_TOOL_NAME
