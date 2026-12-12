@@ -122,7 +122,7 @@ export function InfoMenuModals({ open, onClose, onBack, usagePrefix = 'admin' }:
     const handleStaffManualItem = (id: StaffManualMenuId) => {
         switch (id) {
             case 'check-list':
-                openStaffPdf(STAFF_MANUAL_ASSETS.checkListPdf);
+                openStaffPdf('/checklist-pdf');
                 break;
             case 'horno':
                 setIsTpvManualModalOpen(false);
