@@ -16,6 +16,7 @@ import {
 import { saveStaffFloorplanAction } from '@/app/staff/mesas/actions'
 import { bdpTableStatus, type BdpTableOpenings, type BdpTableStatus } from '@/lib/staff/bdp-floorplan-status'
 import { BdpOrderView } from '@/components/staff/BdpOrderView'
+import { BdpHabitualesModal } from '@/components/staff/BdpHabitualesPreview'
 
 type Props = { record: FloorplanRecord; canEdit: boolean; canOperate: boolean; storageScope: string | null }
 
@@ -235,6 +236,7 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, storageScope
     document.addEventListener('pointerdown',dismissOutside)
     return ()=>document.removeEventListener('pointerdown',dismissOutside)
   },[tableSearchFocused])
+  const [clientesOpen, setClientesOpen] = useState(false)
   const [salesPreview, setSalesPreview] = useState<SalesPreview|null>(null)
 
   const firstSetup = !published
@@ -335,7 +337,7 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, storageScope
   return (
     <main className="fixed inset-0 z-[120] isolate flex h-[100dvh] w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#153c65_0%,#06264c_45%,#031a39_100%)] px-2.5 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)]">
       {orderTable !== null && !editing ? <BdpOrderView key={orderTable} tableNumber={orderTable} storageScope={storageScope} onBack={closeTable} catalog={catalog} catalogLoading={catalogLoading} catalogError={catalogError} onRetryCatalog={()=>void loadCatalog(true)}/> : <>
-      <header className="relative z-40 grid w-full shrink-0 grid-cols-[80px_minmax(0,1fr)_80px] items-center gap-1">
+      <header className="relative z-40 grid w-full shrink-0 grid-cols-[80px_minmax(0,1fr)_auto] items-center gap-1">
       <div className="flex min-w-0 items-center justify-start">
         <Link href={canEdit ? "/master/dashboard" : "/staff/dashboard"} aria-label="Volver al inicio" className="flex h-12 w-10 shrink-0 items-center justify-center text-white">
           <ArrowLeft size={22}/>
@@ -371,7 +373,8 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, storageScope
               </div>
             )}
           </form>
-          <div className="flex items-center justify-center">
+          <div className="flex items-center justify-center gap-1">
+            {canEdit && <Button variant="secondary" instance="bdp-clientes-abrir" onClick={()=>setClientesOpen(true)}>Clientes</Button>}
             {<Button disabled={!room.operationAllowed} variant="primary" instance="bdp-ventas" onClick={()=>setSalesPreview({mode:'current',date:formatYmdInMadrid(new Date())})}>Ventas</Button>}
           </div>
         </>
@@ -465,6 +468,7 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, storageScope
         )}
       </footer>}
       </>}
+      {canEdit && clientesOpen && <BdpHabitualesModal open onClose={()=>setClientesOpen(false)}/>}
       <SalesPreviewModal preview={salesPreview} onClose={()=>setSalesPreview(null)} salesOnly bdpSales/>
     </main>
   )
