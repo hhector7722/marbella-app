@@ -75,3 +75,12 @@ Si el esquema en el dashboard diverge, volver a exportar funciones/trigger con `
 - **Sala duplicada**: revisar deduplicación por mesa en `RadarSala` (`processData` / `Map`).
 - **KDS falta o duplica**: revisar `fncalcdelta` y datos en `radiografia_completa`; filtrado por artículo/departamento (`envia_a_kds`) vive en catálogo BDP en Supabase, no en el front.
 - **Anulación no llega a cocina**: comprobar que el JSON refleja la baja; si el ticket desaparece del array, debe ejecutarse el paso OLD→NEW con `productos []` (migración anterior).
+
+### Preparación de Habituales en TPV1 (piloto, no activo)
+
+El borrador de preparación utiliza la cola serial existente y la autorización
+del propietario. El piloto solo admite la mesa vinculada a Albert y un avisador
+del 1 al 40, o ninguno. La asignación de la ficha se hace en Ventas de BDP,
+no escribiendo en su base de datos. El agente no añade productos, envía a cocina
+ni cobra. Un aviso nativo no se acepta automáticamente.
+No se activa el piloto hasta verificar el ciclo completo en TPV1.

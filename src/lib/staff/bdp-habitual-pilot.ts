@@ -1,0 +1,22 @@
+export const HABITUAL_CAPABILITY = '[habitual-desktop-v1]'
+export const HABITUAL_TABLE = 150
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export function habitualRequestKey(value: unknown): value is string {
+  return typeof value === 'string' && UUID.test(value)
+}
+
+export function parseHabitualPreparation(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const p = value as Record<string, unknown>
+  if (Object.keys(p).some(key => !['requestKey', 'client', 'pager'].includes(key))) return null
+  if (p.client !== 'albert' || !habitualRequestKey(p.requestKey)) return null
+  if (p.pager !== null && (typeof p.pager !== 'number' || !Number.isSafeInteger(p.pager) || p.pager < 1 || p.pager > 40)) return null
+  return { requestKey: p.requestKey, pager: p.pager as number | null }
+}
+
+export function habitualDesktopReady(state: {ready?: boolean; checked_at?: string; detail?: string | null} | null, now: number) {
+  const age = now - Date.parse(state?.checked_at ?? '')
+  return state?.ready === true && age >= -5000 && age < 15000 &&
+    state.detail?.split(/\s+/).includes(HABITUAL_CAPABILITY) === true
+}
