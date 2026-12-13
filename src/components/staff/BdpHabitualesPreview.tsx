@@ -4,155 +4,38 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { Notice } from '@/components/ui/Notice'
-import { SearchField } from '@/components/ui/SearchField'
 import { bdpCustomerTable, canPrepareDirectoryCustomer, parseBdpCustomerDirectory, type BdpCustomerDirectoryEntry } from '@/lib/staff/bdp-customer-directory'
-import { asignarAvisador, AVISADORES, devolverAvisador, normalizarBusqueda, type ReservasAvisadores } from '@/lib/staff/bdp-habituales-preview'
+import type { BdpClientTableObservations } from '@/lib/staff/bdp-client-panel-observations'
+import { AVISADORES, normalizarBusqueda } from '@/lib/staff/bdp-habituales-preview'
+import styles from './BdpHabituales.module.css'
 
-const clientes = [
-  'Albert', 'Anna', 'Carles', 'Elena', 'Eva', 'Jana', 'Joan', 'Jordi', 'Laia', 'Marc', 'Marta', 'Núria',
-  'Oriol', 'Pau', 'Roger', 'Sílvia', 'Toni', 'Víctor',
-].map((nombre, index) => ({ nombre, mesa: 150 + index }))
+const PAGE_SIZE = 12
 
-const cuentasAbiertas = new Set(['Anna', 'Marc', 'Núria'])
-const inicial: ReservasAvisadores = { 3: 'Anna', 12: 'Marc', 24: 'Núria' }
-const localKey = 'marbella-bdp-avisadores-preview-v1'
-const wall = 'bg-[var(--color-envolvente-bajo)] text-[var(--color-texto-invertido)]'
-const tile = 'flex min-h-12 min-w-0 items-center justify-center rounded-[var(--espacio-2)] border border-current/20 text-center font-semibold focus-visible:outline-2 focus-visible:outline-offset-2'
-const porPagina = 12
-
-function leerReservas(): ReservasAvisadores {
-  try {
-    const raw = window.localStorage.getItem(localKey)
-    if (!raw) return inicial
-    const entries = Object.entries(JSON.parse(raw)).filter(([number, owner]) =>
-      AVISADORES.includes(Number(number)) && clientes.some(({ nombre }) => nombre === owner),
-    )
-    return Object.fromEntries(entries) as ReservasAvisadores
-  } catch {
-    return inicial
-  }
-}
-
-export function BdpHabitualesPreview({ pantallaCompleta = false }: { pantallaCompleta?: boolean }) {
-  const [busqueda, setBusqueda] = useState('')
-  const [pagina, setPagina] = useState(0)
-  const [seleccion, setSeleccion] = useState<(typeof clientes)[number] | null>(null)
-  const [reservas, setReservas] = useState<ReservasAvisadores>(inicial)
-  const [mensaje, setMensaje] = useState('')
-  useEffect(() => {
-    setReservas(leerReservas())
-    function sincronizar(event: StorageEvent) {
-      if (event.key === localKey) setReservas(leerReservas())
-    }
-    window.addEventListener('storage', sincronizar)
-    return () => window.removeEventListener('storage', sincronizar)
-  }, [])
-
-  function actualizar(transformar: (valor: ReservasAvisadores) => ReservasAvisadores) {
-    const actual = leerReservas()
-    const siguiente = transformar(actual)
-    setReservas(siguiente)
-    try { window.localStorage.setItem(localKey, JSON.stringify(siguiente)) } catch { /* Sin persistencia en este navegador. */ }
-    return actual !== siguiente
-  }
-
-  const consulta = normalizarBusqueda(busqueda)
-  const filtrados = clientes.filter(({ nombre }) => normalizarBusqueda(nombre).includes(consulta))
-  const visibles = consulta ? filtrados : filtrados.slice(pagina * porPagina, (pagina + 1) * porPagina)
-  const ocupados = Object.keys(reservas).length
-  const propios = seleccion ? AVISADORES.filter((numero) => reservas[numero] === seleccion.nombre) : []
-
-  function elegirNumero(numero: number) {
-    if (!seleccion) return
-    if (!actualizar((actual) => asignarAvisador(actual, numero, seleccion.nombre))) {
-      setMensaje(`El avisador ${numero} está ocupado o el cliente ya tiene uno.`)
-      return
-    }
-    setMensaje(`${seleccion.nombre} · Mesa ${seleccion.mesa} · Nota simulada: AVISADOR ${numero}`)
-    setSeleccion(null)
-  }
-
-  return (
-    <section className="mx-auto flex w-full max-w-4xl flex-col gap-[var(--espacio-4)]">
-      <Notice instance="bdp-clientes-modo-prueba" variant="info">Modo prueba · Nombres y estados de ejemplo. No abre mesas ni envía a cocina.</Notice>
-      <p aria-live="polite" className="text-sm text-white/85">
-        {mensaje || `${40 - ocupados} avisadores libres · ${ocupados} ocupados`}
-      </p>
-      {seleccion ? (
-        <>
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-semibold">{seleccion.nombre}</h2>
-              <p className="text-sm text-white/70">Mesa {seleccion.mesa} · {propios.length ? `Avisador activo: ${propios.join(', ')}. Libéralo cuando te lo devuelvan.` : 'Elige un avisador libre'}</p>
-            </div>
-            <Button variant="secondary" instance="bdp-clientes-volver" onClick={() => { setSeleccion(null); setMensaje('') }}>Volver</Button>
-          </div>
-          <div aria-label="Avisadores del 1 al 40" className="grid grid-cols-5 gap-2 sm:grid-cols-8">
-            {AVISADORES.map((numero) => {
-              const propietario = reservas[numero]
-              return <button key={numero} type="button" disabled={!!propietario || propios.length > 0} onClick={() => elegirNumero(numero)}
-                aria-label={propietario ? `Avisador ${numero}, ocupado` : propios.length ? `Avisador ${numero}, libre, no asignable hasta devolver el actual` : `Avisador ${numero}, libre`}
-                className={`${tile} ${(propietario || propios.length > 0) ? 'bg-white/5 text-white/40' : 'bg-white/10 text-white hover:bg-white/20'}`}>
-                {numero}
-              </button>
-            })}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" instance="bdp-clientes-sin-avisador" onClick={() => {
-              setMensaje(`${seleccion.nombre} · Mesa ${seleccion.mesa} · Sin avisador`)
-              setSeleccion(null)
-            }}>Sin avisador</Button>
-            {propios.map((numero) => (
-              <Button key={numero} variant="secondary" instance="bdp-clientes-devolver" onClick={() => {
-                if (actualizar((actual) => devolverAvisador(actual, numero, seleccion.nombre))) setMensaje(`Avisador ${numero} libre de nuevo.`)
-              }}>Liberar {numero}</Button>
-            ))}
-          </div>
-          <p className="text-sm text-white/70">Libera el avisador cuando te lo devuelvan, aunque la cuenta siga abierta.</p>
-        </>
-      ) : (
-        <>
-          <SearchField instance="bdp-clientes-buscar" value={busqueda} placeholder="Buscar cliente…" onChange={(valor) => { setBusqueda(valor); setPagina(0) }} />
-          {visibles.length === 0 && <p>No hay clientes con ese nombre.</p>}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {visibles.map((cliente) => {
-              const abierta = cuentasAbiertas.has(cliente.nombre)
-              const pagers = AVISADORES.filter((numero) => reservas[numero] === cliente.nombre)
-              return (
-                <button type="button" key={cliente.nombre} onClick={() => { setSeleccion(cliente); setMensaje('') }}
-                  className={`${tile} flex-col gap-1 px-2 py-2 ${abierta ? 'bg-[var(--color-positivo)] text-[var(--color-texto-invertido)]' : 'bg-white/10 hover:bg-white/20'}`}>
-                  <span className="max-w-full truncate">{cliente.nombre}</span>
-                  <span className="text-xs font-normal">{abierta ? 'Cuenta abierta' : 'Sin cuenta abierta'}{pagers.length ? ` · ${pagers.join(', ')}` : ''}</span>
-                </button>
-              )
-            })}
-          </div>
-          {!consulta && <nav className="flex flex-wrap items-center justify-between gap-2" aria-label="Páginas de clientes">
-            <Button variant="secondary" instance="bdp-clientes-anterior" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</Button>
-            <span className="text-sm">{pagina + 1} / {Math.ceil(clientes.length / porPagina)}</span>
-            <Button variant="secondary" instance="bdp-clientes-siguiente" disabled={(pagina + 1) * porPagina >= clientes.length} onClick={() => setPagina(pagina + 1)}>Siguiente</Button>
-          </nav>}
-          {!pantallaCompleta && <Link className="inline-flex min-h-12 items-center self-start underline underline-offset-4" href="/staff/mesas/clientes">Abrir en pantalla completa</Link>}
-        </>
-      )}
-    </section>
-  )
+function Avisador({ number, mini = false }: { number: number; mini?: boolean }) {
+  return <span aria-hidden="true" className={`${styles.pagerArt}${mini ? ' ' + styles.mini : ''}`}>
+    <img src="/images/bdp/avisador.webp" alt="" width={247} height={464} draggable={false} decoding="async" />
+    <span className={styles.pagerNumber}>{number}</span>
+  </span>
 }
 
 export function BdpHabitualesModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [started, setStarted] = useState(open)
   useEffect(() => { if (open) setStarted(true) }, [open])
   return <Modal open={open} onClose={onClose} title="Clientes" instance="bdp-clientes" scheme="dark" variant="work" keepMounted={started}>
-    {started && <BdpHabitualesPiloto active={open} />}
+    {started && <BdpClientesPanel active={open} inModal />}
   </Modal>
 }
 
-function BdpHabitualesPiloto({ active = true }: { active?: boolean }) {
+export function BdpClientesPanel({ active = true, inModal = false }: { active?: boolean; inModal?: boolean }) {
   const [picked, setPicked] = useState<BdpCustomerDirectoryEntry | null>(null)
   const [directory, setDirectory] = useState<BdpCustomerDirectoryEntry[] | null>(null)
   const [directoryStatus, setDirectoryStatus] = useState<'loading'|'ready'|'unavailable'>('loading')
   const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
+  const [tables, setTables] = useState<BdpClientTableObservations | null>(null)
+  const [confirm, setConfirm] = useState<{pager:number; other?: string; current?: number} | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [pendingKey, setPendingKey] = useState<string | null>(null)
@@ -169,6 +52,7 @@ function BdpHabitualesPiloto({ active = true }: { active?: boolean }) {
         if (!list) throw Error()
         if (!signaler.signal.aborted) {
           setDirectory(list)
+          setTables(data.tables ?? null)
           setDirectoryStatus('ready')
         }
       } catch {
@@ -179,8 +63,18 @@ function BdpHabitualesPiloto({ active = true }: { active?: boolean }) {
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 60_000)
     return () => {signaler.abort();window.clearInterval(timer)}
   }, [active, endpoint])
+  const normalizedQuery = normalizarBusqueda(query)
   const filtered = (directory ?? []).filter(({name,code}) =>
-    normalizarBusqueda(name).includes(normalizarBusqueda(query)) || String(code).includes(query.trim()))
+    normalizarBusqueda(name).includes(normalizedQuery) || String(code).includes(query.trim()))
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const pageIndex = Math.min(page, pages - 1)
+  const visible = normalizedQuery ? filtered : filtered.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE)
+  const observation = (entry: BdpCustomerDirectoryEntry) => {
+    const table = bdpCustomerTable(entry.code)
+    return table === null ? undefined : tables?.[table]
+  }
+  const pickedPager = picked ? observation(picked)?.pager : null
+  const locked = busy || !!pendingKey
 
 
   async function check(key: string) {
@@ -227,51 +121,93 @@ function BdpHabitualesPiloto({ active = true }: { active?: boolean }) {
     } finally {setBusy(false)}
   }
 
-  return <section className="mx-auto flex w-full max-w-4xl flex-col gap-[var(--espacio-4)]">
-    <Notice instance="bdp-clientes-modo-prueba" variant="info">Clientes de BDP. Prepara la cuenta en TPV1 sin enviar a cocina ni cobrar.</Notice>
-    <p aria-live="polite">{message}</p>
-    {pendingKey && !busy && <Button variant="secondary" instance="bdp-clientes-volver" onClick={async () => {
+
+  function choosePager(pager: number) {
+    if (!picked || locked) return
+    const other = directory?.find(entry => entry.code !== picked.code && observation(entry)?.pager === pager)?.name
+    if (other || pickedPager) setConfirm({pager,other,current:pickedPager ?? undefined})
+    else void prepare(pager)
+  }
+
+  return <section className={styles.panel} aria-label="Panel de clientes de BDP">
+    {message && <p className={styles.status} role="status">{message}</p>}
+    {pendingKey && !busy && <Button variant="secondary" instance="bdp-clientes-consultar" onClick={async () => {
       setBusy(true)
       try { await check(pendingKey) } catch { setMessage('Resultado no confirmado. Revisa TPV1.') }
       finally { setBusy(false) }
     }}>Consultar estado</Button>}
+
     {!picked ? <>
-      {directoryStatus === 'loading' && <p>Cargando clientes de BDP…</p>}
-      {directoryStatus === 'unavailable' && <p>No se pudo actualizar el directorio de BDP.</p>}
+      {directoryStatus === 'loading' && <p role="status">Cargando clientes de BDP…</p>}
+      {directoryStatus === 'unavailable' && <p role="status">No se pudo actualizar el directorio de BDP.</p>}
       {directory && <>
-        <SearchField instance="bdp-clientes-buscar" value={query} placeholder="Buscar..." onChange={setQuery} />
-        {filtered.length === 0 && <p>No hay clientes con ese nombre o código.</p>}
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {filtered.map(entry => <li key={entry.code} className="min-w-0">
-            {canPrepareDirectoryCustomer(entry) ?
-              <Button variant="secondary" instance="bdp-clientes-volver" className="min-h-12 w-full whitespace-normal" disabled={busy || !!pendingKey}
-                onClick={() => {setPicked(entry);setMessage('')}}><span>{entry.name}</span><span className="text-xs">Mesa {bdpCustomerTable(entry.code)}</span></Button> :
-              <div className="flex min-h-12 min-w-0 flex-col justify-center break-words rounded-[var(--espacio-2)] border border-white/15 px-2">
-                <span>{entry.name}</span>
-                <span className="text-xs text-white/70">{entry.inactive ? 'Inactivo en BDP' : 'Sin mesa vinculada'}</span>
-              </div>}
-          </li>)}
+        <input type="search" className={styles.search} aria-label="Buscar" placeholder="Buscar..." autoComplete="off"
+          value={query} onChange={event => { setQuery(event.target.value); setPage(0) }} />
+        {visible.length === 0 && <p className={styles.status}>No hay clientes con ese nombre o código.</p>}
+        <ul className={styles.customers} aria-label="Clientes">
+          {visible.map(entry => {
+            const info = observation(entry)
+            const usable = canPrepareDirectoryCustomer(entry)
+            const detail = entry.inactive ? 'inactivo en BDP' : !usable ? 'sin mesa fija' :
+              info?.open ? 'cuenta abierta' : tables ? 'sin cuenta abierta' : ''
+            const label = [entry.name, detail, info?.pager ? 'avisador ' + info.pager + ' anotado en BDP' : ''].filter(Boolean).join(', ')
+            return <li key={entry.code} className="min-w-0">
+              <button type="button" className={styles.customer} data-open={info?.open || undefined}
+                data-design-exception="native-business-button:tarjeta-del-panel-clientes-con-miniatura"
+                aria-label={label} disabled={!usable || locked} title={detail || undefined}
+                onClick={() => { setPicked(entry); setMessage('') }}>
+                <span className={styles.customerName}>{entry.name}</span>
+                {info?.pager != null && <Avisador number={info.pager} mini />}
+              </button>
+            </li>
+          })}
         </ul>
+        {!normalizedQuery && pages > 1 && <nav aria-label="Páginas de clientes" className={styles.pagination}>
+          <Button variant="secondary" instance="bdp-clientes-anterior" disabled={pageIndex === 0 || locked}
+            onClick={() => setPage(pageIndex - 1)}>Anterior</Button>
+          <span className="tabular-nums">{pageIndex + 1} / {pages}</span>
+          <Button variant="secondary" instance="bdp-clientes-siguiente" disabled={pageIndex + 1 >= pages || locked}
+            onClick={() => setPage(pageIndex + 1)}>Siguiente</Button>
+        </nav>}
       </>}
-    </> : <>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{picked.name}</h2>
-        <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={busy || !!pendingKey} onClick={() => prepare(null)}>Sin avisador</Button>
-        <Button variant="secondary" instance="bdp-clientes-volver" disabled={busy || !!pendingKey} onClick={() => setPicked(null)}>Volver</Button>
+    </> : <section aria-label="Elegir un avisador">
+      <div className={styles.bar}>
+        <div className={styles.heading}>
+          <h2>{picked.name}</h2>
+          <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={locked}
+            onClick={() => void prepare(null)}>{pickedPager ? 'Liberar ' + pickedPager : 'Sin avisador'}</Button>
+        </div>
+        <Button variant="secondary" instance="bdp-clientes-volver" disabled={locked} onClick={() => setPicked(null)}>Volver</Button>
       </div>
-      <div aria-label="Avisadores del 1 al 40" className="grid grid-cols-5 gap-2 sm:grid-cols-8">
-        {AVISADORES.map(numero => <button key={numero} type="button" className={tile} aria-label={`Avisador ${numero}`} disabled={busy || !!pendingKey} onClick={() => prepare(numero)}>{numero}</button>)}
+      <div aria-label="Avisadores del 1 al 40" className={styles.pagers}>
+        {AVISADORES.map(numero => {
+          const note = directory?.find(entry => observation(entry)?.pager === numero)
+          return <button key={numero} type="button" className={styles.pager} data-annotated={!!note || undefined}
+            data-design-exception="native-business-button:foto-real-del-avisador-como-superficie-tactil"
+            aria-label={'Avisador ' + numero + (note ? ', anotado en ' + note.name : '')}
+            disabled={locked || pickedPager === numero} onClick={() => choosePager(numero)}>
+            <Avisador number={numero} />
+          </button>
+        })}
       </div>
-    </>}
+    </section>}
+    <ConfirmModal open={active && !!confirm} onClose={() => setConfirm(null)} instance="bdp-clientes-confirmar-avisador"
+      parentInstance={inModal ? 'bdp-clientes' : undefined} scheme="dark" confirmVariant="primary" confirmLabel="Confirmar"
+      title={confirm?.other ? 'Avisador ' + confirm.pager + ' anotado en ' + confirm.other + '.' :
+        picked?.name + ' tiene el avisador ' + confirm?.current + ' anotado.'}
+      onConfirm={() => { const pager = confirm?.pager; setConfirm(null); if (pager) void prepare(pager) }}>
+      <p>{confirm?.other ? 'Confirma que tienes el avisador físicamente antes de asignarlo.' :
+        'Confirma para asignarle el avisador ' + confirm?.pager + '.'}</p>
+    </ConfirmModal>
   </section>
 }
 
 export function BdpHabitualesPantalla({ piloto = false }: { piloto?: boolean }) {
-  return <main className={`${wall} min-h-[100dvh] p-[var(--espacio-4)]`}>
-    <header className="mx-auto mb-[var(--espacio-4)] flex w-full max-w-4xl items-center justify-between gap-2">
+  return <main className={`${styles.page} min-h-[100dvh] p-[var(--espacio-4)] text-white`}>
+    <header className="mx-auto mb-[var(--espacio-4)] flex w-full max-w-[1000px] flex-wrap items-center justify-between gap-2">
       <h1 className="text-xl font-semibold">Clientes</h1>
       <Link href="/staff/mesas" className="inline-flex min-h-12 items-center underline underline-offset-4">Volver al plano</Link>
     </header>
-    {piloto ? <BdpHabitualesPiloto /> : <BdpHabitualesPreview pantallaCompleta />}
+    {piloto ? <BdpClientesPanel /> : <Notice instance="bdp-clientes-no-activo" variant="info">Clientes no está habilitado.</Notice>}
   </main>
 }
