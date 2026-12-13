@@ -127,25 +127,34 @@ function Prepare {
   $script:PosId=$p[0].Id
   $root=Sale
   $subtotal=(Box $root 626 309 191 31).Current.Name.Trim()
-  if((Table-Number $root) -ne '' -or (Customer-State $root) -ne 'Cliente: 0' -or $subtotal -notin @('','0,00') -or !(Empty-OrderGrid) -or (Box $root 502 5 313 25).Current.Name.Trim() -ne ''){throw 'Till not idle'}
+  $wanted='Cliente: '+$CustomerCode
+  $currentTable=Table-Number $root
+  $currentCustomer=Customer-State $root
+  $sameAccount=$currentTable -eq [string]$Table -and $currentCustomer -eq $wanted
+  if((!$sameAccount -and ($currentTable -ne '' -or $currentCustomer -ne 'Cliente: 0')) -or
+      $subtotal -notin @('','0,00') -or !(Empty-OrderGrid) -or
+      (Box $root 502 5 313 25).Current.Name.Trim() -ne ''){throw 'Till not idle'}
   $script:stage='navigation'
   for($i=0;$i -lt 2;$i++) {
     try { $null=Sidebar (Sale) 'Cliente'; break } catch { Go-Page 'previous' }
   }
   $root=Sale
   $null=Sidebar $root 'Cliente'
-  foreach($d in ([string]$Table).ToCharArray()) {
+  if(!$sameAccount){
+    foreach($d in ([string]$Table).ToCharArray()) {
+      $root=Sale
+      if((Table-Number $root) -ne ''){throw 'table changed'}
+      $digit=Find-Node $root {param($c) $c.Name -ceq ([string]$d) -and $c.BoundingRectangle.X -ge 500 -and $c.BoundingRectangle.X -lt 690 -and $c.BoundingRectangle.Y -lt 303}
+      Click-Control $root $digit
+    }
     $root=Sale
-    if((Table-Number $root) -ne ''){throw 'table changed'}
-    $digit=Find-Node $root {param($c) $c.Name -ceq ([string]$d) -and $c.BoundingRectangle.X -ge 500 -and $c.BoundingRectangle.X -lt 690 -and $c.BoundingRectangle.Y -lt 303}
-    Click-Control $root $digit
+    if((Table-Number $root) -ne '' -or (Box $root 502 5 313 25).Current.Name.Trim() -ne [string]$Table){throw 'number changed'}
+    Click-Control $root (Sidebar $root 'Mesa')
+    $root=Sale
+    if((Table-Number $root) -ne [string]$Table){throw 'wrong table'}
   }
   $root=Sale
-  if((Table-Number $root) -ne '' -or (Box $root 502 5 313 25).Current.Name.Trim() -ne [string]$Table){throw 'number changed'}
-  Click-Control $root (Sidebar $root 'Mesa')
-  $root=Sale
   if((Table-Number $root) -ne [string]$Table){throw 'wrong table'}
-  $wanted='Cliente: '+$CustomerCode
   $known=Customer-State $root
   if($known -ne 'Cliente: 0' -and $known -ne $wanted){throw 'different customer'}
   if($known -ne $wanted) {

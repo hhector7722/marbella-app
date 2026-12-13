@@ -82,5 +82,9 @@ El borrador de preparación utiliza la cola serial existente y la autorización
 del propietario. El piloto solo admite la mesa vinculada a Albert y un avisador
 del 1 al 40, o ninguno. La asignación de la ficha se hace en Ventas de BDP,
 no escribiendo en su base de datos. El agente no añade productos, envía a cocina
-ni cobra. Un aviso nativo no se acepta automáticamente.
-No se activa el piloto hasta verificar el ciclo completo en TPV1.
+ni cobra. Solo acepta el aviso informativo de saldo del cliente elegido y
+aquellos avisos de tarifa ya aplicada cuyo texto real se haya validado y
+configurado en TPV1. Nunca elige tarifas, confirma cambios de precios o cobros,
+ni cierra Ventas. Solo actúa desde Ventas con la pantalla sin artículos y sin
+importe, sin mesa seleccionada o con la misma mesa y ficha ya seleccionadas.
+No se activa el piloto hasta verificar el recorrido del panel con TPV1.
