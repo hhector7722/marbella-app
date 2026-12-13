@@ -37,3 +37,15 @@ test('candidate generation fails closed if the active agent layout differs',()=>
   const {stage}=require('./stage-habitual-agent.cjs')
   assert.throws(()=>stage("const native=require('./native.cjs')"),/Unsupported/)
 })
+
+test('directory preparation takes exact table 500 plus code and checks the native result',()=>{
+  const job={table_number:541,items:[{native:5,operation:'prepare-habitual',clientCode:41,clientName:'Ficha ficticia',pager:7}]}
+  assert.equal(executeHabitual(job,{...options,run:(_binary,args)=>{
+    assert.ok(args.includes('-ByCode'))
+    assert.equal(args[args.indexOf('-CustomerCode')+1],'41')
+    return {status:0,stdout:'{"ok":true,"result":"ready","table":541,"pager":7,"code":41}'}
+  }}).status,'confirmed')
+  for(const invalid of [{...job,table_number:502},{...job,items:[{...job.items[0],clientCode:999999}]}])
+    assert.equal(executeHabitual(invalid,{...options,run:()=>assert.fail('wrong or generic customer')}).status,'rejected')
+  assert.equal(executeHabitual(job,{...options,run:()=>({status:0,stdout:'{"ok":true,"result":"ready","table":541,"pager":7,"code":42}'})}).status,'rejected')
+})

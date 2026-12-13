@@ -76,15 +76,24 @@ Si el esquema en el dashboard diverge, volver a exportar funciones/trigger con `
 - **KDS falta o duplica**: revisar `fncalcdelta` y datos en `radiografia_completa`; filtrado por artículo/departamento (`envia_a_kds`) vive en catálogo BDP en Supabase, no en el front.
 - **Anulación no llega a cocina**: comprobar que el JSON refleja la baja; si el ticket desaparece del array, debe ejecutarse el paso OLD→NEW con `productos []` (migración anterior).
 
-### Preparación de Habituales en TPV1 (piloto, no activo)
+### Clientes de BDP y preparación en TPV1
 
-El borrador de preparación utiliza la cola serial existente y la autorización
-del propietario. El piloto solo admite la mesa vinculada a Albert y un avisador
-del 1 al 40, o ninguno. La asignación de la ficha se hace en Ventas de BDP,
-no escribiendo en su base de datos. El agente no añade productos, envía a cocina
+La preparación utiliza la cola serial existente y la autorización
+del propietario. Usa un avisador del 1 al 40, o ninguno. Para cada ficha activa
+con código 1–499, la mesa virtual estable es 500 más su código BDP. No se asigna
+mesa fija a la ficha genérica «cliente de paso», a fichas inactivas ni a
+códigos fuera del intervalo. La asignación usa el código en Ventas de BDP y
+verifica mesa y ficha antes de guardar el avisador, sin escribir directamente
+en la base de datos nativa. El agente no añade productos, envía a cocina
 ni cobra. Solo acepta el aviso informativo de saldo del cliente elegido y
 aquellos avisos de tarifa ya aplicada cuyo texto real se haya validado y
 configurado en TPV1. Nunca elige tarifas, confirma cambios de precios o cobros,
 ni cierra Ventas. Solo actúa desde Ventas con la pantalla sin artículos y sin
 importe, sin mesa seleccionada o con la misma mesa y ficha ya seleccionadas.
-No se activa el piloto hasta verificar el recorrido del panel con TPV1.
+El listado privado se sincroniza desde las fichas del BDP activo, incluidas
+las no habituales e inactivas. Solo conserva el código, el nombre visible y
+los dos indicadores de BDP; no transporta contactos, documentos fiscales ni
+saldos. El agente independiente de lectura refresca la captura cada 10 minutos
+sin reiniciar ni usar la sesión de ventas. La vinculación de mesa es separada:
+una ficha sin vínculo no abre ninguna cuenta ni hereda número por el orden
+del directorio. No se mueven documentos ni saldos de mesas anteriores.

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { Notice } from '@/components/ui/Notice'
 import { SearchField } from '@/components/ui/SearchField'
+import { bdpCustomerTable, canPrepareDirectoryCustomer, parseBdpCustomerDirectory, type BdpCustomerDirectoryEntry } from '@/lib/staff/bdp-customer-directory'
 import { asignarAvisador, AVISADORES, devolverAvisador, normalizarBusqueda, type ReservasAvisadores } from '@/lib/staff/bdp-habituales-preview'
 
 const clientes = [
@@ -146,11 +147,38 @@ export function BdpHabitualesModal({ open, onClose }: { open: boolean; onClose: 
 }
 
 function BdpHabitualesPiloto() {
-  const [picked, setPicked] = useState(false)
+  const [picked, setPicked] = useState<BdpCustomerDirectoryEntry | null>(null)
+  const [directory, setDirectory] = useState<BdpCustomerDirectoryEntry[] | null>(null)
+  const [directoryStatus, setDirectoryStatus] = useState<'loading'|'ready'|'unavailable'>('loading')
+  const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [pendingKey, setPendingKey] = useState<string | null>(null)
   const endpoint = '/api/staff/bdp/habituales'
+  useEffect(() => {
+    const signaler = new AbortController()
+    async function refresh() {
+      try {
+        const response = await fetch(endpoint,{cache:'no-store',signal:signaler.signal})
+        if (!response.ok) throw Error()
+        const data = await response.json()
+        const list = parseBdpCustomerDirectory(data.clients)
+        if (!list) throw Error()
+        if (!signaler.signal.aborted) {
+          setDirectory(list)
+          setDirectoryStatus('ready')
+        }
+      } catch {
+        if (!signaler.signal.aborted) setDirectoryStatus('unavailable')
+      }
+    }
+    void refresh()
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 60_000)
+    return () => {signaler.abort();window.clearInterval(timer)}
+  }, [endpoint])
+  const filtered = (directory ?? []).filter(({name,code}) =>
+    normalizarBusqueda(name).includes(normalizarBusqueda(query)) || String(code).includes(query.trim()))
+
 
   async function check(key: string) {
     for (let i = 0; i < 32; i++) {
@@ -167,7 +195,7 @@ function BdpHabitualesPiloto() {
       }
       if (!job) throw Error()
       setPendingKey(null)
-      setPicked(false)
+      setPicked(null)
       setMessage(job.detail || 'No se preparó la cuenta. Revisa el TPV1.')
       return
     }
@@ -175,13 +203,13 @@ function BdpHabitualesPiloto() {
   }
 
   async function prepare(pager: number | null) {
-    if (busy || pendingKey) return
+    if (!picked || busy || pendingKey) return
     const key = crypto.randomUUID()
     setPendingKey(key)
     setBusy(true)
     setMessage('Preparando TPV1. Si BDP muestra un aviso, revísalo en caja.')
     try {
-      const r = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,client:'albert',pager})})
+      const r = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,code:picked.code,pager})})
       if (!r.ok) {
         const body = await r.json().catch(() => null)
         if (r.status < 500 || body?.notQueued === true) {
@@ -197,18 +225,36 @@ function BdpHabitualesPiloto() {
   }
 
   return <section className="mx-auto flex w-full max-w-4xl flex-col gap-[var(--espacio-4)]">
-    <Notice instance="bdp-clientes-modo-prueba" variant="info">Piloto de TPV1. Solo prepara la cuenta. No envía a cocina ni cobra.</Notice>
+    <Notice instance="bdp-clientes-modo-prueba" variant="info">Clientes de BDP. Prepara la cuenta en TPV1 sin enviar a cocina ni cobrar.</Notice>
     <p aria-live="polite">{message}</p>
     {pendingKey && !busy && <Button variant="secondary" instance="bdp-clientes-volver" onClick={async () => {
       setBusy(true)
       try { await check(pendingKey) } catch { setMessage('Resultado no confirmado. Revisa TPV1.') }
       finally { setBusy(false) }
     }}>Consultar estado</Button>}
-    {!picked ? <Button variant="secondary" instance="bdp-clientes-volver" disabled={busy || !!pendingKey} onClick={() => {setPicked(true);setMessage('')}}>Albert</Button> : <>
+    {!picked ? <>
+      {directoryStatus === 'loading' && <p>Cargando clientes de BDP…</p>}
+      {directoryStatus === 'unavailable' && <p>No se pudo actualizar el directorio de BDP.</p>}
+      {directory && <>
+        <SearchField instance="bdp-clientes-buscar" value={query} placeholder="Buscar..." onChange={setQuery} />
+        {filtered.length === 0 && <p>No hay clientes con ese nombre o código.</p>}
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {filtered.map(entry => <li key={entry.code} className="min-w-0">
+            {canPrepareDirectoryCustomer(entry) ?
+              <Button variant="secondary" instance="bdp-clientes-volver" className="min-h-12 w-full whitespace-normal" disabled={busy || !!pendingKey}
+                onClick={() => {setPicked(entry);setMessage('')}}><span>{entry.name}</span><span className="text-xs">Mesa {bdpCustomerTable(entry.code)}</span></Button> :
+              <div className="flex min-h-12 min-w-0 flex-col justify-center break-words rounded-[var(--espacio-2)] border border-white/15 px-2">
+                <span>{entry.name}</span>
+                <span className="text-xs text-white/70">{entry.inactive ? 'Inactivo en BDP' : 'Sin mesa vinculada'}</span>
+              </div>}
+          </li>)}
+        </ul>
+      </>}
+    </> : <>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Albert</h2>
+        <h2 className="text-lg font-semibold">{picked.name}</h2>
         <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={busy || !!pendingKey} onClick={() => prepare(null)}>Sin avisador</Button>
-        <Button variant="secondary" instance="bdp-clientes-volver" disabled={busy || !!pendingKey} onClick={() => setPicked(false)}>Volver</Button>
+        <Button variant="secondary" instance="bdp-clientes-volver" disabled={busy || !!pendingKey} onClick={() => setPicked(null)}>Volver</Button>
       </div>
       <div aria-label="Avisadores del 1 al 40" className="grid grid-cols-5 gap-2 sm:grid-cols-8">
         {AVISADORES.map(numero => <button key={numero} type="button" className={tile} aria-label={`Avisador ${numero}`} disabled={busy || !!pendingKey} onClick={() => prepare(numero)}>{numero}</button>)}
