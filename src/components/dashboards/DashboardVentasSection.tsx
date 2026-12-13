@@ -58,6 +58,34 @@ export default function DashboardVentasSection({ initialData, fullWidget = false
     const [salesTickets, setSalesTickets] = useState<any[]>([]);
     const [salesViewDate, setSalesViewDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
     const [salesClosure, setSalesClosure] = useState<{ date: string; closed: boolean } | null>(null);
+    // Solo presentación: reutiliza la conexión y las lecturas que ya existen.
+    const [salesRealtimeConnected, setSalesRealtimeConnected] = useState(false);
+    const [salesLiveFreshness, setSalesLiveFreshness] = useState<{ date: string; at: number } | null>(
+        () => initialData?.liveTickets != null && initialData?.salesChartData != null
+            ? { date: format(new Date(), 'yyyy-MM-dd'), at: Date.now() } : null
+    );
+    const salesWidgetContentRef = useRef<HTMLDivElement>(null);
+    const previousLiveAmountRef = useRef<{ date: string; total: number; active: boolean } | null>(null);
+
+    // Dos reconciliaciones fallidas consecutivas desactivan el directo.
+    // Una jornada tranquila sigue en directo si las lecturas tienen éxito.
+    useEffect(() => {
+        if (!salesLiveFreshness) return;
+        const expiry = salesLiveFreshness.at + 130_000;
+        const expire = () => {
+            if (Date.now() >= expiry) {
+                setSalesLiveFreshness(current => current === salesLiveFreshness ? null : current);
+            }
+        };
+        const timeout = window.setTimeout(expire, Math.max(0, expiry - Date.now()));
+        window.addEventListener('focus', expire);
+        document.addEventListener('visibilitychange', expire);
+        return () => {
+            window.clearTimeout(timeout);
+            window.removeEventListener('focus', expire);
+            document.removeEventListener('visibilitychange', expire);
+        };
+    }, [salesLiveFreshness]);
     const salesViewDateRef = useRef(salesViewDate);
     const initialLoadDoneRef = useRef(false);
     const hourlyFetchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -225,12 +253,15 @@ export default function DashboardVentasSection({ initialData, fullWidget = false
         try {
             await fetchHourlySales(dateStr);
             try {
-                const { data: salesStats } = await supabase.rpc('get_daily_sales_stats', { target_date: dateStr });
+                const { data: salesStats, error: salesStatsError } = await supabase.rpc('get_daily_sales_stats', { target_date: dateStr });
                 if (salesViewDateRef.current === dateStr) {
                     setLiveTickets({
                         total: Number(salesStats?.total_ventas ?? 0),
                         count: Number(salesStats?.recuento_tickets ?? 0),
                     });
+                    if (!salesStatsError && dateStr === format(new Date(), 'yyyy-MM-dd')) {
+                        setSalesLiveFreshness({ date: dateStr, at: Date.now() });
+                    }
                 }
             } catch {
                 if (salesViewDateRef.current === dateStr) {
@@ -257,11 +288,13 @@ export default function DashboardVentasSection({ initialData, fullWidget = false
                         total: Number(data?.total_ventas ?? 0),
                         count: Number(data?.recuento_tickets ?? 0),
                     });
+                    setSalesLiveFreshness({ date: nowStr, at: Date.now() });
                 });
         }, 60_000);
         // Nombre único: reutilizar el mismo topic tras subscribe() (Strict Mode / remount)
         // lanza "cannot add postgres_changes callbacks ... after subscribe()".
         const channelName = `realtime_tickets_dashboard:${randomId()}`;
+        let channelActive = true;
         const channel = supabase
             .channel(channelName)
             .on(
@@ -277,6 +310,7 @@ export default function DashboardVentasSection({ initialData, fullWidget = false
                     const rawFecha = payload.new?.fecha as string | Date | undefined;
                     const ticketFecha = rawFecha == null ? '' : String(rawFecha).split('T')[0];
                     if (ticketFecha !== todayStr) return;
+                    setSalesLiveFreshness({ date: todayStr, at: Date.now() });
                     const newTotal = Number(payload.new.total_documento) || 0;
                     setLiveTickets((prev) => ({
                         total: prev.total + newTotal,
@@ -292,9 +326,12 @@ export default function DashboardVentasSection({ initialData, fullWidget = false
                     }, 300);
                 }
             )
-            .subscribe();
+            .subscribe(status => {
+                if (channelActive) setSalesRealtimeConnected(status === 'SUBSCRIBED');
+            });
 
         return () => {
+            channelActive = false;
             void supabase.removeChannel(channel);
             clearInterval(dayCheckInterval);
             if (hourlyFetchDebounceRef.current) {
@@ -461,6 +498,39 @@ export default function DashboardVentasSection({ initialData, fullWidget = false
                   count: displayTickets.length,
               };
 
+    const salesLive = salesRealtimeConnected
+        && salesViewDate === format(new Date(), 'yyyy-MM-dd')
+        && salesClosure?.date === salesViewDate && salesClosure.closed === false
+        && salesLiveFreshness?.date === salesViewDate
+        && !salesLoading && filterHourRange === null;
+
+    useEffect(() => {
+        const previous = previousLiveAmountRef.current;
+        previousLiveAmountRef.current = { date: salesViewDate, total: displaySummary.total, active: salesLive };
+        if (!salesLive || !previous?.active || previous.date !== salesViewDate
+            || previous.total === displaySummary.total
+            || !window.matchMedia('(max-width: 1023px)').matches
+            || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+        const kpis = salesWidgetContentRef.current?.querySelectorAll<HTMLElement>(
+            '[data-element="mobile-sales-kpis"] > div'
+        );
+        const animations: Animation[] = [];
+        kpis?.forEach(card => {
+            const amount = card.querySelector('strong');
+            if (typeof card.animate !== 'function') return;
+            animations.push(card.animate(
+                [{ filter: 'brightness(1.23)' }, { filter: 'brightness(1)' }],
+                { duration: 620, easing: 'ease-out' }
+            ));
+            if (amount) animations.push(amount.animate(
+                [{ opacity: 0.65, transform: 'translateY(2px)' }, { opacity: 1, transform: 'translateY(0)' }],
+                { duration: 300, easing: 'ease-out' }
+            ));
+        });
+        return () => animations.forEach(animation => animation.cancel());
+    }, [salesLive, salesViewDate, displaySummary.total]);
+
     const parseSalesViewDate = () => {
         const [y, m, d] = salesViewDate.split('-').map(Number);
         return new Date(y, (m || 1) - 1, d || 1);
@@ -472,7 +542,7 @@ export default function DashboardVentasSection({ initialData, fullWidget = false
     return (
         <>
             <Surface variant="page" instance="dashboard-ventas" className="flex h-full min-h-0 flex-col overflow-hidden">
-                <div data-element="header" data-tone="plain" className="relative flex h-8 w-full shrink-0 items-center justify-end">
+                <div data-element="header" data-tone="plain" data-sales-live={salesLive ? 'true' : 'false'} className="relative flex h-8 w-full shrink-0 items-center justify-end">
                     <div data-element="mobile-sales-clock" className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--home-widget-ink-secondary)]" aria-label="Hora actual">
                         <LiveClock display="time" />
                     </div>
@@ -527,11 +597,14 @@ export default function DashboardVentasSection({ initialData, fullWidget = false
                         aria-label="Abrir análisis completo de ventas"
                         style={{ color: '#ffffff' }}
                         className="relative isolate z-0 mr-2 ml-auto inline-flex h-8 shrink-0 items-center justify-center rounded-lg px-2 text-[12px] lg:ml-auto lg:mr-2 font-extrabold leading-none text-white transition-transform duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 active:scale-95">
-                        <span style={{ color: '#ffffff' }}>Ventas</span>
+                        <span data-element="sales-normal-label" style={{ color: '#ffffff' }}>Ventas</span>
+                        <span data-element="sales-live-label" className="hidden" aria-hidden="true">
+                            <span data-element="sales-live-dot" /> LIVE
+                        </span>
                     </Link>
                 </div>
 
-                <div data-element="sales-widget-content" className={cn("min-h-0 flex-1 cursor-pointer lg:cursor-auto", visualStyles.salesWidget)} onClick={(event) => {
+                <div ref={salesWidgetContentRef} data-element="sales-widget-content" className={cn("min-h-0 flex-1 cursor-pointer lg:cursor-auto", visualStyles.salesWidget)} onClick={(event) => {
                     const target = event.target as HTMLElement;
                     // La tarjeta Venta neta no abre modal en smartphone.
                     if (window.matchMedia('(max-width: 1023px)').matches &&
