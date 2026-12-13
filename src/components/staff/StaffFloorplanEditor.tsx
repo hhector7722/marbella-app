@@ -17,6 +17,7 @@ import { saveStaffFloorplanAction } from '@/app/staff/mesas/actions'
 import { bdpTableStatus, type BdpTableOpenings, type BdpTableStatus } from '@/lib/staff/bdp-floorplan-status'
 import { BdpOrderView } from '@/components/staff/BdpOrderView'
 import { BdpHabitualesModal } from '@/components/staff/BdpHabitualesPreview'
+import styles from './BdpHabituales.module.css'
 
 type Props = { record: FloorplanRecord; canEdit: boolean; canOperate: boolean; canOpenClientes?: boolean; storageScope: string | null }
 
@@ -78,8 +79,13 @@ const ZONE_IMAGES: Record<FloorplanZone, string> = {
 }
 
 // Keep the artwork and interactive coordinates in the same intrinsic frame.
-const INDIVIDUALES_PHOTO_ZOOM = 1.16
-const INDIVIDUALES_FLOOR_TAIL = (1 - 1 / INDIVIDUALES_PHOTO_ZOOM) / 2
+// The top photo occupies three of four equal rows. Put its first and last
+// tabletop centers at 1/6 and 5/6 of that frame, matching the fourth row.
+const INDIVIDUALES_FIRST_CENTER = 0.24278846
+const INDIVIDUALES_LAST_CENTER = 0.7588141
+const INDIVIDUALES_PHOTO_ZOOM = (2 / 3) / (INDIVIDUALES_LAST_CENTER - INDIVIDUALES_FIRST_CENTER)
+const INDIVIDUALES_PHOTO_TOP = 1 / 6 - INDIVIDUALES_FIRST_CENTER * INDIVIDUALES_PHOTO_ZOOM
+const INDIVIDUALES_FLOOR_TAIL = 1 - (1 - INDIVIDUALES_PHOTO_TOP) / INDIVIDUALES_PHOTO_ZOOM
 
 const ZONE_ASPECT: Record<FloorplanZone, string> = {
   alargadas: '1536 / 762',
@@ -105,13 +111,13 @@ function ZonePhoto({
   const clientesRow = !editing && zone === 'individuales' && !!onOpenClientes
   return (
     <section aria-label={ZONE_LABELS[zone]}
-      className={'relative w-full min-h-0 min-w-0 overflow-hidden rounded-[14px] bg-[#85888a]' + (clientesRow ? ' grid grid-cols-3 grid-rows-[minmax(0,1fr)_var(--tactil-minimo)]' : '')}
+      className={'relative w-full min-h-0 min-w-0 overflow-hidden rounded-[14px] bg-[#85888a]' + (clientesRow ? ' grid grid-cols-3 grid-rows-4' : '')}
       style={{aspectRatio: ZONE_ASPECT[zone], containerType: 'inline-size'}}>
-      <div className={clientesRow ? 'relative col-span-3 min-h-0 w-full overflow-hidden' : 'relative h-full w-full overflow-hidden'}
+      <div className={clientesRow ? 'relative col-span-3 row-span-3 min-h-0 w-full overflow-hidden' : 'relative h-full w-full overflow-hidden'}
         data-design-exception={clientesRow ? 'floorplan-photo-ratio:anadir-fila-clientes-sin-ampliar-tarjeta' : undefined}>
         {/* Keep artwork and touch targets in the same expanded frame. Crop only the surrounding floor. */}
         <div className={clientesRow ? 'absolute inset-x-0 [container-type:size]' : 'relative h-full w-full'}
-          style={clientesRow ? {top: `${(1 - INDIVIDUALES_PHOTO_ZOOM) * 50}%`, height: `${INDIVIDUALES_PHOTO_ZOOM * 100}%`} : undefined}>
+          style={clientesRow ? {top: `${INDIVIDUALES_PHOTO_TOP * 100}%`, height: `${INDIVIDUALES_PHOTO_ZOOM * 100}%`} : undefined}>
         <img src={ZONE_IMAGES[zone]} alt="" aria-hidden="true" draggable={false}
           className={'pointer-events-none absolute inset-0 h-full w-full select-none ' + (clientesRow ? 'object-fill' : 'object-contain')}/>
         {editing && zone === 'individuales' && Array.from({length: INDIVIDUAL_SLOT_COUNT}, (_, slot) => {
@@ -142,7 +148,8 @@ function ZonePhoto({
         })}
         </div>
       </div>
-      {clientesRow && <div className="relative col-span-3 min-w-0 px-[var(--espacio-2)]">
+      {clientesRow && <div className={`${styles.floorplanButtonRow} relative col-span-3 row-start-4 flex min-h-0 min-w-0 items-center px-[var(--espacio-2)]`}
+        data-design-exception="tactil-compacto:el-boton-no-invade-la-fila-anterior-en-tarjetas-pequenas">
         {/* Continue the last band of floor without repeating any tabletop outlines. */}
         <span aria-hidden="true" data-element="clientes-floor" className="pointer-events-none absolute inset-0 bg-bottom bg-no-repeat"
           style={{backgroundImage: `url(${ZONE_IMAGES.individuales})`, backgroundSize: `100% ${100 / INDIVIDUALES_FLOOR_TAIL}%`}}/>

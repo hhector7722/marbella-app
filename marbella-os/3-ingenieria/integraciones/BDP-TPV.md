@@ -78,13 +78,13 @@ Si el esquema en el dashboard diverge, volver a exportar funciones/trigger con `
 
 ### Clientes de BDP y preparación en TPV1
 
-En el plano, Clientes está en la cuarta fila de la tarjeta de mesas
-individuales (1–9). El botón ocupa sus tres columnas y usa el botón primario
-con el relieve y contorno de Calculadora rápida. La tarjeta conserva tamaño:
-el encuadre aprovecha el margen gris para separar las filas sin desalinear
-la foto de sus zonas táctiles. El suelo gris continúa detrás del botón sin
-una franja separada. El modal y la
-vista del iPad usan el mismo directorio y permiso de propietario.
+En el plano, Clientes ocupa la cuarta de cuatro filas equidistantes de la
+tarjeta de mesas individuales (1–9). Abarca las tres columnas, usa el relieve y
+contorno de Calculadora rápida y conserva el tamaño de la tarjeta y su suelo
+gris continuo. El modal y la vista del iPad renderizan el mismo panel, con
+buscador, tarjetas y fotos reales de los avisadores. Ambos usan el directorio
+real y el mismo permiso de propietario. El color y las miniaturas reflejan la
+cuenta y la nota de BDP, no si el avisador físico se ha devuelto.
 
 La preparación utiliza la cola serial existente y la autorización
 del propietario. Usa un avisador del 1 al 40, o ninguno. Para cada ficha activa

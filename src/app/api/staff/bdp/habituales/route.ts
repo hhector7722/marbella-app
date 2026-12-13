@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createClient as adminClient } from '@supabase/supabase-js'
 import { bdpCustomerTable, bdpDirectoryFresh, canPrepareDirectoryCustomer, parseBdpCustomerDirectory } from '@/lib/staff/bdp-customer-directory'
+import { readBdpClientTableObservations } from '@/lib/staff/bdp-client-panel-observations'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
 import { createClient } from '@/utils/supabase/server'
 import { habitualDesktopReady, habitualProductionEnabled, habitualRequestKey, parseHabitualPreparation } from '@/lib/staff/bdp-habitual-pilot'
@@ -50,13 +51,15 @@ export async function GET(req: Request) {
       const job = pilotJob(result.data as Job | null)
       return job ? reply({job}) : reply({error:'Solicitud no encontrada'},404)
     }
-    const [result, directory] = await Promise.all([
+    const [result, directory, sala] = await Promise.all([
       db.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle(),
       db.from('bdp_customer_directory').select('captured_at,clients').eq('id',true).maybeSingle(),
+      db.from('estado_sala').select('radiografia_completa,ultima_actualizacion').eq('id',1).maybeSingle(),
     ])
     if (result.error || directory.error) throw Error('BDP unavailable')
     return reply({enabled:true,ready:habitualDesktopReady(result.data,Date.now()),
-      capturedAt:directory.data?.captured_at,clients:parseBdpCustomerDirectory(directory.data?.clients)})
+      capturedAt:directory.data?.captured_at,clients:parseBdpCustomerDirectory(directory.data?.clients),
+      tables:sala.error || !sala.data?.ultima_actualizacion ? null : readBdpClientTableObservations(sala.data.radiografia_completa)})
   } catch {
     return reply({error:'No se pudo consultar TPV1'},503)
   }
