@@ -40,9 +40,6 @@
   padding-block: 12px 10px;
 }
 .customer {
-  --sheen: #3b5f82;
-  --shade: #1b3c5e;
-  --base: #132d49;
   --rim: #98c2e34a;
   display: flex;
   width: 100%;
@@ -55,15 +52,16 @@
   text-align: left;
   border: 1px solid var(--rim);
   border-radius: 13px;
-  background:
-    repeating-linear-gradient(124deg, #ffffff06 0 1px, transparent 1px 5px),
-    radial-gradient(ellipse at 13% -30%, #bbddef45, transparent 63%),
-    linear-gradient(153deg, var(--sheen), var(--shade) 47%, var(--base));
+  /* Final demo finish: the smooth hovered surface is the resting style, too. */
+  background: #ffffff27;
   filter: brightness(1.11);
   box-shadow: inset 0 1px 0 #ffffff46, inset 0 -2px 3px #01081759, 0 3px 0 #021731, 0 8px 13px #0000003b;
   touch-action: manipulation;
 }
-.customer[data-open='true'] { --sheen: #3d8066; --shade: #245e48; --base: #153e32; --rim: #a9dfbf70; }
+.customer[data-open='true'] {
+  --rim: #a9dfbf70;
+  background: #206d53;
+}
 .customer:not(:disabled):active { transform: translateY(2px); box-shadow: inset 0 1px 0 #ffffff3a, 0 1px 0 #021731, 0 3px 7px #00000035; }
 .customer:disabled { opacity: .48; cursor: not-allowed; }
 .customerName {
@@ -74,7 +72,7 @@
   letter-spacing: -.026em;
   text-shadow: 0 1px 1px #0004;
 }
-.pagination { justify-content: center; }
+.pagination { justify-content: space-between; }
 .pagers {
   display: grid;
   grid-template-columns: repeat(10, minmax(0, 1fr));
