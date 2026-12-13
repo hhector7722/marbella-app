@@ -10,7 +10,7 @@
   margin-inline: auto;
 }
 .page {
-  background: radial-gradient(ellipse at top, #153c65 0%, #06264c 50%, #031a39 100%);
+  background: var(--ventas-home-main);
 }
 .bar, .heading, .pagination {
   display: flex;
@@ -40,6 +40,9 @@
   padding-block: 12px 10px;
 }
 .customer {
+  --sheen: #3b5f82;
+  --shade: #1b3c5e;
+  --base: #132d49;
   --rim: #98c2e34a;
   display: flex;
   width: 100%;
@@ -52,12 +55,15 @@
   text-align: left;
   border: 1px solid var(--rim);
   border-radius: 13px;
-  background: #ffffff27;
+  background:
+    repeating-linear-gradient(124deg, #ffffff06 0 1px, transparent 1px 5px),
+    radial-gradient(ellipse at 13% -30%, #bbddef45, transparent 63%),
+    linear-gradient(153deg, var(--sheen), var(--shade) 47%, var(--base));
   filter: brightness(1.11);
   box-shadow: inset 0 1px 0 #ffffff46, inset 0 -2px 3px #01081759, 0 3px 0 #021731, 0 8px 13px #0000003b;
   touch-action: manipulation;
 }
-.customer[data-open='true'] { background: #206d53; --rim: #a9dfbf70; }
+.customer[data-open='true'] { --sheen: #3d8066; --shade: #245e48; --base: #153e32; --rim: #a9dfbf70; }
 .customer:not(:disabled):active { transform: translateY(2px); box-shadow: inset 0 1px 0 #ffffff3a, 0 1px 0 #021731, 0 3px 7px #00000035; }
 .customer:disabled { opacity: .48; cursor: not-allowed; }
 .customerName {
@@ -106,23 +112,41 @@
   display: grid;
   place-items: center;
   transform: translate(-50%, -50%);
-  width: 60%;
+  width: 37%;
   aspect-ratio: 1;
   border-radius: 50%;
   color: #161417;
   background: #fff;
   line-height: 1;
-  font-size: 26cqw;
+  font-size: 18.5cqw;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .mini { width: 32px; flex: 0 0 32px; }
-.mini .pagerNumber { width: 55%; }
+
 @container (max-width: 740px) { .pagers { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @container (max-width: 570px) {
   .customers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pagers { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .pagerArt:not(.mini) { width: min(97%, 64px); }
+}
+
+
+/* Restore the original preview's 48px translucent navigation buttons. */
+.panel :is([data-instance='bdp-clientes-anterior'],[data-instance='bdp-clientes-siguiente'],[data-instance='bdp-clientes-volver'],[data-instance='bdp-clientes-sin-avisador']) {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff12;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+}
+.panel :is([data-instance='bdp-clientes-anterior'],[data-instance='bdp-clientes-siguiente'],[data-instance='bdp-clientes-volver'],[data-instance='bdp-clientes-sin-avisador'])::before {
+  display: none;
+}
+.panel :is([data-instance='bdp-clientes-anterior'],[data-instance='bdp-clientes-siguiente'],[data-instance='bdp-clientes-volver'],[data-instance='bdp-clientes-sin-avisador']):hover:not(:disabled) {
+  background: #ffffff27;
 }
 
 /* Never overlap the preceding table row in a short floorplan card. */
