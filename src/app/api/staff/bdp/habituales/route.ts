@@ -3,14 +3,14 @@ import { NextResponse } from 'next/server'
 import { createClient as adminClient } from '@supabase/supabase-js'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
 import { createClient } from '@/utils/supabase/server'
-import { HABITUAL_TABLE, habitualDesktopReady, habitualRequestKey, parseHabitualPreparation } from '@/lib/staff/bdp-habitual-pilot'
+import { HABITUAL_TABLE, habitualDesktopReady, habitualProductionEnabled, habitualRequestKey, parseHabitualPreparation } from '@/lib/staff/bdp-habitual-pilot'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 const fields = 'id,status,table_number,result,items'
 const reply = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
-const active = () => process.env.BDP_HABITUALES_PILOT === '1'
+const active = () => habitualProductionEnabled(process.env.BDP_HABITUALES_PILOT, process.env.VERCEL_ENV)
 
 async function access() {
   const { user, owner, reason } = await resolveBdpAccess(await createClient())
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
   try {
     const user = await access()
     if (!user) return reply({error:'No autorizado'},403)
-    if (!active()) return reply({error:'Piloto no habilitado'},503)
+    if (!active()) return reply({error:'Piloto no habilitado', notQueued:true},503)
     const parsed = parseHabitualPreparation(await req.json().catch(() => null))
     if (!parsed) return reply({error:'Cliente o avisador no válido'},400)
     const db = database()
@@ -78,7 +78,7 @@ export async function POST(req: Request) {
     }
     const state = await db.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle()
     if (state.error) throw state.error
-    if (!habitualDesktopReady(state.data,Date.now())) return reply({error:'TPV1 no tiene habilitada esta conexión'},503)
+    if (!habitualDesktopReady(state.data,Date.now())) return reply({error:'TPV1 no tiene habilitada esta conexión', notQueued:true},503)
     const result = await db.from('bdp_handy_jobs').insert({
       table_number:HABITUAL_TABLE, request_key:parsed.requestKey, created_by:user.id, items:[{...payload,requestHash}],
     }).select(fields).single()

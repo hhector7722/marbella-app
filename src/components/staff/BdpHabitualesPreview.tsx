@@ -182,11 +182,13 @@ function BdpHabitualesPiloto() {
     setMessage('Preparando TPV1. Si BDP muestra un aviso, revísalo en caja.')
     try {
       const r = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,client:'albert',pager})})
-      if (!r.ok && r.status < 500) {
-        const {error} = await r.json()
-        setPendingKey(null)
-        setMessage(error || 'No se pudo preparar la cuenta.')
-        return
+      if (!r.ok) {
+        const body = await r.json().catch(() => null)
+        if (r.status < 500 || body?.notQueued === true) {
+          setPendingKey(null)
+          setMessage(body?.error || 'No se pudo preparar la cuenta.')
+          return
+        }
       }
       await check(key)
     } catch {

@@ -1,5 +1,8 @@
 export const HABITUAL_CAPABILITY = '[habitual-desktop-v1]'
 export const HABITUAL_TABLE = 150
+export function habitualProductionEnabled(flag: string | undefined, target: string | undefined) {
+  return flag === '1' || (flag === undefined && target === 'production')
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 export function habitualRequestKey(value: unknown): value is string {
