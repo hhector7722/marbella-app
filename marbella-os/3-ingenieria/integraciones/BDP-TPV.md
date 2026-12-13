@@ -82,7 +82,9 @@ En el plano, Clientes ocupa la cuarta de cuatro filas equidistantes de la
 tarjeta de mesas individuales (1–9). Abarca las tres columnas, usa el relieve y
 contorno de Calculadora rápida y conserva el tamaño de la tarjeta y su suelo
 gris continuo. El modal y la vista del iPad renderizan el mismo panel, con
-buscador, tarjetas y fotos reales de los avisadores. Las tarjetas y la
+buscador, tarjetas y fotos reales de los avisadores. Las tarjetas conservan
+el acabado liso de la demo final al pasar el cursor: azul translúcido o verde,
+con relieve en el borde y sin trama diagonal, también en reposo. Las tarjetas y la
 cabecera de selección muestran el primer nombre; el buscador y el nombre
 accesible conservan el nombre completo. Los avisadores mantienen su foto con
 un círculo reducido. Listado y selector comparten el mismo fondo que Cuenta
