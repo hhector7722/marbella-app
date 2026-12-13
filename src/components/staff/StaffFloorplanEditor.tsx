@@ -16,8 +16,9 @@ import {
 import { saveStaffFloorplanAction } from '@/app/staff/mesas/actions'
 import { bdpTableStatus, type BdpTableOpenings, type BdpTableStatus } from '@/lib/staff/bdp-floorplan-status'
 import { BdpOrderView } from '@/components/staff/BdpOrderView'
+import { BdpHabitualesModal } from '@/components/staff/BdpHabitualesPreview'
 
-type Props = { record: FloorplanRecord; canEdit: boolean; canOperate: boolean; storageScope: string | null }
+type Props = { record: FloorplanRecord; canEdit: boolean; canOperate: boolean; canOpenClientes?: boolean; storageScope: string | null }
 
 // Diámetro máximo inscrito en cada tablero, medido en píxeles de la foto
 // original desde el centro de la mesa. No incluye sillas ni área táctil.
@@ -47,17 +48,19 @@ const TABLE_STATUS_LABELS: Record<BdpTableStatus, string> = {
   unknown: 'Estado de BDP no disponible',
 }
 
-function TableMarker({ table, status = 'unknown' }: { table: FloorplanTable; status?: BdpTableStatus }) {
+function TableMarker({ table, status = 'unknown', compact = false }: { table: FloorplanTable; status?: BdpTableStatus; compact?: boolean }) {
   const tabletop = table.zone === 'individuales' ? 246 : TABLETOP_DIAMETER[table.id]
   // Las secciones superior e inferior derecha necesitan más espacio visual.
   const markerScale = table.zone === 'alargadas' || table.zone === 'individuales' ? 0.65 : 1
   const relativeDiameter = tabletop ? tabletop / PHOTO_WIDTH[table.zone] * 100 * markerScale : 0
   // Un píxel libre a cada lado del diámetro calculado, sin máximo fijo.
-  const diameter = `max(0px, calc(${relativeDiameter}cqw - 2px))`
+  const naturalDiameter = `max(0px, calc(${relativeDiameter}cqw - 2px))`
+  const diameter = compact ? `min(${naturalDiameter}, ${table.height * 0.88}cqh)` : naturalDiameter
   const digits = table.number === null ? 1 : String(table.number).length
   // El texto deja aire también dentro del contorno blanco de 1 px.
   const fontRatio = digits >= 4 ? 0.26 : digits === 3 ? 0.34 : 0.5
-  const fontSize = `max(0px, calc(${relativeDiameter * fontRatio}cqw - ${4 * fontRatio}px))`
+  const naturalFontSize = `max(0px, calc(${relativeDiameter * fontRatio}cqw - ${4 * fontRatio}px))`
+  const fontSize = compact ? `min(${naturalFontSize}, ${table.height * 0.80 * fontRatio}cqh)` : naturalFontSize
   return (
     <span aria-hidden="true" className="pointer-events-none box-border flex shrink-0 items-center justify-center rounded-full tabular-nums leading-none" style={{
       width: diameter, height: diameter, border: '1px solid var(--color-texto-invertido)',
@@ -83,7 +86,7 @@ const ZONE_ASPECT: Record<FloorplanZone, string> = {
 }
 
 function ZonePhoto({
-  zone, layout, editing, selectedId, onSelect, onEmptySlot, openings, now,
+  zone, layout, editing, selectedId, onSelect, onEmptySlot, openings, now, onOpenClientes,
 }: {
   zone: FloorplanZone
   layout: FloorplanLayout
@@ -91,14 +94,20 @@ function ZonePhoto({
   selectedId: string | null
   onSelect: (table: FloorplanTable) => void
   onEmptySlot?: (slot: number) => void
+  onOpenClientes?: () => void
   openings: BdpTableOpenings | null
   now: number
 }) {
   const tables = layout.tables.filter((t) => t.zone === zone)
+  const clientesRow = !editing && zone === 'individuales' && !!onOpenClientes
   return (
-    <section aria-label={ZONE_LABELS[zone]} className="relative w-full min-h-0 min-w-0 overflow-hidden rounded-[14px] bg-[#85888a]" style={{aspectRatio: ZONE_ASPECT[zone], containerType: 'inline-size'}}>
-      <div className="relative h-full w-full overflow-hidden">
-        <img src={ZONE_IMAGES[zone]} alt="" aria-hidden="true" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain"/>
+    <section aria-label={ZONE_LABELS[zone]}
+      className={'relative w-full min-h-0 min-w-0 overflow-hidden rounded-[14px] bg-[#85888a]' + (clientesRow ? ' grid grid-cols-3 grid-rows-[minmax(0,1fr)_var(--tactil-minimo)]' : '')}
+      style={{aspectRatio: ZONE_ASPECT[zone], containerType: 'inline-size'}}>
+      <div className={clientesRow ? 'relative col-span-3 min-h-0 w-full overflow-hidden [container-type:size]' : 'relative h-full w-full overflow-hidden'}
+        data-design-exception={clientesRow ? 'floorplan-photo-ratio:anadir-fila-clientes-sin-ampliar-tarjeta' : undefined}>
+        <img src={ZONE_IMAGES[zone]} alt="" aria-hidden="true" draggable={false}
+          className={'pointer-events-none absolute inset-0 h-full w-full select-none ' + (clientesRow ? 'object-fill' : 'object-contain')}/>
         {editing && zone === 'individuales' && Array.from({length: INDIVIDUAL_SLOT_COUNT}, (_, slot) => {
           const t = fixedIndividualTable(slot, null)
           if (tables.some(item => item.id === t.id)) return null
@@ -121,16 +130,20 @@ function ZonePhoto({
                 width: table.width + '%', height: table.height + '%',
               }}
             >
-              {(editing || table.number !== null) && <TableMarker table={table} status={status}/>}
+              {(editing || table.number !== null) && <TableMarker table={table} status={status} compact={clientesRow}/>}
             </button>
           )
         })}
       </div>
+      {clientesRow && <div className="col-span-3 min-w-0 px-[var(--espacio-2)] bg-[var(--color-envolvente-bajo)]">
+        <Button type="button" variant="primary" layout="fill" instance="bdp-floorplan-clientes" onClick={onOpenClientes}>Clientes</Button>
+      </div>}
     </section>
   )
 }
 
-export function StaffFloorplanEditor({ record, canEdit, canOperate, storageScope }: Props) {
+export function StaffFloorplanEditor({ record, canEdit, canOperate, canOpenClientes = false, storageScope }: Props) {
+  const [clientesOpen, setClientesOpen] = useState(false)
   const [layout, setLayout] = useState<FloorplanLayout>(() =>
     alignFloorplanToPhotos(record.draft ?? record.published ?? initialFloorplanLayout()))
   const [published, setPublished] = useState<FloorplanLayout|null>(() => record.published ? alignFloorplanToPhotos(record.published) : null)
@@ -418,7 +431,8 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, storageScope
             <ZonePhoto zone="terraza" layout={displayed} openings={room.openings} now={room.now} editing={editing} selectedId={selectedId} onSelect={choose}/>
             <div className="grid min-h-0 grid-cols-2 items-center gap-2">
               <ZonePhoto zone="interior" layout={displayed} openings={room.openings} now={room.now} editing={editing} selectedId={selectedId} onSelect={choose}/>
-              <ZonePhoto zone="individuales" layout={displayed} openings={room.openings} now={room.now} editing={editing} selectedId={selectedId} onSelect={choose} onEmptySlot={addIndividual}/>
+              <ZonePhoto zone="individuales" layout={displayed} openings={room.openings} now={room.now} editing={editing} selectedId={selectedId} onSelect={choose} onEmptySlot={addIndividual}
+                onOpenClientes={canOpenClientes ? () => setClientesOpen(true) : undefined}/>
             </div>
           </div>
         </div>
@@ -465,6 +479,7 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, storageScope
         )}
       </footer>}
       </>}
+      {canOpenClientes && <BdpHabitualesModal open={clientesOpen} onClose={() => setClientesOpen(false)}/>}
       <SalesPreviewModal preview={salesPreview} onClose={()=>setSalesPreview(null)} salesOnly bdpSales/>
     </main>
   )

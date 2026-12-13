@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { StaffFloorplanEditor } from '@/components/staff/StaffFloorplanEditor'
+import { habitualProductionEnabled } from '@/lib/staff/bdp-habitual-pilot'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import type { FloorplanRecord } from '@/lib/staff/floorplan'
@@ -44,6 +45,7 @@ export default async function StaffMesasPage() {
       record={record as unknown as FloorplanRecord}
       canEdit={canEdit}
       canOperate={access.reason===null}
+      canOpenClientes={access.owner && habitualProductionEnabled(process.env.BDP_HABITUALES_PILOT, process.env.VERCEL_ENV)}
       storageScope={canEdit ? null : access.user.id}
     />
   )

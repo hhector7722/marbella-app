@@ -141,12 +141,14 @@ export function BdpHabitualesPreview({ pantallaCompleta = false }: { pantallaCom
 }
 
 export function BdpHabitualesModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return <Modal open={open} onClose={onClose} title="Clientes" instance="bdp-clientes" scheme="dark" variant="work">
-    <BdpHabitualesPreview />
+  const [started, setStarted] = useState(open)
+  useEffect(() => { if (open) setStarted(true) }, [open])
+  return <Modal open={open} onClose={onClose} title="Clientes" instance="bdp-clientes" scheme="dark" variant="work" keepMounted={started}>
+    {started && <BdpHabitualesPiloto active={open} />}
   </Modal>
 }
 
-function BdpHabitualesPiloto() {
+function BdpHabitualesPiloto({ active = true }: { active?: boolean }) {
   const [picked, setPicked] = useState<BdpCustomerDirectoryEntry | null>(null)
   const [directory, setDirectory] = useState<BdpCustomerDirectoryEntry[] | null>(null)
   const [directoryStatus, setDirectoryStatus] = useState<'loading'|'ready'|'unavailable'>('loading')
@@ -156,6 +158,7 @@ function BdpHabitualesPiloto() {
   const [pendingKey, setPendingKey] = useState<string | null>(null)
   const endpoint = '/api/staff/bdp/habituales'
   useEffect(() => {
+    if (!active) return
     const signaler = new AbortController()
     async function refresh() {
       try {
@@ -175,7 +178,7 @@ function BdpHabitualesPiloto() {
     void refresh()
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 60_000)
     return () => {signaler.abort();window.clearInterval(timer)}
-  }, [endpoint])
+  }, [active, endpoint])
   const filtered = (directory ?? []).filter(({name,code}) =>
     normalizarBusqueda(name).includes(normalizarBusqueda(query)) || String(code).includes(query.trim()))
 
