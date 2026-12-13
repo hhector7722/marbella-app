@@ -278,6 +278,7 @@
    desglose, el aro y la sombra dan el volumen del botón del pie. */
 [data-component='QuickCashToolsFabs'] [data-component='Button'][data-variant='secondary']::before,
 [data-component='QuickCashToolsFabs'] [data-component='Button'][data-variant='primary']::before,
+[data-component='Button'][data-instance='bdp-floorplan-clientes']::before,
 [data-component='QuickCashToolsPanel'] [data-component='Button'][data-instance='quick-breakdown-new']::before,
 [data-element='purchase-scan-action'] [data-component='Button'][data-instance='scanner-escanear']::before {
   box-shadow:
