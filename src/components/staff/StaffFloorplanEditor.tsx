@@ -55,12 +55,12 @@ function TableMarker({ table, status = 'unknown', compact = false }: { table: Fl
   const relativeDiameter = tabletop ? tabletop / PHOTO_WIDTH[table.zone] * 100 * markerScale : 0
   // Un píxel libre a cada lado del diámetro calculado, sin máximo fijo.
   const naturalDiameter = `max(0px, calc(${relativeDiameter}cqw - 2px))`
-  const diameter = compact ? `min(${naturalDiameter}, ${table.height * 0.88}cqh)` : naturalDiameter
+  const diameter = compact ? `min(${naturalDiameter}, ${table.height * 0.88 / INDIVIDUALES_PHOTO_ZOOM}cqh)` : naturalDiameter
   const digits = table.number === null ? 1 : String(table.number).length
   // El texto deja aire también dentro del contorno blanco de 1 px.
   const fontRatio = digits >= 4 ? 0.26 : digits === 3 ? 0.34 : 0.5
   const naturalFontSize = `max(0px, calc(${relativeDiameter * fontRatio}cqw - ${4 * fontRatio}px))`
-  const fontSize = compact ? `min(${naturalFontSize}, ${table.height * 0.80 * fontRatio}cqh)` : naturalFontSize
+  const fontSize = compact ? `min(${naturalFontSize}, ${table.height * 0.80 * fontRatio / INDIVIDUALES_PHOTO_ZOOM}cqh)` : naturalFontSize
   return (
     <span aria-hidden="true" className="pointer-events-none box-border flex shrink-0 items-center justify-center rounded-full tabular-nums leading-none" style={{
       width: diameter, height: diameter, border: '1px solid var(--color-texto-invertido)',
@@ -78,6 +78,9 @@ const ZONE_IMAGES: Record<FloorplanZone, string> = {
 }
 
 // Keep the artwork and interactive coordinates in the same intrinsic frame.
+const INDIVIDUALES_PHOTO_ZOOM = 1.16
+const INDIVIDUALES_FLOOR_TAIL = (1 - 1 / INDIVIDUALES_PHOTO_ZOOM) / 2
+
 const ZONE_ASPECT: Record<FloorplanZone, string> = {
   alargadas: '1536 / 762',
   terraza: '1536 / 780',
@@ -104,8 +107,11 @@ function ZonePhoto({
     <section aria-label={ZONE_LABELS[zone]}
       className={'relative w-full min-h-0 min-w-0 overflow-hidden rounded-[14px] bg-[#85888a]' + (clientesRow ? ' grid grid-cols-3 grid-rows-[minmax(0,1fr)_var(--tactil-minimo)]' : '')}
       style={{aspectRatio: ZONE_ASPECT[zone], containerType: 'inline-size'}}>
-      <div className={clientesRow ? 'relative col-span-3 min-h-0 w-full overflow-hidden [container-type:size]' : 'relative h-full w-full overflow-hidden'}
+      <div className={clientesRow ? 'relative col-span-3 min-h-0 w-full overflow-hidden' : 'relative h-full w-full overflow-hidden'}
         data-design-exception={clientesRow ? 'floorplan-photo-ratio:anadir-fila-clientes-sin-ampliar-tarjeta' : undefined}>
+        {/* Keep artwork and touch targets in the same expanded frame. Crop only the surrounding floor. */}
+        <div className={clientesRow ? 'absolute inset-x-0 [container-type:size]' : 'relative h-full w-full'}
+          style={clientesRow ? {top: `${(1 - INDIVIDUALES_PHOTO_ZOOM) * 50}%`, height: `${INDIVIDUALES_PHOTO_ZOOM * 100}%`} : undefined}>
         <img src={ZONE_IMAGES[zone]} alt="" aria-hidden="true" draggable={false}
           className={'pointer-events-none absolute inset-0 h-full w-full select-none ' + (clientesRow ? 'object-fill' : 'object-contain')}/>
         {editing && zone === 'individuales' && Array.from({length: INDIVIDUAL_SLOT_COUNT}, (_, slot) => {
@@ -134,8 +140,12 @@ function ZonePhoto({
             </button>
           )
         })}
+        </div>
       </div>
-      {clientesRow && <div className="col-span-3 min-w-0 px-[var(--espacio-2)] bg-[var(--color-envolvente-bajo)]">
+      {clientesRow && <div className="relative col-span-3 min-w-0 px-[var(--espacio-2)]">
+        {/* Continue the last band of floor without repeating any tabletop outlines. */}
+        <span aria-hidden="true" data-element="clientes-floor" className="pointer-events-none absolute inset-0 bg-bottom bg-no-repeat"
+          style={{backgroundImage: `url(${ZONE_IMAGES.individuales})`, backgroundSize: `100% ${100 / INDIVIDUALES_FLOOR_TAIL}%`}}/>
         <Button type="button" variant="primary" layout="fill" instance="bdp-floorplan-clientes" onClick={onOpenClientes}>Clientes</Button>
       </div>}
     </section>

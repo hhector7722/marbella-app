@@ -81,8 +81,10 @@ Si el esquema en el dashboard diverge, volver a exportar funciones/trigger con `
 En el plano, Clientes está en la cuarta fila de la tarjeta de mesas
 individuales (1–9). El botón ocupa sus tres columnas y usa el botón primario
 con el relieve y contorno de Calculadora rápida. La tarjeta conserva tamaño:
-en servicio se compacta la foto con sus zonas táctiles arriba. El modal y
-la vista del iPad usan el mismo directorio y permiso de propietario.
+el encuadre aprovecha el margen gris para separar las filas sin desalinear
+la foto de sus zonas táctiles. El suelo gris continúa detrás del botón sin
+una franja separada. El modal y la
+vista del iPad usan el mismo directorio y permiso de propietario.
 
 La preparación utiliza la cola serial existente y la autorización
 del propietario. Usa un avisador del 1 al 40, o ninguno. Para cada ficha activa
