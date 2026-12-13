@@ -135,7 +135,10 @@ function ZonePhoto({
           )
         })}
       </div>
-      {clientesRow && <div className="col-span-3 min-w-0 px-[var(--espacio-2)] bg-[var(--color-envolvente-bajo)]">
+      {clientesRow && <div className="relative col-span-3 min-w-0 px-[var(--espacio-2)]">
+        {/* Continue the last band of floor without repeating any tabletop outlines. */}
+        <span aria-hidden="true" data-element="clientes-floor" className="pointer-events-none absolute inset-0 bg-bottom bg-no-repeat"
+          style={{backgroundImage: `url(${ZONE_IMAGES.individuales})`, backgroundSize: '100% 1250%', transform: 'scaleY(-1)'}}/>
         <Button type="button" variant="primary" layout="fill" instance="bdp-floorplan-clientes" onClick={onOpenClientes}>Clientes</Button>
       </div>}
     </section>
