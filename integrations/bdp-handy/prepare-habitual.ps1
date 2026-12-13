@@ -97,6 +97,30 @@ function Empty-OrderGrid {
 function Pending-Balance-Pattern([string]$name) {
   '^EL CLIENTE '+[regex]::Escape($name)+' TIENE (?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+),[0-9]{2} \u20AC PENDIENTES EN DOCUMENTOS DEL TPV\.$'
 }
+function Is-ApprovedPriceNotice([string]$message,[string[]]$approved) {
+  # Only exact full messages locally verified on this BDP installation.
+  if($approved -cnotcontains $message){return $false}
+  if($message -notmatch '\b(?:tarifa|precio|preu)\b'){return $false}
+  if($message -match '^[\s]*$|[?\u00BF\r\n]|\b(?:confirm\w*|seleccion\w*|elij\w*|escog\w*|cambi\w*|modific\w*|recalcul\w*|dese\w*|cobr\w*|pag\w*|autoriz\w*|override)\b'){
+    return $false
+  }
+  return $true
+}
+function Read-ApprovedPriceNotices {
+  # Empty by default. Populate at TPV1 only after observing the exact notice.
+  if([string]::IsNullOrWhiteSpace($env:BDP_HABITUAL_PRICE_NOTICES_JSON)){return @()}
+  try {
+    $json=$env:BDP_HABITUAL_PRICE_NOTICES_JSON.Trim()
+    if(!$json.StartsWith('[') -or !$json.EndsWith(']')){return @()}
+    $parsed=ConvertFrom-Json -InputObject $json -ErrorAction Stop
+    $values=@($parsed | Where-Object { $null -ne $_ })
+    if($values.Count -gt 12){return @()}
+    foreach($value in $values){
+      if($value -isnot [string] -or $value.Length -gt 250){return @()}
+    }
+    return $values
+  } catch {return @()}
+}
 function Prepare {
   $p=@(Get-Process TpvNet -ErrorAction Stop | Where-Object {$_.SessionId -eq (Get-Process -Id $PID).SessionId})
   if($p.Count -ne 1){throw 'session'}
@@ -133,24 +157,43 @@ function Prepare {
     Click-Control $customer $card
     Start-Sleep -Milliseconds 650
     $state=Front
-    if($state.Current.Name.Trim() -like '*A T E N C I ? N*'){
-      # Acknowledge only BDP's informational balance notice for the selected customer.
-      # Never approve an action, dismiss another warning, or change a balance.
-      $notice=Pending-Balance-Pattern $CustomerName
+    $approvedPrices=@(Read-ApprovedPriceNotices)
+    $accepted=@()
+    # BDP can show balance and pricing notices consecutively. Never acknowledge
+    # a duplicate, a choice, or a dialog outside this table/customer selection.
+    for($i=0;$i -lt 3;$i++) {
+      if($state.Current.Name.Trim() -notlike '*A T E N C I ? N*'){break}
       $scope=[Windows.Automation.TreeScope]::Descendants
       $condition=[Windows.Automation.Condition]::TrueCondition
-      $noticeNodes=@($state.FindAll($scope,$condition) | Where-Object {
-        !$_.Current.IsOffscreen -and $_.Current.Name.Trim() -match $notice
+      $nodes=@($state.FindAll($scope,$condition) | Where-Object {!$_.Current.IsOffscreen})
+      $balancePattern=Pending-Balance-Pattern $CustomerName
+      $noticeNodes=@($nodes | Where-Object {
+        $_.Current.Name.Trim() -match $balancePattern -or
+          (Is-ApprovedPriceNotice ($_.Current.Name.Trim()) $approvedPrices)
       })
-      if($noticeNodes.Count -eq 1) {
-        $sales=@($ae::RootElement.FindAll($scope,$condition) | Where-Object {
-          $_.Current.ProcessId -eq $script:PosId -and $_.Current.Name.Trim() -like 'Tpv T*ctil'
+      if($noticeNodes.Count -ne 1){break}
+      $message=$noticeNodes[0].Current.Name.Trim()
+      if($accepted -ccontains $message){break}
+      if($message -notmatch $balancePattern) {
+        # The price dialog may have only the one enabled acknowledgement;
+        # any additional visible button, input, or choice blocks automation.
+        $extra=@($nodes | Where-Object {
+          $c=$_.Current
+          ($c.ControlType.ProgrammaticName -match '\.(Button|Edit|ComboBox|CheckBox|RadioButton|List|Spinner)$' -and
+             $c.Name -cne 'Aceptar') -or
+          ($c.Name.Trim() -match '^(S[\u00EDi]|No|Cancelar|Aplicar|Cambiar|Elegir|Continuar|Guardar)$')
         })
-        if($sales.Count -ne 1 -or (Table-Number $sales[0]) -ne [string]$Table){throw 'table behind notice'}
-        $ack=Find-Node $state {param($c) $c.Name -ceq 'Aceptar' -and $c.IsEnabled}
-        Click-Control $state $ack
-        $state=Front
+        if($extra.Count -ne 0){break}
       }
+      $sales=@($ae::RootElement.FindAll($scope,$condition) | Where-Object {
+        $_.Current.ProcessId -eq $script:PosId -and $_.Current.Name.Trim() -like 'Tpv T*ctil'
+      })
+      if($sales.Count -ne 1 -or (Table-Number $sales[0]) -ne [string]$Table){throw 'table behind notice'}
+      $ack=Find-Node $state {param($c) $c.Name -ceq 'Aceptar' -and $c.IsEnabled}
+      Click-Control $state $ack
+      $accepted+=@($message)
+      Start-Sleep -Milliseconds 350
+      $state=Front
     }
     if($state.Current.Name.Trim() -notlike 'Tpv T*ctil'){
       # All other dialogs remain for the operator.
