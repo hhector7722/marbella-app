@@ -8,7 +8,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { Notice } from '@/components/ui/Notice'
 import { bdpCustomerTable, canPrepareDirectoryCustomer, parseBdpCustomerDirectory, type BdpCustomerDirectoryEntry } from '@/lib/staff/bdp-customer-directory'
 import type { BdpClientTableObservations } from '@/lib/staff/bdp-client-panel-observations'
-import { AVISADORES, normalizarBusqueda } from '@/lib/staff/bdp-habituales-preview'
+import { AVISADORES, nombreVisibleCliente, normalizarBusqueda } from '@/lib/staff/bdp-habituales-preview'
 import styles from './BdpHabituales.module.css'
 
 const PAGE_SIZE = 12
@@ -23,7 +23,7 @@ function Avisador({ number, mini = false }: { number: number; mini?: boolean }) 
 export function BdpHabitualesModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [started, setStarted] = useState(open)
   useEffect(() => { if (open) setStarted(true) }, [open])
-  return <Modal open={open} onClose={onClose} title="Clientes" instance="bdp-clientes" scheme="dark" variant="work" keepMounted={started}>
+  return <Modal open={open} onClose={onClose} title="Clientes" instance="bdp-clientes" scheme="dark" variant="work" hideHeaderDivider keepMounted={started}>
     {started && <BdpClientesPanel active={open} inModal />}
   </Modal>
 }
@@ -154,9 +154,9 @@ export function BdpClientesPanel({ active = true, inModal = false }: { active?: 
             return <li key={entry.code} className="min-w-0">
               <button type="button" className={styles.customer} data-open={info?.open || undefined}
                 data-design-exception="native-business-button:tarjeta-del-panel-clientes-con-miniatura"
-                aria-label={label} disabled={!usable || locked} title={detail || undefined}
+                aria-label={label} disabled={!usable || locked} title={label}
                 onClick={() => { setPicked(entry); setMessage('') }}>
-                <span className={styles.customerName}>{entry.name}</span>
+                <span className={styles.customerName}>{nombreVisibleCliente(entry.name, entry.code)}</span>
                 {info?.pager != null && <Avisador number={info.pager} mini />}
               </button>
             </li>
@@ -173,7 +173,7 @@ export function BdpClientesPanel({ active = true, inModal = false }: { active?: 
     </> : <section aria-label="Elegir un avisador">
       <div className={styles.bar}>
         <div className={styles.heading}>
-          <h2>{picked.name}</h2>
+          <h2 title={picked.name}>{nombreVisibleCliente(picked.name, picked.code)}</h2>
           <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={locked}
             onClick={() => void prepare(null)}>{pickedPager ? 'Liberar ' + pickedPager : 'Sin avisador'}</Button>
         </div>
@@ -193,8 +193,8 @@ export function BdpClientesPanel({ active = true, inModal = false }: { active?: 
     </section>}
     <ConfirmModal open={active && !!confirm} onClose={() => setConfirm(null)} instance="bdp-clientes-confirmar-avisador"
       parentInstance={inModal ? 'bdp-clientes' : undefined} scheme="dark" confirmVariant="primary" confirmLabel="Confirmar"
-      title={confirm?.other ? 'Avisador ' + confirm.pager + ' anotado en ' + confirm.other + '.' :
-        picked?.name + ' tiene el avisador ' + confirm?.current + ' anotado.'}
+      title={confirm?.other ? 'Avisador ' + confirm.pager + ' anotado en ' + nombreVisibleCliente(confirm.other) + '.' :
+        picked ? nombreVisibleCliente(picked.name, picked.code) + ' tiene el avisador ' + confirm?.current + ' anotado.' : 'Confirmar avisador'}
       onConfirm={() => { const pager = confirm?.pager; setConfirm(null); if (pager) void prepare(pager) }}>
       <p>{confirm?.other ? 'Confirma que tienes el avisador físicamente antes de asignarlo.' :
         'Confirma para asignarle el avisador ' + confirm?.pager + '.'}</p>

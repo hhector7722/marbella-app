@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { asignarAvisador, AVISADORES, devolverAvisador, normalizarBusqueda } from './bdp-habituales-preview.ts'
+import { asignarAvisador, AVISADORES, devolverAvisador, nombreVisibleCliente, normalizarBusqueda } from './bdp-habituales-preview.ts'
 
 test('los 40 avisadores son seleccionables si están libres', () => {
   assert.equal(AVISADORES.length, 40)
@@ -32,4 +32,11 @@ test('Albert no puede reservar el 7 hasta devolver el 2', () => {
   assert.equal(asignarAvisador(desayuno, 7, 'Albert'), desayuno)
   const devuelto = devolverAvisador(desayuno, 2, 'Albert')
   assert.deepEqual(asignarAvisador(devuelto, 7, 'Albert'), {7: 'Albert'})
+})
+
+test('shows only first name without losing the searchable full name',()=>{
+  const nombre = '  Àlex   de la Torre  '
+  assert.equal(nombreVisibleCliente(nombre),'Àlex')
+  assert.ok(normalizarBusqueda(nombre).includes(normalizarBusqueda('Torre')))
+  assert.equal(nombreVisibleCliente('cliente de paso',999999),'cliente de paso')
 })

@@ -82,7 +82,11 @@ En el plano, Clientes ocupa la cuarta de cuatro filas equidistantes de la
 tarjeta de mesas individuales (1–9). Abarca las tres columnas, usa el relieve y
 contorno de Calculadora rápida y conserva el tamaño de la tarjeta y su suelo
 gris continuo. El modal y la vista del iPad renderizan el mismo panel, con
-buscador, tarjetas y fotos reales de los avisadores. Ambos usan el directorio
+buscador, tarjetas y fotos reales de los avisadores. Las tarjetas y la
+cabecera de selección muestran el primer nombre; el buscador y el nombre
+accesible conservan el nombre completo. Los avisadores mantienen su foto con
+un círculo reducido. Listado y selector comparten el mismo fondo que Cuenta
+BDP y los controles translúcidos de la demo. Ambos usan el directorio
 real y el mismo permiso de propietario. El color y las miniaturas reflejan la
 cuenta y la nota de BDP, no si el avisador físico se ha devuelto.
 
