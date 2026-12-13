@@ -94,6 +94,9 @@ function Empty-OrderGrid {
     return $true
   } finally {$g.Dispose();$bmp.Dispose()}
 }
+function Pending-Balance-Pattern([string]$name) {
+  '^EL CLIENTE '+[regex]::Escape($name)+' TIENE (?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+),[0-9]{2} \u20AC PENDIENTES EN DOCUMENTOS DEL TPV\.$'
+}
 function Prepare {
   $p=@(Get-Process TpvNet -ErrorAction Stop | Where-Object {$_.SessionId -eq (Get-Process -Id $PID).SessionId})
   if($p.Count -ne 1){throw 'session'}
@@ -130,8 +133,27 @@ function Prepare {
     Click-Control $customer $card
     Start-Sleep -Milliseconds 650
     $state=Front
+    if($state.Current.Name.Trim() -like '*A T E N C I ? N*'){
+      # Acknowledge only BDP's informational balance notice for the selected customer.
+      # Never approve an action, dismiss another warning, or change a balance.
+      $notice=Pending-Balance-Pattern $CustomerName
+      $scope=[Windows.Automation.TreeScope]::Descendants
+      $condition=[Windows.Automation.Condition]::TrueCondition
+      $noticeNodes=@($state.FindAll($scope,$condition) | Where-Object {
+        !$_.Current.IsOffscreen -and $_.Current.Name.Trim() -match $notice
+      })
+      if($noticeNodes.Count -eq 1) {
+        $sales=@($ae::RootElement.FindAll($scope,$condition) | Where-Object {
+          $_.Current.ProcessId -eq $script:PosId -and $_.Current.Name.Trim() -like 'Tpv T*ctil'
+        })
+        if($sales.Count -ne 1 -or (Table-Number $sales[0]) -ne [string]$Table){throw 'table behind notice'}
+        $ack=Find-Node $state {param($c) $c.Name -ceq 'Aceptar' -and $c.IsEnabled}
+        Click-Control $state $ack
+        $state=Front
+      }
+    }
     if($state.Current.Name.Trim() -notlike 'Tpv T*ctil'){
-      # Do not dismiss an account warning or any other BDP dialog on behalf of staff.
+      # All other dialogs remain for the operator.
       $script:pendingDialog=$true
       $until=[DateTime]::UtcNow.AddSeconds(25)
       do {
