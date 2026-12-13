@@ -1,6 +1,7 @@
 import { createPublicKey, verify } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { parseBdpCustomerDirectory } from '@/lib/staff/bdp-customer-directory'
 
 export const runtime='nodejs'
 export const dynamic='force-dynamic'
@@ -16,11 +17,22 @@ function authorized(req:Request,raw:string) {
 export async function POST(req:Request){
   try{
     const raw=await req.text()
-    if(raw.length>8000||!authorized(req,raw))return respond({error:'No autorizado'},401)
+    if(raw.length>110000||!authorized(req,raw))return respond({error:'No autorizado'},401)
     const body=JSON.parse(raw)
     const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY
     if(!url||!key)throw new Error('Backend unavailable')
     const db=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}})
+    if (body.action === 'customer-directory') {
+      const clients = parseBdpCustomerDirectory(body.clients)
+      if (!clients || Object.keys(body).sort().join(',') !== 'action,clients') return respond({error:'Directorio no válido'},400)
+      const capturedAt = new Date(Number(req.headers.get('x-handy-timestamp'))).toISOString()
+      const {data,error} = await db.from('bdp_customer_directory').update({clients,captured_at:capturedAt})
+        .eq('id',true).lt('captured_at',capturedAt).select('id').maybeSingle()
+      if (error) return respond({error:'No se pudo actualizar el directorio'},503)
+      if (!data) return respond({error:'Captura no aplicada'},409)
+      return respond({ok:true,count:clients.length})
+    }
+    if (raw.length > 8000) return respond({error:'Petición demasiado grande'},413)
     if(body.action==='poll'){
       if(typeof body.ready!=='boolean')return respond({error:'Estado inválido'},400)
       const {error}=await db.from('bdp_handy_agent_state').upsert({id:true,ready:body.ready,checked_at:new Date().toISOString(),detail:String(body.detail??'').slice(0,200)})

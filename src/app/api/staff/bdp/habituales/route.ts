@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createClient as adminClient } from '@supabase/supabase-js'
+import { bdpCustomerTable, bdpDirectoryFresh, canPrepareDirectoryCustomer, parseBdpCustomerDirectory } from '@/lib/staff/bdp-customer-directory'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
 import { createClient } from '@/utils/supabase/server'
-import { HABITUAL_TABLE, habitualDesktopReady, habitualProductionEnabled, habitualRequestKey, parseHabitualPreparation } from '@/lib/staff/bdp-habitual-pilot'
+import { habitualDesktopReady, habitualProductionEnabled, habitualRequestKey, parseHabitualPreparation } from '@/lib/staff/bdp-habitual-pilot'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -27,8 +28,10 @@ function database() {
 
 type Job = { id: string; status: string; table_number: number; items: unknown; result: {detail?: unknown} | null }
 function pilotJob(row: Job | null) {
-  if (!row || row.table_number !== HABITUAL_TABLE || !Array.isArray(row.items) ||
-    row.items.length !== 1 || row.items[0]?.operation !== 'prepare-habitual') return null
+  if (!row || !Array.isArray(row.items) || row.items.length !== 1 || row.items[0]?.operation !== 'prepare-habitual') return null
+  const item=row.items[0]
+  if ((item.native !== 5 || bdpCustomerTable(item.clientCode) !== row.table_number) &&
+      (item.native !== 4 || row.table_number !== 150)) return null
   return { status: row.status, detail: typeof row.result?.detail === 'string' ? row.result.detail : undefined }
 }
 
@@ -47,9 +50,13 @@ export async function GET(req: Request) {
       const job = pilotJob(result.data as Job | null)
       return job ? reply({job}) : reply({error:'Solicitud no encontrada'},404)
     }
-    const result = await db.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle()
-    if (result.error) throw result.error
-    return reply({enabled:true,ready:habitualDesktopReady(result.data,Date.now())})
+    const [result, directory] = await Promise.all([
+      db.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle(),
+      db.from('bdp_customer_directory').select('captured_at,clients').eq('id',true).maybeSingle(),
+    ])
+    if (result.error || directory.error) throw Error('BDP unavailable')
+    return reply({enabled:true,ready:habitualDesktopReady(result.data,Date.now()),
+      capturedAt:directory.data?.captured_at,clients:parseBdpCustomerDirectory(directory.data?.clients)})
   } catch {
     return reply({error:'No se pudo consultar TPV1'},503)
   }
@@ -63,8 +70,9 @@ export async function POST(req: Request) {
     const parsed = parseHabitualPreparation(await req.json().catch(() => null))
     if (!parsed) return reply({error:'Cliente o avisador no válido'},400)
     const db = database()
-    const payload = { native:4, operation:'prepare-habitual', client:'albert', pager:parsed.pager }
-    const requestHash = createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+    const table = bdpCustomerTable(parsed.code)
+    if (table === null) return reply({error:'Este cliente no tiene mesa fija'},400)
+    const requestHash = createHash('sha256').update(JSON.stringify([parsed.code,parsed.pager])).digest('hex')
     const lookup = () => db.from('bdp_handy_jobs').select(fields).eq('request_key',parsed.requestKey).eq('created_by',user.id).maybeSingle()
     const repeat = (row: Job | null) => {
       const job = pilotJob(row)
@@ -76,11 +84,21 @@ export async function POST(req: Request) {
       const job = repeat(existing.data as Job)
       return job ? reply({job}) : reply({error:'La solicitud ya está en uso'},409)
     }
-    const state = await db.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle()
+    const [state, directory] = await Promise.all([
+      db.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle(),
+      db.from('bdp_customer_directory').select('captured_at,clients').eq('id',true).maybeSingle(),
+    ])
+    if (directory.error) return reply({error:'Directorio BDP no disponible',notQueued:true},503)
+    const clients = parseBdpCustomerDirectory(directory.data?.clients)
+    if (!clients || !bdpDirectoryFresh(directory.data?.captured_at,Date.now()))
+      return reply({error:'El directorio de BDP necesita actualizarse',notQueued:true},503)
+    const client = clients.find(entry => entry.code === parsed.code && canPrepareDirectoryCustomer(entry))
+    if (!client) return reply({error:'La ficha no está activa o no tiene mesa fija en BDP.'},409)
+    const payload={native:5,operation:'prepare-habitual',clientCode:client.code,clientName:client.name,pager:parsed.pager}
     if (state.error) throw state.error
     if (!habitualDesktopReady(state.data,Date.now())) return reply({error:'TPV1 no tiene habilitada esta conexión', notQueued:true},503)
     const result = await db.from('bdp_handy_jobs').insert({
-      table_number:HABITUAL_TABLE, request_key:parsed.requestKey, created_by:user.id, items:[{...payload,requestHash}],
+      table_number:table, request_key:parsed.requestKey, created_by:user.id, items:[{...payload,requestHash}],
     }).select(fields).single()
     if (result.error?.code === '23505') {
       const concurrent = await lookup()

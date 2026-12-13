@@ -1,5 +1,4 @@
-export const HABITUAL_CAPABILITY = '[habitual-desktop-v1]'
-export const HABITUAL_TABLE = 150
+export const HABITUAL_CAPABILITY = '[habitual-directory-v1]'
 export function habitualProductionEnabled(flag: string | undefined, target: string | undefined) {
   return flag === '1' || (flag === undefined && target === 'production')
 }
@@ -12,10 +11,10 @@ export function habitualRequestKey(value: unknown): value is string {
 export function parseHabitualPreparation(value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const p = value as Record<string, unknown>
-  if (Object.keys(p).some(key => !['requestKey', 'client', 'pager'].includes(key))) return null
-  if (p.client !== 'albert' || !habitualRequestKey(p.requestKey)) return null
+  if (Object.keys(p).some(key => !['requestKey', 'code', 'pager'].includes(key))) return null
+  if (typeof p.code !== 'number' || !Number.isSafeInteger(p.code) || p.code < 1 || p.code > 499 || !habitualRequestKey(p.requestKey)) return null
   if (p.pager !== null && (typeof p.pager !== 'number' || !Number.isSafeInteger(p.pager) || p.pager < 1 || p.pager > 40)) return null
-  return { requestKey: p.requestKey, pager: p.pager as number | null }
+  return { requestKey: p.requestKey, code:p.code, pager: p.pager as number | null }
 }
 
 export function habitualDesktopReady(state: {ready?: boolean; checked_at?: string; detail?: string | null} | null, now: number) {

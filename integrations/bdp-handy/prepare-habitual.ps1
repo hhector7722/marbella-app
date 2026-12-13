@@ -1,8 +1,9 @@
 param(
   [Parameter(Mandatory=$true)][ValidateRange(1,999)][int]$Table,
   [Parameter(Mandatory=$true)][ValidateRange(1,999999)][int]$CustomerCode,
-  [Parameter(Mandatory=$true)][ValidateLength(1,100)][string]$CustomerName,
-  [Parameter(Mandatory=$true)][ValidateRange(0,40)][int]$Pager
+  [Parameter(Mandatory=$true)][ValidateLength(1,180)][string]$CustomerName,
+  [Parameter(Mandatory=$true)][ValidateRange(0,40)][int]$Pager,
+  [switch]$ByCode
 )
 # Interacts with BDP's native sales screen only. Never executes Mesa while
 # a table is selected, never commits an order, dispatches print or takes payment.
@@ -122,6 +123,7 @@ function Read-ApprovedPriceNotices {
   } catch {return @()}
 }
 function Prepare {
+  if($ByCode -and ($CustomerCode -gt 499 -or $Table -ne 500+$CustomerCode)){throw 'Invalid customer table'}
   $p=@(Get-Process TpvNet -ErrorAction Stop | Where-Object {$_.SessionId -eq (Get-Process -Id $PID).SessionId})
   if($p.Count -ne 1){throw 'session'}
   $script:PosId=$p[0].Id
@@ -159,11 +161,24 @@ function Prepare {
   if($known -ne 'Cliente: 0' -and $known -ne $wanted){throw 'different customer'}
   if($known -ne $wanted) {
     $script:stage='customer'
-    Click-Control $root (Sidebar $root 'Cliente')
-    $customer=Front
-    if($customer.Current.Name.Trim() -ne 'CLIENTES HABITUALES'){throw 'customer dialog'}
-    $card=Find-Node $customer {param($c) $c.Name.Trim() -ceq $CustomerName}
-    Click-Control $customer $card
+    if($ByCode) {
+      foreach($number in ([string]$CustomerCode).ToCharArray()) {
+        $root=Sale
+        if((Table-Number $root) -ne [string]$Table -or (Customer-State $root) -ne 'Cliente: 0'){throw 'account changed'}
+        $digit=Find-Node $root {param($c) $c.Name -ceq ([string]$number) -and $c.BoundingRectangle.X -ge 500 -and $c.BoundingRectangle.X -lt 690 -and $c.BoundingRectangle.Y -lt 303}
+        Click-Control $root $digit
+      }
+      $root=Sale
+      if((Box $root 502 5 313 25).Current.Name.Trim() -ne [string]$CustomerCode -or
+          (Table-Number $root) -ne [string]$Table -or (Customer-State $root) -ne 'Cliente: 0'){throw 'customer number changed'}
+      Click-Control $root (Sidebar $root 'Cliente')
+    } else {
+      Click-Control $root (Sidebar $root 'Cliente')
+      $customer=Front
+      if($customer.Current.Name.Trim() -ne 'CLIENTES HABITUALES'){throw 'customer dialog'}
+      $card=Find-Node $customer {param($c) $c.Name.Trim() -ceq $CustomerName}
+      Click-Control $customer $card
+    }
     Start-Sleep -Milliseconds 650
     $state=Front
     $approvedPrices=@(Read-ApprovedPriceNotices)
@@ -251,7 +266,7 @@ function Prepare {
   Go-Page 'previous'
   $root=Sale
   if((Table-Number $root) -ne [string]$Table -or (Customer-State $root) -ne $wanted){throw 'account on return'}
-  @{ok=$true; result='ready'; table=$Table; pager=$Pager} | ConvertTo-Json -Compress
+  @{ok=$true; result='ready'; table=$Table; pager=$Pager; code=$CustomerCode} | ConvertTo-Json -Compress
 }
 $mutex=New-Object Threading.Mutex($false,'Local\MarbellaHabitualDesktop')
 $held=$false
