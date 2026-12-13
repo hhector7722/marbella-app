@@ -5,22 +5,8 @@ import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
-export type CompanyPdfDocumentKind = 'convenio' | 'conducta';
-
-const DOCUMENTS: Record<CompanyPdfDocumentKind, { title: string; path: string; thumb: string; usageLabel: string }> = {
-    convenio: {
-        title: 'Convenio',
-        path: '/docs/convenio.pdf',
-        thumb: '/docs/convenio-thumb.png',
-        usageLabel: 'Convenio',
-    },
-    conducta: {
-        title: 'Código de Conducta',
-        path: '/docs/codigo_conducta.pdf',
-        thumb: '/docs/codigo_conducta-thumb.png',
-        usageLabel: 'Código de Conducta',
-    },
-};
+import { COMPANY_DOCUMENTS as DOCUMENTS, type CompanyPdfDocumentKind } from '@/lib/company-documents';
+export type { CompanyPdfDocumentKind } from '@/lib/company-documents';
 
 interface CompanyPdfDocumentModalProps {
     isOpen: boolean;

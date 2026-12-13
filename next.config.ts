@@ -50,6 +50,7 @@ const nextConfig: NextConfig = {
   },
   // Incluir PDF de vales en el bundle del API route (no va en /public).
   outputFileTracingIncludes: {
+    "/api/copiloto": ["./public/docs/convenio.pdf", "./public/docs/codigo_conducta.pdf"],
     "/api/propuestas/vales-bebida": [
       "./assets/propuestas/vales-bebida-cena-monitores.pdf",
     ],
