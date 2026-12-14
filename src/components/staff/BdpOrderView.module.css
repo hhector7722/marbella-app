@@ -551,9 +551,6 @@ button.orderHeading:focus-visible {
 
 .handyWarning { font-size: 12px; font-weight: 800; line-height: 1; }
 .orderUnitPrice { color: var(--color-texto-fuerte); }
-:global([data-component="Modal"][data-instance="bdp-plato-marbella"] [data-element="container"][data-scheme="dark"]) {
-  background-image: var(--marbella-shell-image);
-}
 .plateBuilder { display: flex; flex-direction: column; gap: 12px; }
 .plateSection { display: flex; flex-direction: column; gap: 5px; }
 .plateSectionTitle { color: var(--color-texto-invertido); font-size: 13px; font-weight: 650; margin: 0; }
