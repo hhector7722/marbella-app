@@ -102,6 +102,8 @@ type ProjectionSnapRow = {
   overtime_rate_effective: number | null;
   overtime_advance_pending_hours: number | null;
   overtime_advance_compensated_hours: number | null;
+  /** Derivado en lectura de las salidas vinculadas, no es un campo del snapshot. */
+  cashPaidCents?: number;
 };
 
 type ProjectionDayRow = {
@@ -253,7 +255,13 @@ export function displayFromSnap(snap: ProjectionSnapRow): WeekDisplayDto {
     ordinaryHours: num(snap.ordinary_hours),
     carryOut,
     finalBalance: balanceFinal,
-    isPaid: snap.is_paid === true,
+    // La marca manual y el abono íntegro en caja son dos formas de liquidar.
+    // No persistir este estado derivado en is_paid: modificar o borrar una salida
+    // debe volver a mostrar pendiente sin alterar el hecho manual del motor.
+    isPaid: snap.is_paid === true || (
+      !hasMissingRate && Math.round(num(snap.total_cost) * 100) > 0 &&
+      (snap.cashPaidCents ?? 0) >= Math.round(num(snap.total_cost) * 100)
+    ),
     limitHours: num(snap.contracted_hours_snapshot),
     hourlyRate:
       snap.overtime_rate_effective != null && Number.isFinite(Number(snap.overtime_rate_effective))
@@ -307,7 +315,7 @@ async function loadProjectionWindow(
 }> {
   const toMonday = mondayOnOrBeforeYmd(toSunday);
   const { startIso, endIso } = madridRangeUtcIso(fromMonday, toSunday);
-  const [snapsRes, daysRes, logsRes] = await Promise.all([
+  const [snapsRes, daysRes, logsRes, paymentsRes] = await Promise.all([
     supabase
       .from('weekly_snapshots')
       .select(SNAP_SELECT)
@@ -328,14 +336,29 @@ async function loadProjectionWindow(
       .eq('user_id', userId)
       .gte('clock_in', startIso)
       .lte('clock_in', endIso),
+    supabase
+      .from('overtime_cash_payments')
+      .select('week_start, amount')
+      .eq('user_id', userId)
+      .gte('week_start', fromMonday)
+      .lte('week_start', toMonday),
   ]);
   if (snapsRes.error) throw snapsRes.error;
   if (daysRes.error) throw daysRes.error;
   if (logsRes.error) throw logsRes.error;
+  if (paymentsRes.error && !['42P01', 'PGRST205'].includes(paymentsRes.error.code)) {
+    throw paymentsRes.error;
+  }
+  const cashByWeek = new Map<string, number>();
+  for (const payment of paymentsRes.data ?? []) {
+    const key = weekKey(payment.week_start);
+    cashByWeek.set(key, (cashByWeek.get(key) ?? 0) + Math.round(Number(payment.amount) * 100));
+  }
 
   const snapByWeek = new Map<string, ProjectionSnapRow>();
   for (const row of (snapsRes.data ?? []) as ProjectionSnapRow[]) {
-    snapByWeek.set(weekKey(row.week_start), row);
+    const key = weekKey(row.week_start);
+    snapByWeek.set(key, { ...row, cashPaidCents: cashByWeek.get(key) ?? 0 });
   }
 
   return {

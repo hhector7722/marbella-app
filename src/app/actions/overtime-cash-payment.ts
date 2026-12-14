@@ -33,6 +33,7 @@ export async function registerOvertimeCashPayment(input: {
     revalidatePath('/dashboard');
     revalidatePath('/master/dashboard');
     revalidatePath('/dashboard/overtime');
+    revalidatePath('/staff/history');
     revalidatePath('/dashboard/movements');
     return { ok: true as const };
 }
@@ -99,6 +100,7 @@ export async function editOvertimeCashPayment(input: {
     revalidatePath('/dashboard');
     revalidatePath('/master/dashboard');
     revalidatePath('/dashboard/overtime');
+    revalidatePath('/staff/history');
     revalidatePath('/dashboard/movements');
     return { ok: true as const };
 }

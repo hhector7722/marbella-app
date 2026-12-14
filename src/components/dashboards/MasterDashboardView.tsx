@@ -892,6 +892,7 @@ export default function MasterDashboardView({ initialData, initialUserId, canPay
                     onRecorded={() => {
                         setOvertimeWeekDetail(null);
                         invalidateHomeOvertimeCache();
+                        invalidateHomeHistoryWeekCache();
                         setOvertimeRefreshKey((key) => key + 1);
                         void refresh();
                     }}

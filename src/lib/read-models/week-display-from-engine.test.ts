@@ -153,3 +153,31 @@ describe('Asistencia — crédito de anticipo y compensación de extras', () => 
     assert.equal(week.weeklyBalance, 1);
   });
 });
+
+describe('Asistencia — sello de pago manual y salidas de caja', () => {
+  const snap = {
+    week_start: '2026-11-23', is_paid: false, prefer_stock_hours_override: null,
+    overtime_price_snapshot: null, pending_balance: 0, balance_hours: 5,
+    final_balance: 5, total_hours: 21, ordinary_hours: 16, extra_hours: 5,
+    contracted_hours_snapshot: 16, total_cost: 60, carry_out: 0,
+    prefer_stock_effective: false, has_missing_rate: false, overtime_rate_effective: 12,
+    overtime_advance_pending_hours: 0, overtime_advance_compensated_hours: 0,
+  };
+  it('muestra el sello al abonar el total, conservando el importe y las horas', () => {
+    const dto = displayFromSnap({ ...snap, cashPaidCents: 6000 });
+    assert.equal(dto.isPaid, true);
+    assert.equal(dto.displayIsPaid, true);
+    assert.equal(dto.estimatedValue, 60);
+    assert.equal(dto.totalHours, 21);
+  });
+  it('no muestra el sello con abono parcial o salida eliminada', () => {
+    for (const cashPaidCents of [0, 3000, 5999]) {
+      assert.equal(displayFromSnap({ ...snap, cashPaidCents }).isPaid, false);
+    }
+  });
+  it('conserva la marca manual y no sella semanas sin importe o sin tarifa', () => {
+    assert.equal(displayFromSnap({ ...snap, is_paid: true }).isPaid, true);
+    assert.equal(displayFromSnap({ ...snap, total_cost: 0 }).isPaid, false);
+    assert.equal(displayFromSnap({ ...snap, has_missing_rate: true, cashPaidCents: 6000 }).isPaid, false);
+  });
+});

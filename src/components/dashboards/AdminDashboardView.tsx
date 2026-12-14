@@ -1020,6 +1020,7 @@ const AdminDashboardView = ({
                     onRecorded={() => {
                         setWeekDetailModal(null);
                         invalidateHomeOvertimeCache();
+                        invalidateHomeHistoryWeekCache();
                         setOvertimeRefreshKey((key) => key + 1);
                         void refresh();
                     }}

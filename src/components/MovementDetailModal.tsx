@@ -19,6 +19,7 @@ import { CashCountFooter } from '@/components/cash/CashCountFooter';
 import { CashCountDateButton, formatCashCountDateInput } from '@/components/cash/CashCountDateButton';
 import type { Json, Tables } from '@/types/supabase';
 import { invalidateHomeOvertimeCache } from '@/hooks/useOvertimeWeeks';
+import { invalidateHomeHistoryWeekCache } from '@/hooks/useEmployeeHistoryWeek';
 
 type CountMap = Record<string, number>;
 
@@ -149,7 +150,10 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                 const { data, error } = await supabase.from('treasury_log').delete().eq('id', movement.id).select('id').maybeSingle();
                 if (error) throw error;
                 if (!data) throw new Error('El movimiento no está disponible o no tienes permiso para eliminarlo.');
-                if (overtimeMovementId) invalidateHomeOvertimeCache();
+                if (overtimeMovementId) {
+                    invalidateHomeOvertimeCache();
+                    invalidateHomeHistoryWeekCache();
+                }
             }
             toast.success(isTpv2Purchase
                 ? 'Compra eliminada y cierre de caja recalculado'
@@ -441,6 +445,7 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                             onCancel={() => setEditingConcept(false)}
                             onSaved={() => {
                                 invalidateHomeOvertimeCache();
+                                invalidateHomeHistoryWeekCache();
                                 onClose();
                                 void onAfterMutation?.();
                             }} />
