@@ -2,7 +2,7 @@
 const net=require('node:net')
 const crypto=require('node:crypto')
 const wire=require('../direct-supplements-stage/wire.cjs')
-const HABITUAL_ORDER_CAPABILITY='[habitual-order-v1]'
+const HABITUAL_ORDER_CAPABILITY='[habitual-pricing-v1]'
 const decode=new TextDecoder('utf-8',{fatal:true})
 const fold=s=>String(s).normalize('NFC').trim().replace(/\s+/gu,' ').toUpperCase()
 const numPrompt=Buffer.concat([Buffer.from([0,12,6,0,0,1]),Buffer.from('Inserte Código de Cliente|','utf8')])

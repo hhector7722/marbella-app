@@ -209,26 +209,37 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, canOpenClien
   const [catalog,setCatalog]=useState<MobileCatalog|null>(null)
   const [catalogError,setCatalogError]=useState('')
   const [catalogLoading,setCatalogLoading]=useState(true)
-  const catalogFetchedAt=useRef(0)
-  const catalogInFlight=useRef(false)
+  const [catalogScope,setCatalogScope]=useState(0)
+  const cachedCatalog=useRef(new Map<number,{data:MobileCatalog;at:number}>())
+  const catalogFlight=useRef<{scope:number;controller:AbortController}|null>(null)
   const loadCatalog=useCallback(async(force=false)=>{
-    if(catalogInFlight.current||(!force&&Date.now()-catalogFetchedAt.current<30000))return
-    catalogInFlight.current=true
-    setCatalogLoading(true)
+    const scope=orderClientCode??0
+    if(catalogFlight.current?.scope===scope&&!force)return
+    catalogFlight.current?.controller.abort()
+    catalogFlight.current=null
+    setCatalogScope(scope)
     setCatalogError('')
-    try{
-      const res=await fetch('/api/staff/bdp?catalog=1',{cache:'no-store'})
-      const data=await res.json()
-      if(!res.ok||!Array.isArray(data.products)||!Array.isArray(data.categories))throw Error(data.error??'No se pudo cargar el catálogo')
-      setCatalog(data as MobileCatalog)
-      catalogFetchedAt.current=Date.now()
-    }catch(e){
-      setCatalogError(e instanceof Error?e.message:'No se pudo cargar el catálogo')
-    }finally{
-      catalogInFlight.current=false
-      setCatalogLoading(false)
+    const cached=cachedCatalog.current.get(scope)
+    if(cached&&!force&&Date.now()-cached.at<30000){
+      setCatalog(cached.data);setCatalogLoading(false);return
     }
-  },[])
+    const controller=new AbortController()
+    catalogFlight.current={scope,controller}
+    setCatalogLoading(true)
+    setCatalog(null)
+    try{
+      const res=await fetch('/api/staff/bdp?catalog=1'+(scope?'&cliente='+scope:''),{cache:'no-store',signal:controller.signal})
+      const data=await res.json()
+      if(!res.ok||!Array.isArray(data.products)||!Array.isArray(data.categories)||(scope&&!data.habitualPriceRevision))throw Error(data.error??'No se pudo cargar el catálogo')
+      if(controller.signal.aborted)return
+      cachedCatalog.current.set(scope,{data,at:Date.now()})
+      setCatalog(data as MobileCatalog)
+    }catch(e){
+      if(!controller.signal.aborted)setCatalogError(e instanceof Error?e.message:'No se pudo cargar el catálogo')
+    }finally{
+      if(!controller.signal.aborted){catalogFlight.current=null;setCatalogLoading(false)}
+    }
+  },[orderClientCode])
   // Start while the floorplan is visible; share one request and one snapshot
   // across table changes instead of mounting a separate fetch per table.
   useEffect(()=>{if(!editing)void loadCatalog()},[editing,orderTable,loadCatalog])
@@ -374,7 +385,7 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, canOpenClien
 
   return (
     <main className="fixed inset-0 z-[120] isolate flex h-[100dvh] w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#153c65_0%,#06264c_45%,#031a39_100%)] px-2.5 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)]">
-      {orderTable !== null && !editing ? <BdpOrderView key={orderTable} tableNumber={orderTable} customerName={orderCustomer?.table===orderTable?orderCustomer.name:undefined} habitualClientCode={orderClientCode} storageScope={storageScope} onBack={closeTable} catalog={catalog} catalogLoading={catalogLoading} catalogError={catalogError} onRetryCatalog={()=>void loadCatalog(true)}/> : <>
+      {orderTable !== null && !editing ? <BdpOrderView key={orderTable} tableNumber={orderTable} customerName={orderCustomer?.table===orderTable?orderCustomer.name:undefined} habitualClientCode={orderClientCode} storageScope={storageScope} onBack={closeTable} catalog={catalogScope===(orderClientCode??0)?catalog:null} catalogLoading={catalogLoading||catalogScope!==(orderClientCode??0)} catalogError={catalogScope===(orderClientCode??0)?catalogError:''} onRetryCatalog={()=>void loadCatalog(true)}/> : <>
       <header className="relative z-40 grid w-full shrink-0 grid-cols-[80px_minmax(0,1fr)_80px] items-center gap-1">
       <div className="flex min-w-0 items-center justify-start">
         <Link href={canEdit ? "/master/dashboard" : "/staff/dashboard"} aria-label="Volver al inicio" className="flex h-12 w-10 shrink-0 items-center justify-center text-white">

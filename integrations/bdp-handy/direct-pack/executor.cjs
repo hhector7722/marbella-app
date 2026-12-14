@@ -158,7 +158,9 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    if(!safeSnapshot(before))throw Error('No se puede conciliar la cuenta actual.')
    if(customer&&before.headers.length&&Number(before.headers[0].customerCode)!==customer.code)throw Error('Hay una cuenta de esa mesa con otra ficha o sin ficha. Comprueba BDP.')
 
-   native.validateCatalog(before,job.items)
+   if(customer&&(!Number.isInteger(customer.tier)||customer.tier<1||customer.tier>5||customer.tier!==before.habitualTier))throw Error('La tarifa activa del cliente en BDP ha cambiado. No se ha enviado la comanda.')
+   const pricedBefore=customer&&customer.tier!==1?{...before,catalog:before.catalog.map(p=>({...p,price:p['price'+customer.tier],halfPrice:p['half'+customer.tier]}))}:before
+   native.validateCatalog(pricedBefore,job.items)
    // Prefer an ordinary line per route to carry any general note. Do not send a separate aviso.
    const ordered=general?[...job.items].sort((a,b)=>Number(!!a.pack)-Number(!!b.pack)):job.items
    const proposed=native.planGeneralNote(before,ordered,general)
@@ -210,7 +212,7 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    stage('sending-to-kitchen')
    checkAck(wire.ack(await session.send(24,'',true)),[],[])
    const after=await snapshot(mesa)
-   if(!safeSnapshot(after)||customer&&Number(after.headers[0]?.customerCode)!==customer.code||!verifyDelta(before,after,items)||cents(after.headers[0]?.total)!==total)throw Error('No coincide la conciliación de los platos en BDP.')
+   if(!safeSnapshot(after)||customer&&(Number(after.headers[0]?.customerCode)!==customer.code||after.habitualTier!==customer.tier)||!verifyDelta(before,after,items)||cents(after.headers[0]?.total)!==total)throw Error('No coincide la conciliación de los platos en BDP.')
    if(JSON.parse(fs.readFileSync(journalPath,'utf8')).jobId!==job.id)throw Error('El registro de operación cambió.')
    fs.unlinkSync(journalPath)
    return {status:'confirmed',detail:customer?'Comanda, mesa y ficha del cliente conciliadas en BDP.':'Plato Marbella y sus elecciones conciliados en BDP.'}
@@ -218,7 +220,7 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    // Closing/resetting an incomplete BDP session may itself print. Retain the journal
    // and do not send a reset, accept, cancel, or automatic retry when in doubt.
    console.error('Direct pack:',String(e.message).slice(0,200))
-   return {status:started?'uncertain':'rejected',detail:started?'Revisar el envío del pack en BDP. No se repite automáticamente.':String(e.message)}
+   return {status:started?'uncertain':'rejected',detail:started?'Revisar el envío en BDP. No se repite automáticamente.':String(e.message)}
   }
  }
 }

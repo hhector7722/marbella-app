@@ -358,7 +358,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
       const key=requestKey??crypto.randomUUID()
       localStorage.setItem(storageKey,JSON.stringify({requestKey:key,items,generalNote}))
       setRequestKey(key)
-      const res=await fetch('/api/staff/bdp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,tableNumber,items,generalNote,...(habitualClientCode?{habitualClientCode}:{})})})
+      const res=await fetch('/api/staff/bdp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,tableNumber,items,generalNote,...(habitualClientCode?{habitualClientCode,habitualPriceRevision:catalog?.habitualPriceRevision}:{})})})
       const data=await res.json()
       if(!res.ok){
         if(data.code==='BDP_DIRECT_UNAVAILABLE'){
@@ -367,7 +367,8 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           return
         }
         // 400 is a definitive validation rejection before the server inserts a job.
-        if((res.status===400||data.code==='BDP_CLOCK_REQUIRED')&&!requestKey){try{localStorage.removeItem(storageKey)}catch{};setRequestKey(null)}
+        if(data.code==='BDP_PRICE_CHANGED')onRetryCatalog()
+        if((res.status===400||data.code==='BDP_CLOCK_REQUIRED'||data.code==='BDP_PRICE_CHANGED')&&!requestKey){try{localStorage.removeItem(storageKey)}catch{};setRequestKey(null)}
         throw Error(data.error??'No se pudo registrar la comanda')
       }
       setStatus(old=>old?{...old,job:data.job}:null)

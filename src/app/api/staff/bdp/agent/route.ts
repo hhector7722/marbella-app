@@ -1,3 +1,4 @@
+import { parseCustomerPriceSnapshot } from '@/lib/staff/bdp-customer-pricing'
 import { createPublicKey, verify } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
@@ -24,9 +25,12 @@ export async function POST(req:Request){
     const db=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}})
     if (body.action === 'customer-directory') {
       const clients = parseBdpCustomerDirectory(body.clients)
-      if (!clients || Object.keys(body).sort().join(',') !== 'action,clients') return respond({error:'Directorio no válido'},400)
+      const pricing=body.pricing===undefined?null:parseCustomerPriceSnapshot(body.pricing)
+      const fields=Object.keys(body).sort().join(',')
+      if(!clients||(fields!=='action,clients'&&(fields!=='action,clients,pricing'||!pricing)))return respond({error:'Directorio no válido'},400)
+      if(pricing&&Object.keys(pricing.customers).some(code=>!clients.some(client=>client.code===Number(code)&&!client.inactive)))return respond({error:'Tarifa sin ficha activa'},400)
       const capturedAt = new Date(Number(req.headers.get('x-handy-timestamp'))).toISOString()
-      const {data,error} = await db.from('bdp_customer_directory').update({clients,captured_at:capturedAt})
+      const {data,error} = await db.from('bdp_customer_directory').update({clients,captured_at:capturedAt,...(pricing?{price_snapshot:pricing,prices_captured_at:capturedAt}:{})})
         .eq('id',true).lt('captured_at',capturedAt).select('id').maybeSingle()
       if (error) return respond({error:'No se pudo actualizar el directorio'},503)
       if (!data) return respond({error:'Captura no aplicada'},409)

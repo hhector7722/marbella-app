@@ -33,7 +33,7 @@ export function isBdpMarbellaComplete(choices:BdpMarbellaChoices,config:BdpMarbe
   return choices.guarnicion.length===1&&choices.entrante.length>=1&&choices.entrante.length+choices.principal.length===2&&bdpMarbellaSelectionCount(choices)===3&&BDP_MARBELLA_SLOTS.every(slot=>choices[slot].length<=(slot==='entrante'?2:1)&&new Set(choices[slot]).size===choices[slot].length&&choices[slot].every(id=>config.options[slot].includes(id)))
 }
 export type BdpMarbellaConfig={launcherId:number;options:Record<BdpMarbellaSlot,number[]>;componentIds:number[]}
-export type MobileCatalog = {revision:number;categories:MobileCategoryDisplay[];products:MobileCatalogProduct[];platoMarbella?:BdpMarbellaConfig|null;generalCommentOptions?:string[]}
+export type MobileCatalog = {revision:number;categories:MobileCategoryDisplay[];products:MobileCatalogProduct[];platoMarbella?:BdpMarbellaConfig|null;generalCommentOptions?:string[];habitualPriceRevision?:string}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const UNASSIGNED='unassigned'
 export function validateMobileCategories(value:unknown,known:ReadonlySet<number>):MobileCategory[] {
