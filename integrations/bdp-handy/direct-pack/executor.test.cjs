@@ -53,3 +53,16 @@ test('table accepted exactly once and grouped lines independently reconciled',as
 test('failure leaves journal, never closes or retries',async t=>{
  const x=executorFixture(t,true);assert.equal((await x.run(x.job)).status,'uncertain');assert.equal(x.closed(),0);assert(fs.existsSync(x.journalPath));assert.equal((await x.run(x.job)).status,'uncertain');assert.equal(x.closed(),0)
 })
+test('free comment is read back and saved using native back, not cancellation', async()=>{
+ const {configureNotes}=require('./executor.cjs')
+ const events=[]
+ await configureNotes(17,['PRUEBA NO PREPARAR'],async(op,arg,cmd,note)=>{
+  events.push(op)
+  if(op===40){assert.equal(arg,'17');return ack([true])}
+  if(op===52)return frame(events.includes(56)?f(1,c(f(1,1),f(2,'1,00'),f(3,'PRUEBA NO PREPARAR'))):Buffer.alloc(0))
+  if(op===56){assert.equal(note,'PRUEBA NO PREPARAR');return ack([true],['1','1,00',note])}
+  if(op===54)return ack([false])
+  throw Error('Wrong command')
+ })
+ assert.deepEqual(events,[40,52,56,52,54])
+})

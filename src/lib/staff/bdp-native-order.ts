@@ -124,3 +124,5 @@ export const requiresNativeDraft=(draft:NativeDraft)=>!!draft.generalNote||draft
 export const supportsDirectSupplementDraft=(draft:NativeDraft)=>!draft.generalNote&&draft.lines.every(x=>!x.pack&&!x.notes.length)
 
 export const supportsDirectPackDraft=(draft:NativeDraft)=>!draft.generalNote&&draft.lines.some(x=>!!x.pack)&&draft.lines.every(x=>!x.notes.length&&!x.extras.length)
+
+export const supportsMixedDirectPackDraft=(draft:NativeDraft)=>draft.lines.some(x=>!!x.pack)&&draft.lines.every(x=>!x.pack||!x.extras.length)
