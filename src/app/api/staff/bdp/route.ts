@@ -161,7 +161,7 @@ async function management(input:Record<string,unknown>,userId:string,owner:boole
   if(error?.code==='23505'){
     const retry=await lookup()
     if(retry.data?.table_number===input.tableNumber&&retry.data.items?.[0]?.requestHash===hash)return response({job:retry.data})
-    return response({error:'Otra operación ocupa el ejecutor. No se ha registrado esta petición.'},409)
+    return response({error:'Otra operación ocupa el ejecutor. No se ha registrado esta petición.',code:'BDP_QUEUE_BUSY'},409)
   }
   if(error||!data)throw error??Error('Management queue unavailable')
   return response({job:data},202)
