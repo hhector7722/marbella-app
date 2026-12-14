@@ -89,7 +89,6 @@ const MARGIN_GREEN = '#4CAF50'
 const HOURLY_CHART_START = 7
 const HOURLY_CHART_END = 23
 
-const BONUS_LABOR_EUR = 1700
 const GASTOS_FIJOS_OTROS_EUR = 0
 
 type FinancialModalKind = 'income' | 'expenses' | 'margin' | 'cash'
@@ -305,7 +304,8 @@ function ExpensesBreakdownBody({ expenseLines }: { expenseLines: FinancialStatem
   const payroll = expenseLineAmount(expenseLines, 'payroll_total')
   const overtime = expenseLineAmount(expenseLines, 'overtime')
   const rent = expenseLineAmount(expenseLines, 'rent_monthly')
-  const laborTotal = payroll + overtime + BONUS_LABOR_EUR
+  const bonus = expenseLineAmount(expenseLines, 'owner_labor_extra')
+  const laborTotal = payroll + overtime + bonus
   const fixedTotal = rent + GASTOS_FIJOS_OTROS_EUR
 
   return (
@@ -320,7 +320,7 @@ function ExpensesBreakdownBody({ expenseLines }: { expenseLines: FinancialStatem
         subRows={[
           { label: EXPENSE_LINE_LABELS.payroll_total, amount: payroll },
           { label: EXPENSE_LINE_LABELS.overtime, amount: overtime },
-          { label: 'Bonus', amount: BONUS_LABOR_EUR },
+          { label: 'Bonus', amount: bonus },
         ]}
       />
       <FinancialDetailGroupRow

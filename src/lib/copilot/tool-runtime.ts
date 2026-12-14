@@ -75,6 +75,7 @@ export async function executeCopilotTool(params: {
   sessionId?: string | null;
   commandId?: string | null;
   mode: "chat" | "voice";
+  readLaborCost?: (from: string, to: string) => Promise<unknown>;
 }): Promise<CopilotToolResult> {
   const { supabase, role, userId, toolName, args, sessionId = null, commandId = null, mode } = params;
 
@@ -126,7 +127,16 @@ export async function executeCopilotTool(params: {
       error: error instanceof Error ? error.message : "No se pudo preparar el ajuste de stock.",
     };
   }
-  const { data: rpcResult, error: rpcErr } = await supabase.rpc(def.rpc, rpcPayload);
+  const { data: rpcResult, error: rpcErr } = actionName === "consultar_costes_mano_obra"
+    ? await (async () => {
+        if (!params.readLaborCost) return { data: null, error: { message: "Fuente de coste laboral no disponible" } };
+        try {
+          return { data: await params.readLaborCost(String(rpcPayload.p_fecha_inicio), String(rpcPayload.p_fecha_fin)), error: null };
+        } catch {
+          return { data: null, error: { message: "No se pudo consultar el coste laboral verificable" } };
+        }
+      })()
+    : await supabase.rpc(def.rpc, rpcPayload);
   const isNotImplemented = !rpcErr && rpcResult !== null &&
     typeof rpcResult === "object" && !Array.isArray(rpcResult) &&
     "error" in rpcResult && rpcResult.error === "no_implementada";

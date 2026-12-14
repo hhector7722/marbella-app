@@ -201,7 +201,7 @@ export const ACTION_SCHEMA: Record<CopilotAction, ActionDefinition> = {
   consultar_costes_mano_obra: {
     module: "rrhh",
     rpc: "consultar_costes_mano_obra",
-    description: "Coste laboral estimado entre fechas (gerencia/cocina/supervisor).",
+    description: "Coste laboral del mismo motor que Ventas y Mano de obra entre fechas (gerencia/cocina). Indica si es provisional y la fecha de corte.",
     schema: z.object({
       p_fecha_inicio: z.string(),
       p_fecha_fin: z.string(),

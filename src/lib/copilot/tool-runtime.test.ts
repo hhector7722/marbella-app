@@ -46,3 +46,22 @@ describe("Copiloto: el resultado de la RPC no puede fingir éxito", () => {
     if (outcome.ok) assert.deepEqual(outcome.data, data);
   });
 });
+
+testLaborTool();
+
+function testLaborTool() {
+  it('coste laboral usa exclusivamente el lector común y conserva permisos', async () => {
+    const {supabase}=clientWith({data:{coste_total:999},error:null});
+    let reads=0;
+    const run=(role: 'manager'|'chef'|'staff')=>executeCopilotTool({
+      supabase,role,userId:'test',toolName:'consultar_costes_mano_obra',
+      args:{p_fecha_inicio:'2026-12-01',p_fecha_fin:'2026-12-13'},mode:'chat',
+      readLaborCost:async()=>{reads++;return {coste_total:5864.54};},
+    });
+    const allowed=await run('manager'); assert.ok(allowed.ok);
+    assert.deepEqual(allowed.data,{coste_total:5864.54});
+    assert.ok((await run('chef')).ok);
+    assert.equal((await run('staff')).ok,false);
+    assert.equal(reads,2);
+  });
+}

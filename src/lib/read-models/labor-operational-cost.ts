@@ -99,6 +99,23 @@ export function expectedContractHours(days: readonly string[], terms: readonly T
   return total;
 }
 
+export function ordinaryHourlyCosts(
+  facts: readonly Pick<EmployeePayrollFactRow, 'user_id' | 'total_company_cost' | 'prior_period_company_cost'>[],
+  days: readonly string[], terms: readonly Term[],
+): Map<string, number> {
+  const byUserCost = new Map<string, number>();
+  for (const fact of facts) {
+    const cost = payrollCostForPeriod(fact);
+    byUserCost.set(fact.user_id, (byUserCost.get(fact.user_id) ?? 0) + cost);
+  }
+  const hourlyCost = new Map<string, number>();
+  for (const [id, cost] of byUserCost) {
+    const expected = expectedContractHours(days, terms, id);
+    if (expected > 0 && Number.isFinite(cost) && cost >= 0) hourlyCost.set(id, cost / expected);
+  }
+  return hourlyCost;
+}
+
 export function actualHours(log: Log): number {
   const stored = log.total_hours == null ? null : Number(log.total_hours);
   if (stored !== null && Number.isFinite(stored) && stored >= 0) return Math.min(24, stored);
@@ -121,17 +138,8 @@ export function allocateOperationalMonth(input: {
   workerFilter?: string | null;
   throughDay?: string;
 }): OperationalMonth {
-  const byUserCost = new Map<string, number>();
-  for (const fact of input.facts) {
-    const cost = payrollCostForPeriod(fact);
-    byUserCost.set(fact.user_id, (byUserCost.get(fact.user_id) ?? 0) + cost);
-  }
   const relevantDays = input.days.filter(d => d >= input.periodStart && d <= input.periodEnd);
-  const hourlyCost = new Map<string, number>();
-  for (const [id, cost] of byUserCost) {
-    const expected = expectedContractHours(relevantDays, input.terms, id);
-    if (expected > 0 && Number.isFinite(cost) && cost >= 0) hourlyCost.set(id, cost / expected);
-  }
+  const hourlyCost = ordinaryHourlyCosts(input.facts, relevantDays, input.terms);
 
   const hoursByDay = new Map<string, Map<string, number>>();
   for (const log of input.logs) {

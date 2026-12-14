@@ -2,7 +2,8 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { z } from 'zod'
-import { GetMonthlyLaborCostSummaryUseCase } from '@/lib/use-cases/get-monthly-labor-cost-summary'
+import { getLaborReportingPeriod, reportingLaborCost } from '@/lib/use-cases/get-labor-reporting-period'
+import { applyReportingLaborToExpenses, allocateReportingLaborByRevenue } from '@/lib/read-models/labor-cost-consumers'
 import {
   hourlyProfitabilityRowSchema,
   weekdayAnalysisRowSchema,
@@ -182,16 +183,16 @@ export async function getHourlySalesVsLabor(
   // Ventas netas agregadas en PostgreSQL: incluye todos los tickets del periodo
   // sin el límite de filas de PostgREST. Misma regla de IVA que el PyG.
   // Coste laboral atribuible al periodo, prorrateado por peso de ventas.
-  const [salesRes, labor] = await Promise.all([
-    gate.supabase.rpc('get_insights_hourly_ticket_sales', {
-      p_date_from: from,
-      p_date_to: to,
-    }),
-    new GetMonthlyLaborCostSummaryUseCase(gate.supabase).execute({
-      startDate: from,
-      endDate: to,
-    }),
-  ])
+  const report = await getLaborReportingPeriod(gate.supabase, { startDate: from, endDate: to }).catch((error: unknown) => {
+    console.error('[insights] coste laboral:', error)
+    return null
+  })
+  const labor = report && reportingLaborCost(report, from === to ? 'operational' : 'accounting')
+  if (!labor) return { success: false, error: 'Coste laboral del periodo no disponible' }
+  const salesRes = await gate.supabase.rpc('get_insights_hourly_ticket_sales', {
+    p_date_from: from,
+    p_date_to: labor.throughDate,
+  })
 
   if (salesRes.error) {
     console.error('[insights] get_insights_hourly_ticket_sales error:', salesRes.error.message)
@@ -211,12 +212,11 @@ export async function getHourlySalesVsLabor(
     byHour[hour]!.ticket_count = Number(sale.ticket_count) || 0
   }
 
-  const totalRevenue = byHour.reduce((s, r) => s + r.total_revenue, 0)
-  const totalLabor = labor.totalCost
+  const allocation = allocateReportingLaborByRevenue(labor.total, byHour.map(r => r.total_revenue))
+  if (!allocation) return { success: false, error: 'No hay ventas positivas para repartir el coste laboral por horas' }
 
-  const rows: HourlyProfitabilityRow[] = byHour.map((r) => {
-    const share = totalRevenue > 0 ? r.total_revenue / totalRevenue : 0
-    const labor_cost = Math.round(totalLabor * share * 100) / 100
+  const rows: HourlyProfitabilityRow[] = byHour.map((r, i) => {
+    const labor_cost = allocation[i]!
     const avg_ticket =
       r.ticket_count > 0 ? r.total_revenue / r.ticket_count : 0
     return {
@@ -341,10 +341,19 @@ export async function getFinancialSummary(
     return { success: false, error: parsed.error.issues[0]?.message ?? 'Rango de fechas inválido' }
   }
 
-  const supabase = await createClient()
+  const gate = await gateManager()
+  if (!gate.ok) return { success: false, error: gate.error, forbidden: true }
+  const supabase = gate.supabase
+  const { dateFrom: from, dateTo: to } = parsed.data
+  const report = await getLaborReportingPeriod(supabase, { startDate: from, endDate: to }).catch((error: unknown) => {
+    console.error('[insights] coste laboral:', error)
+    return null
+  })
+  const labor = report && reportingLaborCost(report, from === to ? 'operational' : 'accounting')
+  if (!labor) return { success: false, error: 'Coste laboral del periodo no disponible' }
   const { data, error } = await supabase.rpc('get_financial_statement', {
-    p_start_date: parsed.data.dateFrom,
-    p_end_date: parsed.data.dateTo,
+    p_start_date: from,
+    p_end_date: labor.throughDate,
   })
 
   if (error) {
@@ -363,11 +372,13 @@ export async function getFinancialSummary(
   }
 
   const row = extracted.data
+  const expenses = applyReportingLaborToExpenses(row.pyg.expenses.lines, labor)
+  const pygNet = roundMoney(row.pyg.income.total - expenses.total)
   const efectivoEntradas = row.cashFlow.inflows.total
   const cardPayments = await getPeriodCardPayments(
     supabase,
-    parsed.data.dateFrom,
-    parsed.data.dateTo
+    from,
+    labor.throughDate
   )
   const cobrosTotales = roundMoney(efectivoEntradas + cardPayments)
 
@@ -376,13 +387,13 @@ export async function getFinancialSummary(
     data: {
       pyg: {
         income: { total: row.pyg.income.total },
-        expenses: { total: row.pyg.expenses.total },
-        net: row.pyg.net,
+        expenses: { total: expenses.total },
+        net: pygNet,
       },
       cashFlow: { net: row.cashFlow.net },
-      reconciliation: { delta: row.reconciliation.delta },
+      reconciliation: { delta: roundMoney(pygNet - row.cashFlow.net) },
       incomeLines: row.pyg.income.lines,
-      expenseLines: row.pyg.expenses.lines,
+      expenseLines: expenses.lines,
       efectivoEntradas,
       salesGross: row.pyg.income.gross_net,
       cardPayments,

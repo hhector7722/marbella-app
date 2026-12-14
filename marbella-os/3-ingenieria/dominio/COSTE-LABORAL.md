@@ -91,6 +91,8 @@ En Master, el indicador ocupa el lugar de Tarjeta en Último cierre y de T. medi
 
 Cuando la nómina individual incluye atrasos de periodos anteriores, el cálculo operativo descuenta su coste de empresa verificado de la tarifa ordinaria del trabajador. El resumen de Mano de obra, su desglose y los indicadores de rentabilidad también descuentan ese importe del coste del periodo. El ajuste se aplica al usar esa nómina como referencia provisional del mes siguiente. El documento oficial, el total importado y su conciliación conservan el importe íntegro.
 
+Rentabilidad (PyG y gráfica por horas) y Copiloto consumen el mismo periodo y desglose de coste de Ventas y Mano de obra, sin bonus propios ni llamadas a las fórmulas laborales heredadas. El PyG sustituye exclusivamente sus líneas laborales; la gráfica reparte el mismo coste por peso de ventas, conservando el total al céntimo. Horarios comparte la fuente de nóminas y la tarifa ordinaria de la jornada operativa, pero sus turnos y horas extra previstas son una previsión, no una liquidación real. Overtime conserva la liquidación semanal persistida.
+
 ## 6. Invariantes
 
 Comprobables, y su incumplimiento es un defecto:

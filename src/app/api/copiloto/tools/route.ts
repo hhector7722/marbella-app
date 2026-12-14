@@ -1,3 +1,4 @@
+import { readCopilotLaborCost } from '@/lib/copilot/labor-cost-query';
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { normalizeCopilotRole, type RoleName } from "@/lib/copilot/permissions";
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
 
     const result = await executeCopilotTool({
       supabase: supabase as unknown as CopilotSupabaseClient,
+      readLaborCost: (from, to) => readCopilotLaborCost(supabase, from, to),
       role,
       userId: user.id,
       toolName: body?.toolName,

@@ -27,13 +27,31 @@ export async function getLaborReportingPeriod(supabase: SupabaseClient, input: {
   return { summary, netSales, accountingThroughDate, accountingKnown };
 }
 
+export type LaborPeriodReport = NonNullable<Awaited<ReturnType<typeof getLaborReportingPeriod>>>;
+export type ReportingLaborCost = {
+  fixed: number; overtime: number; ownerExtra: number; total: number;
+  throughDate: string; mode: 'operational' | 'accounting'; estimated: boolean;
+};
+
+export function reportingLaborCost(report: LaborPeriodReport, mode: 'operational' | 'accounting'): ReportingLaborCost | null {
+  const { summary } = report;
+  if (mode === 'operational') {
+    const day = summary.byDate[summary.startDate];
+    if (summary.startDate !== summary.endDate || !day || day.operationalIncomplete || !Number.isFinite(day.totalCost)) return null;
+    return { fixed: day.totalFixed, overtime: day.totalOvertime, ownerExtra: 0, total: day.totalCost,
+      throughDate: summary.startDate, mode, estimated: summary.estimatedPayrollMonths.length > 0 };
+  }
+  if (!report.accountingKnown || !report.accountingThroughDate || !Number.isFinite(summary.totalCost)) return null;
+  return { fixed: summary.totalFixed, overtime: Money.from(summary.totalOvertime).subtract(Money.from(summary.hectorMonthlyExtra)).amount,
+    ownerExtra: summary.hectorMonthlyExtra, total: summary.totalCost, throughDate: report.accountingThroughDate,
+    mode, estimated: summary.estimatedPayrollMonths.length > 0 };
+}
+
 export function reportingLaborRatio(report: NonNullable<Awaited<ReturnType<typeof getLaborReportingPeriod>>>, mode: 'operational' | 'accounting') {
   if (!Number.isFinite(report.netSales) || report.netSales <= 0) return null;
-  const day = report.summary.byDate[report.summary.startDate];
-  if (mode === 'operational' && (report.summary.startDate !== report.summary.endDate || !day || day.operationalIncomplete || !Number.isFinite(day.totalCost))) return null;
-  if (mode === 'accounting' && (!report.accountingKnown || !report.accountingThroughDate)) return null;
-  const laborCost = mode === 'operational' ? day.totalCost : report.summary.totalCost;
-  if (!Number.isFinite(laborCost)) return null;
+  const cost = reportingLaborCost(report, mode);
+  if (!cost) return null;
+  const laborCost = cost.total;
   const percent = mode === 'operational' ? Percentage.fromValues(Money.from(laborCost), Money.from(report.netSales)).value : laborCost / report.netSales * 100;
   return { percent, laborCost, netSales: report.netSales };
 }

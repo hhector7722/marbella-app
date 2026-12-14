@@ -1,6 +1,10 @@
 'use server';
 
 import { createClient } from '@/utils/supabase/server';
+import { resolveLaborPayrollSource } from '@/lib/read-models/labor-payroll-source';
+import { ordinaryHourlyCosts } from '@/lib/read-models/labor-operational-cost';
+import { ContractTermsService } from '@/lib/payroll/contract-terms-service';
+import { PayrollFactRepository } from '@/lib/payroll/payroll-fact-repository';
 import { isMasterDashboardUser } from '@/lib/master-dashboard';
 import { loadEmployeeBoundaryFactsBatch } from '@/lib/hours-engine/load-employee-facts';
 import { rateFromEmployeePayroll, overtimeRateForScheduleDay, mostCommonCompanyHourlyRate, versionedOvertimeRateForDay, resolveOrdinaryScheduleHourlyRate, hasActiveOrdinaryContract, fallbackProfileOvertimeRate, type CompanyPayrollFact } from '@/lib/schedule-payroll-rate';
@@ -39,7 +43,7 @@ function loggedHours(row: LogRow): number {
 /**
  * Una lectura en lote por fuente, solo para usuario master. No publica datos
  * salariales a roles de empleados, ni persiste modificaciones.
- * Para planificación futura se toma la última nómina de un mes CERRADO.
+ * Usa la tarifa ordinaria del motor laboral; conserva referencias históricas si falta.
  */
 export async function getScheduleLaborCostContext(
   day: string,
@@ -103,6 +107,17 @@ export async function getScheduleLaborCostContext(
     // Un único lote de tramos contractuales para los turnos y los empleados de referencia.
     const employees = await loadEmployeeBoundaryFactsBatch(supabase, donorIds);
     const commonHourlyCost = mostCommonCompanyHourlyRate(companyPayrollFacts, employees);
+    // Mismo origen y divisor de la jornada operativa; para meses futuros se
+    // utiliza como referencia el mes en curso. El resto del cálculo es previsión.
+    const referenceMonth = day.slice(0, 7) > currentMonth ? currentMonth : day.slice(0, 7);
+    const payrollSource = await resolveLaborPayrollSource(supabase, new PayrollFactRepository(supabase), referenceMonth);
+    const referenceDays = ContractTermsService.listMonthDays(referenceMonth).filter(d =>
+      d >= (payrollSource.officialSummary?.period_start ?? d) && d <= (payrollSource.officialSummary?.period_end ?? d));
+    const { data: referenceTerms, error: termsError } = await supabase.from('hours_contract_terms')
+      .select('user_id,effective_from,effective_to,weekly_hours')
+      .in('user_id', ids).lte('effective_from', referenceDays.at(-1) ?? day);
+    if (termsError) throw new Error(termsError.message);
+    const commonRates = ordinaryHourlyCosts(payrollSource.calculationFacts, referenceDays, referenceTerms ?? []);
     const payrollByWorker = new Map<string, PayrollRow[]>();
     for (const fact of companyPayrollFacts) {
       const rows = payrollByWorker.get(fact.user_id) ?? [];
@@ -164,10 +179,12 @@ export async function getScheduleLaborCostContext(
       // Una nómina no utilizable (ausente, ambigua o sin divisor contractual)
       // no debe dejar sin total el horario: si hay contrato activo, tomar la
       // referencia horaria empresarial. Nunca sustituir una nómina individual válida.
-      const ordinaryHourlyRate = resolveOrdinaryScheduleHourlyRate(
-        rate.rate, activeContract, commonHourlyCost?.rate ?? null,
+      const sharedRate = commonRates.get(id);
+      const individualRate = sharedRate ?? rate.rate;
+      const ordinaryHourlyRate = sharedRate !== undefined ? sharedRate : resolveOrdinaryScheduleHourlyRate(
+        individualRate, activeContract, commonHourlyCost?.rate ?? null,
       );
-      const usedCompanyFallback = rate.rate == null && ordinaryHourlyRate != null;
+      const usedCompanyFallback = individualRate == null && ordinaryHourlyRate != null;
       const override = overrides.get(id);
       const effectiveOverride = override == null ? undefined : Number(override);
       const contractualOtRate = overtimeRateForScheduleDay(employee, day, effectiveOverride);
@@ -179,7 +196,7 @@ export async function getScheduleLaborCostContext(
         ordinaryHourlyRate,
         overtimeHourlyRate,
         earlierHoursByDay: earlier.get(id) ?? {},
-        payrollPeriod: usedCompanyFallback ? commonHourlyCost?.period ?? null : rate.period,
+        payrollPeriod: sharedRate !== undefined ? referenceMonth : usedCompanyFallback ? commonHourlyCost?.period ?? null : rate.period,
       };
     }
     return { success: true, data: result };

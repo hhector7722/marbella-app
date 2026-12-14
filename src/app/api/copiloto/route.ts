@@ -1,3 +1,4 @@
+import { readCopilotLaborCost } from '@/lib/copilot/labor-cost-query';
 import { searchFunctions } from "@/lib/global-search/catalog";
 import { companyDocumentExcerpt } from "@/lib/copilot/company-document-excerpt";
 import { resolveStaffResources, staffResourceByTitle, staffResourceTitles } from "@/lib/copilot/staff-resources";
@@ -495,6 +496,7 @@ ${body.attachmentContext}`;
                     })
                 : await executeCopilotTool({
                     supabase: supabase as unknown as CopilotSupabaseClient,
+                    readLaborCost: (from, to) => readCopilotLaborCost(supabase, from, to),
                     role, userId: user.id,
                     toolName: call.function.name, args: safeArgs,
                     sessionId,
