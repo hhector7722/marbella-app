@@ -1,6 +1,7 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path'),net=require('node:net'),crypto=require('node:crypto')
 const wire=require('../direct-supplements-stage/wire.cjs'),native=require('../native.cjs')
+const {assignHabitual,customerContext}=require('./habitual.cjs')
 const {safeSnapshot,verifyDelta,parseSubRows,parseHeader,rawHeader,compareExtras,expectedExtra,extraAck}=require('../direct-supplements-stage/supplements.cjs')
 const CAPABILITY='[direct-pack-v1]'
 const MIX_CAPABILITY='[direct-pack-mix-v1]'
@@ -141,7 +142,7 @@ function readOrder(frame){
  }
  return {mesa:Number(mesa),total:cents(amount.replace(',','.')),bag,lines}
 }
-function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeader,enableMix=false,journalPath=path.join(__dirname,'..','direct-execution.json')}){
+function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeader,enableMix=false,enableHabitual=false,assignCustomer=assignHabitual,journalPath=path.join(__dirname,'..','direct-execution.json')}){
  return async job=>{
   let started=false
   try{
@@ -149,10 +150,14 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    native.checkedNativeJob(job)
    const {table_number:mesa}=job
    const general=job.items[0]?.generalNote
-   if(!job.items.some(x=>x.pack)||!enableMix&&job.items.some(x=>x.generalNote||x.notes.length||x.extras.length)||job.items.some(x=>x.pack&&x.extras.length))throw Error('El TPV no admite esta combinación de modificadores del pack.')
+   const customer=job.items[0]?.habitual
+   if(customer){if(!enableHabitual)throw Error('Envío a cliente habitual no habilitado.');customerContext(customer,mesa)}
+   if(!customer&&!job.items.some(x=>x.pack)||!enableMix&&job.items.some(x=>x.generalNote||x.notes.length||x.extras.length)||job.items.some(x=>x.pack&&x.extras.length))throw Error('El TPV no admite esta combinación de modificadores del pack.')
 
    const before=await snapshot(mesa)
    if(!safeSnapshot(before))throw Error('No se puede conciliar la cuenta actual.')
+   if(customer&&before.headers.length&&Number(before.headers[0].customerCode)!==customer.code)throw Error('Hay una cuenta de esa mesa con otra ficha o sin ficha. Comprueba BDP.')
+
    native.validateCatalog(before,job.items)
    // Prefer an ordinary line per route to carry any general note. Do not send a separate aviso.
    const ordered=general?[...job.items].sort((a,b)=>Number(!!a.pack)-Number(!!b.pack)):job.items
@@ -165,8 +170,11 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
     if(!x.pack&&!['1','2'].includes(String(products.get(x.plu)?.printRoute??'').trim()))throw Error('Destino de impresión no verificado.')
     if(x.extras.some(e=>expectedExtra(e.plu,x.plu,x.portion)!==e.plu||!['1','2'].includes(String(products.get(e.plu)?.printRoute??'').trim()))||new Set(x.extras.map(e=>norm(e.name))).size!==x.extras.length)throw Error('Suplemento o destino de impresión no verificado.')
    }
-   const state=wire.tableState(await session.ready(),mesa)
-   if(state.joined||state.reserved||state.principal!==mesa||state.code!==(before.headers.length?1:0))throw Error('Mesa no disponible.')
+   const salon=await session.ready()
+   let state
+   try{state=wire.tableState(salon,mesa)}catch(e){if(!customer||e.message!=='Table not present in BDP salon')throw e}
+   if(state&&(state.joined||state.reserved||state.principal!==mesa||state.code!==(before.headers.length?1:0)))throw Error('Mesa no disponible.')
+
    const expected=new Map();let total=cents(before.headers[0]?.total??0)
    const add=(plu,name,q)=>{const k=key(plu,name);expected.set(k,(expected.get(k)??0)+q)}
    for(const l of before.lines)add(l.plu,l.name,Number(l.qty))
@@ -177,6 +185,12 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    checkAck(wire.ack(await session.send(17,'1,'+mesa,true)),[true,false],['1'])
    let previous=await read()
    if(native.inspection(await snapshot(mesa)).fingerprint!==native.inspection(before).fingerprint)throw Error('La mesa cambió después de abrirla.')
+   if(customer&&!before.headers.length){
+    stage('assigning-customer')
+    await assignCustomer(customer,total)
+    previous=await read()
+   }
+
    for(const x of items)for(let i=0;i<x.quantity;i++){
     stage(x.pack?'configuring-pack':'adding-product')
     const p=products.get(x.plu)
@@ -196,10 +210,10 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    stage('sending-to-kitchen')
    checkAck(wire.ack(await session.send(24,'',true)),[],[])
    const after=await snapshot(mesa)
-   if(!safeSnapshot(after)||!verifyDelta(before,after,items)||cents(after.headers[0]?.total)!==total)throw Error('No coincide la conciliación de los platos en BDP.')
+   if(!safeSnapshot(after)||customer&&Number(after.headers[0]?.customerCode)!==customer.code||!verifyDelta(before,after,items)||cents(after.headers[0]?.total)!==total)throw Error('No coincide la conciliación de los platos en BDP.')
    if(JSON.parse(fs.readFileSync(journalPath,'utf8')).jobId!==job.id)throw Error('El registro de operación cambió.')
    fs.unlinkSync(journalPath)
-   return {status:'confirmed',detail:'Plato Marbella y sus elecciones conciliados en BDP.'}
+   return {status:'confirmed',detail:customer?'Comanda, mesa y ficha del cliente conciliadas en BDP.':'Plato Marbella y sus elecciones conciliados en BDP.'}
   }catch(e){
    // Closing/resetting an incomplete BDP session may itself print. Retain the journal
    // and do not send a reset, accept, cancel, or automatic retry when in doubt.

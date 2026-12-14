@@ -26,7 +26,7 @@ const modifiedLine=(line:Line)=>!!line.note?.trim()||!!line.extras?.length
 function toggleComment(note:string,option:string,max:number){const lines=note.split('\n').map(s=>s.trim()).filter(Boolean);const next=(lines.includes(option)?lines.filter(s=>s!==option):[...lines,option]).join('\n');return next.length<=max?next:note}
 const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrantes',principal:'Principales',guarnicion:'Guarniciones'}
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
-type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;supplementsReady?:boolean;packReady?:boolean;packMixReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
+type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;supplementsReady?:boolean;packReady?:boolean;packMixReady?:boolean;habitualOrderReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
 type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
@@ -48,7 +48,7 @@ function IosAddHaptic({onAdd,overlayClass}:{onAdd:()=>void;overlayClass?:string}
     onChange={()=>{const moved=gesture.current?.moved;gesture.current=null;if(!moved)onAdd()}}/>
 }
 
-export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoading,catalogError,onRetryCatalog}:{tableNumber:number;storageScope:string|null;onBack:()=>void;catalog:MobileCatalog|null;catalogLoading:boolean;catalogError:string;onRetryCatalog:()=>void}){
+export function BdpOrderView({tableNumber,customerName,habitualClientCode,storageScope,onBack,catalog,catalogLoading,catalogError,onRetryCatalog}:{tableNumber:number;customerName?:string;habitualClientCode?:number;storageScope:string|null;onBack:()=>void;catalog:MobileCatalog|null;catalogLoading:boolean;catalogError:string;onRetryCatalog:()=>void}){
   const storageKey='marbella-bdp-order-'+(storageScope?storageScope+'-':'')+tableNumber
   const products=catalog?.products??[]
   const categories=catalog?.categories??[]
@@ -237,7 +237,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   useEffect(()=>{
     if(!operationAllowed){setEditGeneral(false);setEditLine(null);setExtraPicker(null);setPortionPicker(null);setPlatePicker(false)}
   },[operationAllowed])
-  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&!nativeIssue&&(hasPlate?(!!status?.packReady&&(directPackDraft||mixedPackDraft&&!!status?.packMixReady)):(!needsNative||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady)))
+  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&!nativeIssue&&(!habitualClientCode||!!status?.habitualOrderReady)&&(hasPlate?(!!status?.packReady&&(directPackDraft||mixedPackDraft&&!!status?.packMixReady)):(!needsNative||!!habitualClientCode||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady)))
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
@@ -358,12 +358,12 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
       const key=requestKey??crypto.randomUUID()
       localStorage.setItem(storageKey,JSON.stringify({requestKey:key,items,generalNote}))
       setRequestKey(key)
-      const res=await fetch('/api/staff/bdp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,tableNumber,items,generalNote})})
+      const res=await fetch('/api/staff/bdp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,tableNumber,items,generalNote,...(habitualClientCode?{habitualClientCode}:{})})})
       const data=await res.json()
       if(!res.ok){
         if(data.code==='BDP_DIRECT_UNAVAILABLE'){
           if(!requestKey){try{localStorage.removeItem(storageKey)}catch{};setRequestKey(null)}
-          setStatus(old=>old?{...old,ready:false,nativeReady:false,supplementsReady:false,packReady:false,packMixReady:false,inspectReady:false,manageReady:false,cancelProductReady:false,cancelLinePilotReady:false,tableOpsReady:false}:null)
+          setStatus(old=>old?{...old,ready:false,nativeReady:false,supplementsReady:false,packReady:false,packMixReady:false,habitualOrderReady:false,inspectReady:false,manageReady:false,cancelProductReady:false,cancelLinePilotReady:false,tableOpsReady:false}:null)
           return
         }
         // 400 is a definitive validation rejection before the server inserts a job.
@@ -453,7 +453,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
         <header className="relative z-40 grid w-full shrink-0 grid-cols-[minmax(68px,1fr)_minmax(0,2fr)_minmax(68px,1fr)] items-center gap-1">
           <div className="flex min-w-0 items-center justify-start">
             <button type="button" onClick={goBack} className="flex h-11 w-8 shrink-0 items-center justify-center text-white" aria-label="Volver"><ArrowLeft size={22}/></button>
-            <h1 className="min-w-0 whitespace-nowrap text-xs font-semibold text-white">M {tableNumber}</h1>
+            <h1 className="min-w-0 whitespace-nowrap text-xs font-semibold text-white" title={customerName}>M {tableNumber}{customerName ? ' · ' + customerName.split(/\s+/)[0] : ''}</h1>
           </div>
           <div className="flex min-w-0 items-center justify-center">
             <div className="flex h-[var(--espacio-8)] w-full min-w-0 items-center gap-2 rounded-full border border-white/15 bg-[var(--buscador-global-fondo)] px-3 text-white/60 focus-within:ring-1 focus-within:ring-white/50">

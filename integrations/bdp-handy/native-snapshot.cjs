@@ -12,7 +12,7 @@ async function main(){
  const pool=await new sql.ConnectionPool({...cfg,requestTimeout:10000,connectionTimeout:7000}).connect()
  try{
   const q=(query)=>pool.request().input('mesa',sql.Int,mesa).query('SET LOCK_TIMEOUT 1500; '+query)
-  const headers=(await q('SELECT Numero_Referencia AS reference,Terminal AS terminal,Total_Comanda AS total,Num_Comanda_Cocina AS kitchen FROM dbo.Comandas_Cabecera WHERE Mesa=@mesa AND Salon_Barra=1 AND Tipo=1')).recordset
+  const headers=(await q('SELECT Numero_Referencia AS reference,Terminal AS terminal,Total_Comanda AS total,Num_Comanda_Cocina AS kitchen, Codigo_Cliente AS customerCode FROM dbo.Comandas_Cabecera WHERE Mesa=@mesa AND Salon_Barra=1 AND Tipo=1')).recordset
   if(headers.length>1)throw Error('Ambiguous BDP table')
   const lines=(await q('SELECT L.Linea AS line,L.PLU AS plu,L.Descripcion AS name,L.Unidades AS qty,L.Precio AS price,L.Total_Linea AS total,L.Numero_Proporcion AS portion,L.Es_Proporcion AS isPortion,L.Uds_Impre_Cocina AS printed FROM dbo.Comandas_Lineas L'+join+' ORDER BY L.Linea')).recordset
   const notes=(await q('SELECT L.Linea_Comandas AS parent,L.Linea AS line,L.Codigo AS code,L.Descripcion AS name,L.Unidades AS qty,L.Tipo_Desglose AS kind,L.Linea_Desglose AS subline FROM dbo.Comandas_Comentarios L'+join+' ORDER BY 1,2')).recordset

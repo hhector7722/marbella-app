@@ -1,3 +1,4 @@
+import { bdpCustomerTable, bdpDirectoryFresh, canPrepareDirectoryCustomer, parseBdpCustomerDirectory } from '@/lib/staff/bdp-customer-directory'
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft } from '@/lib/staff/bdp-native-order'
@@ -12,6 +13,7 @@ import { BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaConfig, type Mobi
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+const HABITUAL_ORDER='[habitual-order-v1]'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 function response(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -114,7 +116,7 @@ export async function GET(req:Request) {
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),supplementsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-supplements-v1]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),packMixReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-mix-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,job:job.data}
+    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),supplementsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-supplements-v1]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),habitualOrderReady:isFresh(state.data)&&String(state.data?.detail??'').includes(HABITUAL_ORDER),packMixReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-mix-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -174,8 +176,11 @@ export async function POST(req:Request) {
     if(typeof input.requestKey!=='string'||!UUID.test(input.requestKey)||typeof input.tableNumber!=='number'||!Number.isSafeInteger(input.tableNumber)||input.tableNumber<1||input.tableNumber>9999||!Array.isArray(input.items)||!input.items.length||input.items.length>20)return response({error:'Comanda inválida'},400)
     let draft:ReturnType<typeof parseNativeDraft>
     try{draft=parseNativeDraft(input.items,input.generalNote)}catch(e){return response({error:e instanceof Error?e.message:'Comanda inválida'},400)}
-    const native=requiresNativeDraft(draft)
-    const requestHash=createHash('sha256').update(JSON.stringify({table:input.tableNumber,draft})).digest('hex')
+    const clientOrder=input.habitualClientCode!==undefined
+    const code=input.habitualClientCode
+    if(clientOrder&&(!owner||typeof code!=='number'||bdpCustomerTable(code)!==input.tableNumber))return response({error:'Cliente o mesa fija no válidos.'},400)
+    const native=clientOrder||requiresNativeDraft(draft)
+    const requestHash=createHash('sha256').update(JSON.stringify({table:input.tableNumber,draft,...(clientOrder?{habitualClientCode:code}:{})})).digest('hex')
     const lines=new Map<number,number>()
     for(const row of draft.lines)lines.set(row.plu,(lines.get(row.plu)??0)+row.quantity)
     const sameRequest=(old:unknown,table:unknown)=>{
@@ -202,11 +207,20 @@ export async function POST(req:Request) {
     if(!published.tables.some(t=>t.number===input.tableNumber)&&input.tableNumber>999)return response({error:'Número fuera del rango configurado en BDP'},400)
     if(!isFresh(state.data))return response({error:'El agente directo de TPV1 no está disponible. No se ha enviado la comanda.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     const capabilities=String(state.data?.detail??'')
+    let habitual:{code:number;name:string}|undefined
+    if(clientOrder){
+      if(!capabilities.includes(HABITUAL_ORDER))return response({error:'El envío a mesas de clientes aún no está disponible en TPV1.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+      const directory=await database.from('bdp_customer_directory').select('captured_at,clients').eq('id',true).maybeSingle()
+      if(directory.error||!bdpDirectoryFresh(directory.data?.captured_at,Date.now()))return response({error:'El directorio de clientes de BDP necesita actualizarse',code:'BDP_DIRECT_UNAVAILABLE'},503)
+      const client=parseBdpCustomerDirectory(directory.data?.clients)?.find(entry=>entry.code===code&&canPrepareDirectoryCustomer(entry))
+      if(!client)return response({error:'La ficha del cliente no está activa.'},400)
+      habitual={code:client.code,name:client.name}
+    }
     const hasPack=draft.lines.some(x=>x.pack)
     if(hasPack&&!capabilities.includes('[direct-pack-v1]'))return response({error:'TPV1 no admite este pack por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     if(hasPack&&!supportsMixedDirectPackDraft(draft))return response({error:'Selecciona los suplementos en su producto, no dentro del Plato Marbella.'},400)
     if(hasPack&&!supportsDirectPackDraft(draft)&&!capabilities.includes('[direct-pack-mix-v1]'))return response({error:'El TPV todavía no admite este envío combinado.',code:'BDP_DIRECT_UNAVAILABLE'},503)
-    if(native&&!hasPack&&!capabilities.includes('[direct-native-v2]')&&!(supportsDirectSupplementDraft(draft)&&capabilities.includes('[direct-supplements-v1]')))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+    if(native&&!clientOrder&&!hasPack&&!capabilities.includes('[direct-native-v2]')&&!(supportsDirectSupplementDraft(draft)&&capabilities.includes('[direct-supplements-v1]')))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     const componentIds=[...new Set(draft.lines.flatMap(x=>(x.pack??[]).map(e=>e.plu)))]
     const components=componentIds.length?await database.from('bdp_articulos').select('id,nombre').in('id',componentIds):{data:[],error:null}
     if(components.error)throw components.error
@@ -226,7 +240,7 @@ export async function POST(req:Request) {
       return {native:2,plu:line.plu,quantity:line.quantity,name:p.nombre,portion:line.portion,portionDialog:!!proportions,
         nativeLabel:proportions?(line.portion==='medio'?proportions.half:proportions.whole):p.nombre.trim(),unitPrice,
         ...(line.pack?{pack:line.pack.map(e=>({...e,name:byComponent.get(e.plu)!}))}:{}),notes:line.notes,extras:line.extras.map(e=>({plu:e.plu,quantity:e.quantity,name:byId.get(e.plu)!.nombre.trim(),unitPrice:basePrice(e.plu)})),
-        ...(i===0?{requestHash,...(draft.generalNote?{generalNote:draft.generalNote}:{})}:{})}
+        ...(i===0?{requestHash,...(habitual?{habitual}:{}),...(draft.generalNote?{generalNote:draft.generalNote}:{})}:{})}
     }):[...lines].sort(([a],[b])=>a-b).map(([plu,quantity])=>({plu,quantity,name:byId.get(plu)!.nombre,price:basePrice(plu)}))
     const {data,error}=await database.from('bdp_handy_jobs').insert({
       request_key:input.requestKey,created_by:user.id,table_number:input.tableNumber,items

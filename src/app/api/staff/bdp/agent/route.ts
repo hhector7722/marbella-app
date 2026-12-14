@@ -35,7 +35,7 @@ export async function POST(req:Request){
     if (raw.length > 8000) return respond({error:'Petición demasiado grande'},413)
     if(body.action==='poll'){
       if(typeof body.ready!=='boolean')return respond({error:'Estado inválido'},400)
-      const {error}=await db.from('bdp_handy_agent_state').upsert({id:true,ready:body.ready,checked_at:new Date().toISOString(),detail:String(body.detail??'').slice(0,200)})
+      const {error}=await db.from('bdp_handy_agent_state').upsert({id:true,ready:body.ready,checked_at:new Date().toISOString(),detail:String(body.detail??'').slice(0,250)})
       if(error)throw error
       if(!body.ready)return respond({job:null})
       const result=await db.rpc('bdp_handy_claim')
