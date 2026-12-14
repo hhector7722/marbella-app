@@ -17,6 +17,7 @@ import { saveStaffFloorplanAction } from '@/app/staff/mesas/actions'
 import { bdpTableStatus, type BdpTableOpenings, type BdpTableStatus } from '@/lib/staff/bdp-floorplan-status'
 import { BdpOrderView } from '@/components/staff/BdpOrderView'
 import { BdpHabitualesModal } from '@/components/staff/BdpHabitualesPreview'
+import { bdpCustomerTable } from '@/lib/staff/bdp-customer-directory'
 import styles from './BdpHabituales.module.css'
 
 type Props = { record: FloorplanRecord; canEdit: boolean; canOperate: boolean; canOpenClientes?: boolean; storageScope: string | null }
@@ -170,29 +171,38 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, canOpenClien
   const [numberInput, setNumberInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [orderTable, setOrderTable] = useState<number|null>(null)
+  const [orderClientCode, setOrderClientCode] = useState<number|undefined>(undefined)
+  const [orderCustomer, setOrderCustomer] = useState<{table:number;name:string;code:number}|null>(null)
   // Una mesa es una pantalla hija del plano, no un estado sin historial.
   useEffect(()=>{
     const sync=()=>{
-      const raw=new URL(window.location.href).searchParams.get('mesa')
+      const params=new URL(window.location.href).searchParams
+      const raw=params.get('mesa')
       const number=raw&&/^\d+$/.test(raw)?Number(raw):0
+      const code=Number(params.get('cliente'))
+      setOrderClientCode(canOpenClientes&&bdpCustomerTable(code)===number?code:undefined)
       setOrderTable(Number.isSafeInteger(number)&&number>=1&&number<=9999?number:null)
     }
     sync()
     window.addEventListener('popstate',sync)
     return()=>window.removeEventListener('popstate',sync)
-  },[])
-  const openTable=useCallback((number:number)=>{
+  },[canOpenClientes])
+  const openTable=useCallback((number:number,clientCode?:number)=>{
     const url=new URL(window.location.href)
-    if(url.searchParams.get('mesa')!==String(number)){
-      url.searchParams.set('mesa',String(number))
-      window.history.pushState({bdpTable:number},'',url)
-    }
+    const old=url.href
+    url.searchParams.set('mesa',String(number))
+    if(clientCode)url.searchParams.set('cliente',String(clientCode))
+    else url.searchParams.delete('cliente')
+    if(url.href!==old)window.history.pushState({bdpTable:number},'',url)
+    setOrderClientCode(clientCode)
     setOrderTable(number)
   },[])
   const closeTable=useCallback(()=>{
     const url=new URL(window.location.href)
     if(window.history.state?.bdpTable===orderTable){window.history.back();return}
     url.searchParams.delete('mesa')
+    url.searchParams.delete('cliente')
+    setOrderClientCode(undefined)
     window.history.replaceState(null,'',url)
     setOrderTable(null)
   },[orderTable])
@@ -364,7 +374,7 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, canOpenClien
 
   return (
     <main className="fixed inset-0 z-[120] isolate flex h-[100dvh] w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#153c65_0%,#06264c_45%,#031a39_100%)] px-2.5 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)]">
-      {orderTable !== null && !editing ? <BdpOrderView key={orderTable} tableNumber={orderTable} storageScope={storageScope} onBack={closeTable} catalog={catalog} catalogLoading={catalogLoading} catalogError={catalogError} onRetryCatalog={()=>void loadCatalog(true)}/> : <>
+      {orderTable !== null && !editing ? <BdpOrderView key={orderTable} tableNumber={orderTable} customerName={orderCustomer?.table===orderTable?orderCustomer.name:undefined} habitualClientCode={orderClientCode} storageScope={storageScope} onBack={closeTable} catalog={catalog} catalogLoading={catalogLoading} catalogError={catalogError} onRetryCatalog={()=>void loadCatalog(true)}/> : <>
       <header className="relative z-40 grid w-full shrink-0 grid-cols-[80px_minmax(0,1fr)_80px] items-center gap-1">
       <div className="flex min-w-0 items-center justify-start">
         <Link href={canEdit ? "/master/dashboard" : "/staff/dashboard"} aria-label="Volver al inicio" className="flex h-12 w-10 shrink-0 items-center justify-center text-white">
@@ -496,7 +506,13 @@ export function StaffFloorplanEditor({ record, canEdit, canOperate, canOpenClien
         )}
       </footer>}
       </>}
-      {canOpenClientes && <BdpHabitualesModal open={clientesOpen} onClose={() => setClientesOpen(false)}/>}
+      {canOpenClientes && <BdpHabitualesModal open={clientesOpen} onClose={() => setClientesOpen(false)} onOpenOrder={entry => {
+        const table=bdpCustomerTable(entry.code)
+        if(table===null)return
+        setOrderCustomer({table,name:entry.name,code:entry.code})
+        setClientesOpen(false)
+        openTable(table,entry.code)
+      }}/>}
       <SalesPreviewModal preview={salesPreview} onClose={()=>setSalesPreview(null)} salesOnly bdpSales/>
     </main>
   )

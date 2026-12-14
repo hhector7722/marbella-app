@@ -20,15 +20,15 @@ function Avisador({ number, mini = false }: { number: number; mini?: boolean }) 
   </span>
 }
 
-export function BdpHabitualesModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function BdpHabitualesModal({ open, onClose, onOpenOrder }: { open: boolean; onClose: () => void; onOpenOrder: (entry: BdpCustomerDirectoryEntry) => void }) {
   const [started, setStarted] = useState(open)
   useEffect(() => { if (open) setStarted(true) }, [open])
-  return <Modal open={open} onClose={onClose} title="Clientes" instance="bdp-clientes" scheme="dark" variant="work" hideHeaderDivider keepMounted={started}>
-    {started && <BdpClientesPanel active={open} inModal />}
+  return <Modal open={open} onClose={onClose} title="Clientes" instance="bdp-clientes" scheme="dark" variant="work" hideHeaderDivider keepMounted={started} headerTrailing={<Link href="/staff/mesas/clientes" onClick={onClose} className="inline-flex h-full items-center px-2 text-sm text-white">Panel</Link>}>
+    {started && <BdpClientesPanel active={open} onOpenOrder={onOpenOrder} />}
   </Modal>
 }
 
-export function BdpClientesPanel({ active = true, inModal = false }: { active?: boolean; inModal?: boolean }) {
+export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: boolean; onOpenOrder?: (entry: BdpCustomerDirectoryEntry) => void }) {
   const [picked, setPicked] = useState<BdpCustomerDirectoryEntry | null>(null)
   const [directory, setDirectory] = useState<BdpCustomerDirectoryEntry[] | null>(null)
   const [directoryStatus, setDirectoryStatus] = useState<'loading'|'ready'|'unavailable'>('loading')
@@ -155,7 +155,7 @@ export function BdpClientesPanel({ active = true, inModal = false }: { active?: 
               <button type="button" className={styles.customer} data-open={info?.open || undefined}
                 data-design-exception="native-business-button:tarjeta-del-panel-clientes-con-miniatura"
                 aria-label={label} disabled={!usable || locked} title={label}
-                onClick={() => { setPicked(entry); setMessage('') }}>
+                onClick={() => { if (onOpenOrder) { onOpenOrder(entry); return }; setPicked(entry); setMessage('') }}>
                 <span className={styles.customerName}>{nombreVisibleCliente(entry.name, entry.code)}</span>
                 {info?.pager != null && <Avisador number={info.pager} mini />}
               </button>
@@ -192,7 +192,7 @@ export function BdpClientesPanel({ active = true, inModal = false }: { active?: 
       </div>
     </section>}
     <ConfirmModal open={active && !!confirm} onClose={() => setConfirm(null)} instance="bdp-clientes-confirmar-avisador"
-      parentInstance={inModal ? 'bdp-clientes' : undefined} scheme="dark" confirmVariant="primary" confirmLabel="Confirmar"
+      scheme="dark" confirmVariant="primary" confirmLabel="Confirmar"
       title={confirm?.other ? 'Avisador ' + confirm.pager + ' anotado en ' + nombreVisibleCliente(confirm.other) + '.' :
         picked ? nombreVisibleCliente(picked.name, picked.code) + ' tiene el avisador ' + confirm?.current + ' anotado.' : 'Confirmar avisador'}
       onConfirm={() => { const pager = confirm?.pager; setConfirm(null); if (pager) void prepare(pager) }}>
@@ -205,7 +205,7 @@ export function BdpClientesPanel({ active = true, inModal = false }: { active?: 
 export function BdpHabitualesPantalla({ piloto = false }: { piloto?: boolean }) {
   return <main className={`${styles.page} min-h-[100dvh] p-[var(--espacio-4)] text-white`}>
     <header className="mx-auto mb-[var(--espacio-4)] flex w-full max-w-[1000px] flex-wrap items-center justify-between gap-2">
-      <h1 className="text-xl font-semibold">Clientes</h1>
+      <div><h1 className="text-xl font-semibold">Clientes</h1>{piloto && <p className="text-sm text-white/75">Apertura en TPV1</p>}</div>
       <Link href="/staff/mesas" className="inline-flex min-h-12 items-center underline underline-offset-4">Volver al plano</Link>
     </header>
     {piloto ? <BdpClientesPanel /> : <Notice instance="bdp-clientes-no-activo" variant="info">Clientes no está habilitado.</Notice>}

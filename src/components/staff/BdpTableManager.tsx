@@ -45,8 +45,16 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
    inflight.current=true;setSending(true);setError('')
    try{
      localStorage.setItem(storageKey,JSON.stringify(next));received(next)
-     const res=await fetch('/api/staff/bdp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)})
-     const data=await res.json()
+     const request=()=>fetch('/api/staff/bdp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)})
+     let res=await request()
+     let data=await res.json()
+     // A read explicitly rejected before insertion can wait briefly for the current
+     // query. Never retry a mutation or a request with an ambiguous result.
+     if(!recovering&&next.operation==='inspect'&&res.status===409&&data.code==='BDP_QUEUE_BUSY'){
+       await new Promise(resolve=>setTimeout(resolve,1100))
+       res=await request()
+       data=await res.json()
+     }
      if(!res.ok){
        if(data.code==='BDP_DIRECT_UNAVAILABLE'&&!recovering){clear();return}
        if(res.status===400||res.status===401||(!recovering&&(data.code==='BDP_CLOCK_REQUIRED'||(next.operation==='inspect'&&res.status===409)))){clear()}
