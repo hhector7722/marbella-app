@@ -16,3 +16,8 @@ export function bdpAccessMessage(reason: BdpAccessReason): string {
   return reason === 'clock-in' ? BDP_CLOCK_IN_MESSAGE :
     reason === 'clock-out' ? BDP_CLOCK_OUT_MESSAGE : BDP_ACCESS_ERROR_MESSAGE
 }
+
+/** These are navigation results, not permission to read the floorplan. */
+export function bdpEntryAfterFailedAuth(hasSessionHint: boolean, retryable: boolean): 'retry' | 'login' {
+  return hasSessionHint || retryable ? 'retry' : 'login'
+}

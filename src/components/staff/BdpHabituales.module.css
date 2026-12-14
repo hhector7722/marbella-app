@@ -154,8 +154,29 @@
 }
 
 
-/* Blend the small crop overlap so the table artwork and the last row share one floor. */
-.floorplanButtonRow [data-element='clientes-floor'] {
-  inset-block-start: calc(-1 * var(--espacio-2));
-  mask-image: linear-gradient(to bottom, transparent, black var(--espacio-2));
+/* The source photo has a full-width grout line just below the tables.
+   Fade into floor sampled below it, before the line enters the visible artwork. */
+.floorplanFloor {
+  position: absolute;
+  inset: 70% 0 0;
+  display: grid;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  pointer-events: none;
+}
+.floorplanFloor > span {
+  display: block;
+  background-position: bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 1300%;
+}
+/* Alternate the crop direction so neighbouring bands meet on the same scanline. */
+.floorplanFloor > span:nth-child(even) { transform: scaleY(-1); }
+.floorplanArtwork {
+  position: absolute;
+  inset-inline: 0;
+  width: 100%;
+  object-fit: fill;
+  mask-image: linear-gradient(to bottom, black 87.5%, transparent 90.5%);
+  pointer-events: none;
+  user-select: none;
 }

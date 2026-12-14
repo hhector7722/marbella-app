@@ -6,8 +6,16 @@ import { bdpAccessReason, type BdpAccessReason } from './bdp-access-policy'
 
 /** El permiso se deduce del fichaje real; nunca se concede por un estado local o un enlace. */
 export async function resolveBdpAccess(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const { data: { user }, error } = await supabase.auth.getUser()
-  if (error || !user) return { user: null, owner: false, reason: 'unavailable' as BdpAccessReason }
+  const auth = await supabase.auth.getUser().catch(() => null)
+  const user = auth?.data.user
+  const error = auth?.error
+  if (error || !user) {
+    const status = error?.status ?? 0
+    return {
+      user: null, owner: false, reason: 'unavailable' as BdpAccessReason,
+      authRetryable: !auth || error?.name === 'AuthRetryableFetchError' || status === 408 || status === 429 || status >= 500,
+    }
+  }
   const owner = isMasterDashboardUser(user.email)
   if (owner) return { user, owner, reason: null }
   const now = new Date()

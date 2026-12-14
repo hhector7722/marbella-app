@@ -1,3 +1,6 @@
+import { BdpSessionRetry } from './BdpSessionRetry'
+import { resolveSessionUser } from '@/lib/auth/resolve-session-user'
+import { bdpEntryAfterFailedAuth } from '@/lib/staff/bdp-access-policy'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { StaffFloorplanEditor } from '@/components/staff/StaffFloorplanEditor'
@@ -11,7 +14,13 @@ export const dynamic = 'force-dynamic'
 export default async function StaffMesasPage() {
   const supabase = await createClient()
   const access = await resolveBdpAccess(supabase)
-  if (!access.user) redirect('/login')
+  if (!access.user) {
+    // The cookie is only a navigation hint. It never allows rendering the floorplan.
+    if (bdpEntryAfterFailedAuth(Boolean(await resolveSessionUser()), access.authRetryable) === 'retry') {
+      return <BdpSessionRetry automatic={access.authRetryable}/>
+    }
+    redirect('/login')
+  }
   // Los trabajadores reciben solo el plano publicado; las RLS de edición no cambian.
   const reader = access.owner ? supabase : createAdminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!,

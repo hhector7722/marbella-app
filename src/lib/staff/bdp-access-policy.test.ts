@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bdpAccessReason, canBdpOperation } from './bdp-access-policy.ts'
+import { bdpAccessReason, bdpEntryAfterFailedAuth, canBdpOperation } from './bdp-access-policy.ts'
 test('sin fichaje, solo consultas', () => {
   const reason=bdpAccessReason(false,null)
   assert.equal(reason,'clock-in')
@@ -21,4 +21,11 @@ test('master sin restricciones; error de fichaje solo consulta', () => {
   assert.equal(bdpAccessReason(true,{clock_out:'2026-12-04T10:00:00Z'}),null)
   assert.equal(canBdpOperation('unavailable','inspect'),true)
   assert.equal(canBdpOperation('unavailable',undefined),false)
+})
+
+test('si al entrar falla Auth, una sesión aparente o un error temporal mantiene BDP abierto',()=>{
+  assert.equal(bdpEntryAfterFailedAuth(true,true),'retry')
+  assert.equal(bdpEntryAfterFailedAuth(true,false),'retry')
+  assert.equal(bdpEntryAfterFailedAuth(false,true),'retry')
+  assert.equal(bdpEntryAfterFailedAuth(false,false),'login')
 })
