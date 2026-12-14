@@ -259,11 +259,11 @@ test('carbonara proyecta las cuatro materias primas de una ración', () => {
   )
 })
 
-test('Recetas TPV lee la expansión canónica y no el escandallo directo', () => {
+test('Sincronización TPV no consulta ingredientes ni albaranes', () => {
   const page = readFileSync(new URL('../app/dashboard/recetas-tpv/page.tsx', import.meta.url), 'utf8')
   const client = readFileSync(new URL('../app/dashboard/recetas-tpv/MappingClient.tsx', import.meta.url), 'utf8')
   const actions = readFileSync(new URL('../app/dashboard/recetas-tpv/actions.ts', import.meta.url), 'utf8')
-  assert.match(page, /recipe_stock_requirements_v2_rows/)
+  assert.doesNotMatch(page, /recipe_stock_requirements|supplier_item_mappings/)
   assert.match(page, /\.eq\('is_sellable', true\)/)
   assert.equal(page.includes('recipe_ingredients'), false)
   assert.equal(page.includes('recipe_subrecipes'), false)

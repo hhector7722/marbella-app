@@ -9,7 +9,7 @@ import {setProductMemberships,visibleProductCategories,type ProductChannelData} 
 import {setProductCartaVisible} from './actions'
 
 type Product={articulo_id:number;nombre:string;recipe_name:string|null;recipe_id:string|null}
-export function ProductChannels({product,data,canEdit,onClose}:{product:Product;data:ProductChannelData;canEdit:boolean;onClose:()=>void}) {
+export function ProductChannels({product,data,canEdit,section,onClose}:{product:Product;data:ProductChannelData;canEdit:boolean;section:'carta'|'command';onClose:()=>void}) {
   const router=useRouter()
   const existing=data.command?.categories.filter(c=>c.products.includes(product.articulo_id)).map(c=>c.id)??[]
   const eligible=new Set(data.command?visibleProductCategories(data.command.categories).map(c=>c.id):[])
@@ -54,7 +54,7 @@ export function ProductChannels({product,data,canEdit,onClose}:{product:Product;
         <p><strong>BDP:</strong> PLU {product.articulo_id}</p>
         <p><strong>Recetas:</strong> {product.recipe_id?(product.recipe_name??'Receta enlazada'):'Sin receta enlazada'}</p>
       </div>
-      <section className="space-y-1">
+      {section==='carta'&&<section className="space-y-1">
         <h3 className="font-semibold">Carta pública</h3>
         <p>{published?'Visible':published===undefined?'No se pudo comprobar':declaredHidden?'Oculta':'No publicada'}. No cambia el comandero.</p>
         {canEdit&&product.recipe_id&&published!==undefined&&<>
@@ -74,8 +74,8 @@ export function ProductChannels({product,data,canEdit,onClose}:{product:Product;
           </div>
         </>}
         {!product.recipe_id&&<p>Enlaza una receta vendible para publicarlo si corresponde.</p>}
-      </section>
-      <section className="space-y-1">
+      </section>}
+      {section==='command'&&<section className="space-y-1">
         <h3 className="font-semibold">Comandero BDP en la app</h3>
         {data.command?<>
           <p>Selecciona las secciones donde debe estar disponible. Si no seleccionas ninguna, el artículo no se elimina de BDP.</p>
@@ -92,7 +92,7 @@ export function ProductChannels({product,data,canEdit,onClose}:{product:Product;
           </div>
           <Button variant="primary" instance="sync-save-comandero" disabled={!changed||busy!==null} loading={busy==='command'} onClick={()=>void saveCommand()}>Guardar en comandero</Button>
         </>:<p>Configuración no disponible. Solo la cuenta Master edita el comandero.</p>}
-      </section>
+      </section>}
       {error&&<p role="alert" className="text-ds-critico">{error}</p>}
       {notice&&<p role="status">{notice}</p>}
     </div>

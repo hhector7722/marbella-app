@@ -225,9 +225,11 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   const grid=!term&&compactGrid&&activeChild===compactGrid.id
     ?calculateBdpFourRowGrid(filtered.length,gridWidth,gridHeight,compactGrid.columns)
     :calculateBdpGrid(filtered.length,gridWidth,gridHeight,false)
+  const gridRows=Array.from({length:Math.ceil(filtered.length/grid.columns)},(_,index)=>
+    filtered.slice(index*grid.columns,(index+1)*grid.columns))
   const gridStyle:CSSProperties={
     gap:grid.gap+'px',
-    '--bdp-grid-width':(grid.columns*grid.tileSize+(grid.columns-1)*grid.gap)+'px',
+    '--bdp-grid-gap':grid.gap+'px',
     '--bdp-row-height':grid.rowHeight+'px',
     '--bdp-tile-size':grid.tileSize+'px',
     '--bdp-photo-height':grid.photoHeight+'px',
@@ -511,7 +513,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           {!catalog&&catalogLoading?<div className="flex h-full items-center justify-center text-white" role="status" aria-label="Cargando productos"><LoadingSpinner size="lg"/></div>:!catalog?<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-white/80" role="alert"><p className="text-sm">{catalogError||'No se pudo cargar el catálogo'}</p><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>:
           <div className={styles.productGridContent}>
               <div className={styles.grid} style={gridStyle} data-design-exception="product-grid:densidad adaptativa del comandero según productos y viewport">
-                {filtered.map(p=>{
+                {gridRows.map((row,index)=><div className={styles.gridRow} key={index}>{row.map(p=>{
                   const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
                   const unavailable=!(Number(p.precio_base)>0)
                   const feedback=addedFeedback[p.id]
@@ -545,7 +547,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
                       
                     </div>
                   </div>
-                })}
+                })}</div>)}
               </div>
               {!filtered.length&&!catalogLoading&&!catalogError&&<p className="py-6 text-center text-sm text-white/70">No hay productos.</p>}
               {catalogError&&<div className="flex items-center justify-center gap-2 py-2 text-xs text-rose-200" role="alert"><span>No se pudo actualizar el catálogo.</span><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>}

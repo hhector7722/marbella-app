@@ -7,58 +7,10 @@ import Link from 'next/link'
 import type { MobileCategory } from '@/lib/staff/bdp-mobile-catalog'
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout'
 import { Notice } from '@/components/ui/Notice'
-import {
-  TPV_EXPANSION_CONCURRENCY,
-  attachSupplierMappings,
-  mapWithConcurrency,
-  projectRecipeStockRows,
-  recipeIdsForTpvExpansion,
-  type AlbaranLearnedName,
-  type RecipeMaterialProjection,
-  type RecipeStockProjectionRow,
-} from '@/lib/recipe-tpv-materials'
-export type { AlbaranLearnedName } from '@/lib/recipe-tpv-materials'
+import { buildProductSyncRows, visibleProductCategories, type ProductSyncEntry } from '@/lib/staff/bdp-product-matching'
 import MappingClient from './MappingClient'
 
-export type Recipe = {
-  id: string
-  name: string
-}
-
-export type TpvArticle = {
-  id: number
-  nombre: string
-  departamento_id: number | null
-  bdp_departamentos?: { nombre: string } | null
-}
-
-export type MappingRow = {
-  articulo_id: number
-  recipe_id: string
-  factor_porcion: number | null
-  bdp_articulos?: { nombre: string } | null
-  recipes?: { name: string | null } | null
-}
-
-type ArticleRow = {
-  id: number
-  nombre: string
-  departamento_id: number | null
-}
-
-type MappingDbRow = {
-  articulo_id: number
-  recipe_id: string
-  factor_porcion: number | null
-}
-
-function chunkIds<T>(ids: T[], size: number): T[][] {
-  const out: T[][] = []
-  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size))
-  return out
-}
-
-export default async function RecetasTpvPage({searchParams}: {searchParams: Promise<{view?:string}>}) {
+export default async function RecetasTpvPage({ searchParams }: {searchParams: Promise<{view?:string}>}) {
   const supabase = await createClient()
   const [{data:{user}}, params] = await Promise.all([supabase.auth.getUser(),searchParams])
   const master=!!user&&isMasterDashboardUser(user.email)
@@ -74,196 +26,82 @@ export default async function RecetasTpvPage({searchParams}: {searchParams: Prom
   const commandQuery=master&&url&&key
     ?createAdminClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}}).from('bdp_mobile_catalog').select('revision,categories').eq('id','principal').maybeSingle()
     :Promise.resolve({data:null,error:null})
-  const [command, publicCarta, cartaOverrides,cartaCategories]=await Promise.all([
+  const [command, publicCarta, cartaOverrides, cartaCategories, mappingsRes, articlesRes, recipesRes, deptRes]=await Promise.all([
     commandQuery,
-    supabase.from('v_public_menu_items').select('articulo_id').limit(5000),
+    supabase.from('v_public_menu_items').select('articulo_id,carta_nombre,carta_nombre_es,category_parent_name,category_child_name').limit(5000),
     canEdit?supabase.from('digital_menu_overrides').select('articulo_id,is_hidden,category_id').limit(5000):Promise.resolve({data:null,error:null}),
     canEdit?supabase.from('categories').select('id,name,parent_id').eq('scope','menu').order('sort_order'):Promise.resolve({data:null,error:null}),
+    supabase.from('map_tpv_receta').select('articulo_id,recipe_id,factor_porcion').limit(5000),
+    supabase.from('bdp_articulos').select('id,nombre,departamento_id').gt('id',0).order('nombre').limit(5000),
+    supabase.from('recipes').select('id, name').eq('is_sellable', true).order('name').limit(5000),
+    supabase.from('bdp_departamentos').select('id,nombre').limit(5000),
   ])
+
+  const recipes=(recipesRes.data??[]).map(r=>({id:String(r.id),name:String(r.name??'Receta sin nombre')}))
+  const recipeIds=new Set(recipes.map(r=>r.id))
+  const mappingDbRows=(mappingsRes.data??[])
+  const extraNames=new Map<string,string>()
+  const missing=[...new Set(mappingDbRows.map(r=>String(r.recipe_id)).filter(id=>!recipeIds.has(id)))]
+  // Existing links can reference older recipes no longer offered for new matches.
+  for(let offset=0;offset<missing.length;offset+=120){
+    const {data}=await supabase.from('recipes').select('id,name').in('id',missing.slice(offset,offset+120))
+    for(const entry of data??[]) if(entry.name)extraNames.set(String(entry.id),entry.name)
+  }
+
+  const carta=new Map<number,ProductSyncEntry>()
+  for(const entry of publicCarta.data??[]){
+    const id=Number(entry.articulo_id)
+    if(Number.isSafeInteger(id)&&id>0)carta.set(id,{
+      label:entry.carta_nombre_es?.trim()||entry.carta_nombre||'PLU '+id,
+      detail:[entry.category_parent_name,entry.category_child_name].filter(Boolean).join(' / '),
+    })
+  }
+  const categories=command.data&&!command.error?command.data.categories as MobileCategory[]:null
+  const commandEntries=new Map<number,ProductSyncEntry>()
+  const deptNames=new Map((deptRes.data??[]).map(d=>[d.id,d.nombre]))
+  const articles=(articlesRes.data??[]).map(a=>({
+    id:Number(a.id),nombre:String(a.nombre),departamento:a.departamento_id==null?null:deptNames.get(a.departamento_id)??null,
+  }))
+  const articleNames=new Map(articles.map(a=>[a.id,a.nombre]))
+  if(categories){
+    const names=new Map(categories.map(c=>[c.id,c.name]))
+    const paths=new Map<number,Set<string>>()
+    for(const category of visibleProductCategories(categories)){
+      const path=(category.parentId?((names.get(category.parentId)??'')+' / '):'')+category.name
+      for(const id of category.products){
+        const entries=paths.get(id)??new Set<string>()
+        entries.add(path); paths.set(id,entries)
+      }
+    }
+    for(const [id,sections] of paths){
+      commandEntries.set(id,{label:carta.get(id)?.label??articleNames.get(id)??'PLU '+id,detail:[...sections].join(' · ')})
+    }
+  }
   const channelData={
-    cartaIds:publicCarta.error?null:(publicCarta.data??[]).map(row=>Number(row.articulo_id)),
+    cartaIds:publicCarta.error?null:[...carta.keys()],
     cartaHiddenIds:cartaOverrides.error?null:(cartaOverrides.data??[]).filter(row=>row.is_hidden).map(row=>Number(row.articulo_id)),
     cartaPlacement:Object.fromEntries((cartaOverrides.data??[]).flatMap(row=>row.category_id?[[row.articulo_id,row.category_id]]:[])),
     cartaCategories:cartaCategories.data??[],
-    command:command.data&&!command.error?{revision:Number(command.data.revision),categories:command.data.categories as MobileCategory[]}:null,
+    command:categories&&command.data?{revision:Number(command.data.revision),categories}:null,
   }
-
-  /** Sin embeds PostgREST: resolución manual de `bdp_departamentos` desde `bdp_articulos` (misma idea que otros listados TPV). */
-  const [mappingsRes, articlesRes, recipesRes, deptRes, suppliersRes] = await Promise.all([
-    supabase.from('map_tpv_receta').select('articulo_id, recipe_id, factor_porcion').limit(5000),
-    supabase
-      .from('bdp_articulos')
-      .select('id, nombre, departamento_id')
-      .order('nombre', { ascending: true })
-      .limit(5000),
-    supabase.from('recipes').select('id, name').eq('is_sellable', true).order('name', { ascending: true }).limit(5000),
-    supabase.from('bdp_departamentos').select('id, nombre').order('nombre', { ascending: true }).limit(5000),
-    supabase.from('suppliers').select('id, name').order('name').limit(2000),
-  ])
-
-  if (mappingsRes.error) console.error('Error fetching map_tpv_receta:', mappingsRes.error)
-  if (articlesRes.error) console.error('Error fetching bdp_articulos:', articlesRes.error)
-  if (recipesRes.error) console.error('Error fetching recipes:', recipesRes.error)
-  if (deptRes.error) console.error('Error fetching bdp_departamentos:', deptRes.error)
-  if (suppliersRes.error) console.error('Error fetching suppliers (recetas-tpv):', suppliersRes.error)
-  if (articlesRes.error) {
-    return (
-      <DashboardDetailLayout title="Sincronización de productos" maxWidthClass="max-w-7xl">
-        <Notice instance="recetas-tpv-catalogo-error" variant="negative" title="No se pudo cargar el catálogo TPV">
-          {articlesRes.error.message}
-        </Notice>
-      </DashboardDetailLayout>
-    )
+  const unavailable={
+    tpv:!!articlesRes.error,recipe:!!(recipesRes.error||mappingsRes.error),carta:!!publicCarta.error,command:!categories,
   }
-
-  const deptNombreById = new Map<number, string>()
-  for (const d of (deptRes.data ?? []) as { id: number; nombre: string }[]) {
-    deptNombreById.set(d.id, d.nombre)
-  }
-
-  const articlesRaw = (articlesRes.data ?? []) as ArticleRow[]
-  const articuloNombreById = new Map(articlesRaw.map((a) => [a.id, a.nombre]))
-
-  const suppliersMini = ((suppliersRes.data ?? []) as { id: number; name: string }[]).map((s) => ({
-    id: s.id,
-    name: String(s.name ?? ''),
-  }))
-
-  const articles: TpvArticle[] = articlesRaw.map((a) => {
-    const did = a.departamento_id
-    return {
-      ...a,
-      bdp_departamentos:
-        did != null && deptNombreById.has(did) ? { nombre: deptNombreById.get(did) ?? '' } : null,
-    }
-  })
-
-  const recipes = (recipesRes.data ?? []) as unknown as Recipe[]
-  const recipeNameById = new Map(recipes.map((r) => [r.id, r.name]))
-  const mappingDbRows = (mappingsRes.data ?? []) as MappingDbRow[]
-  const expansionIds = recipeIdsForTpvExpansion(
-    recipes.map((recipe) => recipe.id),
-    mappingDbRows.map((row) => row.recipe_id),
-  )
-  const missingNameIds = expansionIds.filter((id) => !recipeNameById.has(id))
-  if (missingNameIds.length > 0) {
-    const nameResults = await Promise.all(
-      chunkIds(missingNameIds, 120).map((ids) =>
-        supabase.from('recipes').select('id, name').in('id', ids),
-      ),
-    )
-    for (const { data, error } of nameResults) {
-      if (error) console.error('Error fetching mapped recipe names (recetas-tpv):', error)
-      for (const row of (data ?? []) as { id: string; name: string | null }[]) {
-        if (row.id) recipeNameById.set(row.id, row.name ?? row.id)
-      }
-    }
-  }
-
-  const expanded = await mapWithConcurrency(expansionIds, TPV_EXPANSION_CONCURRENCY, async (recipeId) => {
-    const { data, error } = await supabase.rpc('recipe_stock_requirements_v2_rows', {
-      p_recipe_id: recipeId,
-      p_recipe_multiplier: 1,
-    })
-    if (error) {
-      console.error('Error expanding recipe materials (recetas-tpv):', error)
-      return [recipeId, projectRecipeStockRows([])] as const
-    }
-    return [recipeId, projectRecipeStockRows((data ?? []) as RecipeStockProjectionRow[])] as const
-  })
-
-  const ingredientIds = [
-    ...new Set(
-      expanded.flatMap(([, projection]) =>
-        projection.status === 'ok' ? projection.rows.map((row) => row.ingredient_id) : [],
-      ),
-    ),
-  ]
-  const byIngredient = new Map<string, AlbaranLearnedName[]>()
-  const simResults = await Promise.all(
-    chunkIds(ingredientIds, 120).map((ids) =>
-      ids.length === 0
-        ? Promise.resolve({ data: [] as unknown[], error: null as null })
-        : supabase
-            .from('supplier_item_mappings')
-            .select('id, supplier_id, supplier_item_name, ingredient_id, suppliers(name)')
-            .in('ingredient_id', ids),
-    ),
-  )
-  for (const { data: sim, error: simErr } of simResults) {
-    if (simErr) console.error('Error fetching supplier_item_mappings (recetas-tpv):', simErr)
-    for (const raw of sim ?? []) {
-      const row = raw as {
-        id: string | null
-        supplier_id: number | null
-        supplier_item_name: string | null
-        ingredient_id: string | null
-        suppliers: { name: string } | { name: string }[] | null
-      }
-      const name = String(row.supplier_item_name ?? '').trim()
-      const iid = String(row.ingredient_id ?? '')
-      if (!name || !iid) continue
-      const emb = row.suppliers
-      const holder = Array.isArray(emb) ? emb[0] ?? null : emb
-      const list = byIngredient.get(iid) ?? []
-      list.push({
-        id: String(row.id ?? ''),
-        supplier_id: row.supplier_id != null && Number.isFinite(Number(row.supplier_id)) ? Number(row.supplier_id) : null,
-        supplier_item_name: name,
-        supplier_name: holder?.name ? String(holder.name).trim() || null : null,
-        ingredient_id: iid,
-      })
-      byIngredient.set(iid, list)
-    }
-  }
-
-  const recipeMaterialByRecipeId: Record<string, RecipeMaterialProjection> = {}
-  for (const [recipeId, projection] of expanded) {
-    const attached = attachSupplierMappings(projection, byIngredient)
-    if (attached.status !== 'ok') {
-      recipeMaterialByRecipeId[recipeId] = attached
-      continue
-    }
-    recipeMaterialByRecipeId[recipeId] = {
-      status: 'ok',
-      ingredient_count: attached.ingredient_count,
-      rows: attached.rows.map((row) => ({
-        ...row,
-        albaran: [...row.albaran].sort((a, b) => a.supplier_item_name.localeCompare(b.supplier_item_name, 'es')),
-      })),
-    }
-  }
-
-  const mappings: MappingRow[] = mappingDbRows.map((m) => ({
-    articulo_id: m.articulo_id,
-    recipe_id: m.recipe_id,
-    factor_porcion: m.factor_porcion,
-    bdp_articulos: { nombre: articuloNombreById.get(m.articulo_id) ?? '' },
-    recipes: { name: recipeNameById.get(m.recipe_id) ?? null },
-  }))
+  const rows=buildProductSyncRows(articles,recipes,mappingDbRows.map(m=>({
+    articulo_id:Number(m.articulo_id),recipe_id:String(m.recipe_id),factor_porcion:m.factor_porcion,
+    recipeName:extraNames.get(String(m.recipe_id))??null,
+  })),carta,commandEntries)
 
   return (
     <DashboardDetailLayout title="Sincronización de productos" maxWidthClass="max-w-7xl">
       <div className="space-y-4">
-      {mappingsRes.error ? (
-        <Notice instance="recetas-tpv-mapeos-aviso" variant="warning" title="Aviso">
-          No se pudieron leer los mapeos guardados; la lista muestra todos los artículos como «sin receta». Detalle:{' '}
-          {mappingsRes.error.message}
-        </Notice>
-      ) : null}
-      <p className="text-sm text-ds-texto">El PLU de BDP identifica el artículo. Vincular una receta no publica el producto en la Carta ni cambia el comandero.</p>
-      {master&&<div className="flex flex-wrap gap-3 text-sm text-ds-texto">
-        <Link className="inline-flex min-h-12 items-center underline underline-offset-2" href="/dashboard/recetas-tpv?view=comandero">Organizar las categorías del comandero</Link>
-      </div>}
-      <MappingClient
-        channelData={channelData}
-        canEdit={canEdit&&!mappingsRes.error}
-        mappings={mappings}
-        articles={articles}
-        recipes={recipes}
-        suppliersMini={suppliersMini}
-        recipeMaterialByRecipeId={recipeMaterialByRecipeId}
-      />
+        {(unavailable.tpv||unavailable.recipe||unavailable.carta||(master&&unavailable.command))&&
+          <Notice instance="recetas-tpv-catalogo-error" variant="warning" title="Hay fuentes que no se han podido cargar">
+            Las celdas no disponibles no se cuentan como productos sin vincular.
+          </Notice>}
+        <p className="text-sm text-ds-texto">Cada fila reúne los vínculos existentes de un producto. «—» indica que no consta en esa fuente. También aparecen las recetas vendibles sin PLU.</p>
+        {master&&<Link className="inline-flex min-h-12 items-center text-sm underline underline-offset-2" href="/dashboard/recetas-tpv?view=comandero">Organizar las categorías del comandero</Link>}
+        <MappingClient rows={rows} recipes={recipes} channelData={channelData} canEdit={canEdit&&!unavailable.tpv&&!unavailable.recipe} unavailable={unavailable}/>
       </div>
     </DashboardDetailLayout>
   )

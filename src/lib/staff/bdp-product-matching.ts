@@ -24,3 +24,52 @@ export function setProductMemberships(categories: readonly MobileCategory[], plu
     return {...category,products:contains?category.products.filter(id=>id!==plu):[...category.products,plu]}
   })
 }
+
+export type ProductSyncEntry = { label: string; detail?: string }
+export type ProductSyncRow = {
+  key: string
+  plu: number | null
+  recipeId: string | null
+  factor: number
+  tpv?: ProductSyncEntry
+  recipe?: ProductSyncEntry
+  carta?: ProductSyncEntry
+  command?: ProductSyncEntry
+}
+export const PRODUCT_SYNC_SOURCES = ['tpv','recipe','carta','command'] as const
+export const PRODUCT_SYNC_LABELS = {tpv:'TPV',recipe:'Receta',carta:'Carta',command:'Comandero'} as const
+
+/** Join by the persisted identity, never by a similar name. Keep unmatched records. */
+export function buildProductSyncRows(
+  articles: readonly {id:number;nombre:string;departamento:string|null}[],
+  recipes: readonly {id:string;name:string}[],
+  mappings: readonly {articulo_id:number;recipe_id:string;factor_porcion:number|null;recipeName:string|null}[],
+  carta: ReadonlyMap<number,ProductSyncEntry>,
+  command: ReadonlyMap<number,ProductSyncEntry>,
+): ProductSyncRow[] {
+  const byPlu=new Map<number,ProductSyncRow>()
+  const get=(plu:number)=>{
+    let row=byPlu.get(plu)
+    if(!row){row={key:'plu:'+plu,plu,recipeId:null,factor:1};byPlu.set(plu,row)}
+    return row
+  }
+  for(const a of articles)get(a.id).tpv={label:a.nombre,detail:[String(a.id),a.departamento].filter(Boolean).join(' · ')}
+  const byRecipe=new Map(recipes.map(r=>[r.id,r.name]))
+  const linked=new Set<string>()
+  for(const m of mappings){
+    const row=get(m.articulo_id)
+    row.recipeId=m.recipe_id
+    row.recipe={label:byRecipe.get(m.recipe_id)??m.recipeName??'Receta enlazada'}
+    row.factor=Number(m.factor_porcion??1)
+    linked.add(m.recipe_id)
+  }
+  for(const [plu,entry] of carta)get(plu).carta=entry
+  for(const [plu,entry] of command)get(plu).command=entry
+  return [...byPlu.values(),...recipes.filter(r=>!linked.has(r.id)).map(r=>({
+    key:'recipe:'+r.id,plu:null,recipeId:r.id,factor:1,recipe:{label:r.name},
+  }))].sort((a,b)=>productSyncLabel(a).localeCompare(productSyncLabel(b),'es')||a.key.localeCompare(b.key))
+}
+
+export function productSyncLabel(row: ProductSyncRow) {
+  return PRODUCT_SYNC_SOURCES.flatMap(source=>row[source]?.label??[])[0]??''
+}

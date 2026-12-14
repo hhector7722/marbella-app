@@ -2,12 +2,15 @@
 .grid {
   display: flex;
   flex: 1 0 auto;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: space-evenly;
-  align-self: center;
+  flex-direction: column;
+  justify-content: space-evenly;
   width: 100%;
-  max-width: var(--bdp-grid-width);
+}
+.gridRow {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: space-evenly;
+  column-gap: var(--bdp-grid-gap);
 }
 .saleCard {
   position: relative;
@@ -880,7 +883,7 @@ button.orderHeading:focus-visible {
 .saleCard[data-bdp-pulse]{z-index:5;transform-origin:center}
 .saleCard[data-bdp-pulse='0']{animation:bdpCardPulseA 540ms both}
 .saleCard[data-bdp-pulse='1']{animation:bdpCardPulseB 540ms both}
-.saleCard:first-child,.saleCard[data-bdp-pulse]:first-child{transform-origin:top left}
+.gridRow:first-child > .saleCard:first-child,.gridRow:first-child > .saleCard[data-bdp-pulse]:first-child{transform-origin:top left}
 @keyframes bdpCardPulseA{0%{transform:scale(1);animation-timing-function:cubic-bezier(.16,1,.3,1)}26%{transform:scale(1.13);animation-timing-function:cubic-bezier(.4,0,.2,1)}54%{transform:scale(1.035);animation-timing-function:ease-out}100%{transform:scale(1)}}
 @keyframes bdpCardPulseB{0%{transform:scale(1);animation-timing-function:cubic-bezier(.16,1,.3,1)}26%{transform:scale(1.13);animation-timing-function:cubic-bezier(.4,0,.2,1)}54%{transform:scale(1.035);animation-timing-function:ease-out}100%{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.saleCard[data-bdp-pulse='0'],.saleCard[data-bdp-pulse='1']{animation-duration:540ms;animation-timing-function:linear;animation-name:bdpCardReduced}}

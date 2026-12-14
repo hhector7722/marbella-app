@@ -113,23 +113,30 @@ export async function setProductCartaVisible(articuloId: number, visible: boolea
   return {success:true as const,published:publication.error?null:!!publication.data?.length}
 }
 
-export async function deleteMapping(articulo_id: number) {
+export async function deleteMapping(articulo_id: number, expectedRecipeId: string) {
   const gate = await requireManager()
   if (!gate.ok) return { success: false, error: gate.error }
 
   const supabase = gate.supabase
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('map_tpv_receta')
     .delete()
     .eq('articulo_id', articulo_id)
+    .eq('recipe_id', expectedRecipeId)
+    .select('articulo_id')
+    .maybeSingle()
 
   if (error) {
     console.error('deleteMapping error:', error)
     return { success: false, error: error.message }
   }
 
+  if (!data) return { success: false, error: 'El vínculo ha cambiado. Recarga antes de guardar.' }
   revalidatePath('/dashboard/recetas-tpv')
+  revalidatePath('/dashboard/carta')
+  revalidatePath('/staff/carta')
+  revalidatePath('/carta')
   return { success: true as const }
 }
 
