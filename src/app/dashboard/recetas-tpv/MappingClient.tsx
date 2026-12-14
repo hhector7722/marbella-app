@@ -20,6 +20,8 @@ import {
   type RecipeMaterialProjection,
 } from '@/lib/recipe-tpv-materials'
 import type { MappingRow, Recipe, TpvArticle } from './page'
+import { ProductChannels } from './ProductChannels'
+import { visibleProductCategories, type ProductChannelData } from '@/lib/staff/bdp-product-matching'
 import {
   deleteMapping,
   deleteSupplierMappingByIdAction,
@@ -83,16 +85,30 @@ export default function MappingClient({
   recipes,
   suppliersMini,
   recipeMaterialByRecipeId,
+  channelData,
+  canEdit,
 }: {
   mappings: MappingRow[]
   articles: TpvArticle[]
   recipes: Recipe[]
   suppliersMini: { id: number; name: string }[]
   recipeMaterialByRecipeId: Record<string, RecipeMaterialProjection>
+  channelData: ProductChannelData
+  canEdit: boolean
 }) {
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
+  const [channelsFor,setChannelsFor]=useState<number|null>(null)
+  const [showRecipes,setShowRecipes]=useState(false)
+  const [orphanRecipe,setOrphanRecipe]=useState('')
+  const [orphanPlu,setOrphanPlu]=useState('')
+  const [orphanFactor,setOrphanFactor]=useState('1')
+  const [linkBusy,setLinkBusy]=useState(false)
+  const cartaIds=useMemo(()=>new Set(channelData.cartaIds??[]),[channelData.cartaIds])
+  const cmdIds=useMemo(()=>new Set(channelData.command?visibleProductCategories(channelData.command.categories).flatMap(c=>c.products):[]),[channelData.command])
+  const recipesWithPlu=useMemo(()=>new Set(mappings.map(m=>m.recipe_id)),[mappings])
+  const recipesWithoutPlu=recipes.filter(recipe=>!recipesWithPlu.has(recipe.id))
   const [isPending, startTransition] = useTransition()
 
   const [drafts, setDrafts] = useState<Record<number, { recipe_id: string | null; factor: string }>>({})
@@ -210,12 +226,29 @@ export default function MappingClient({
 
   const setDraft = (articulo_id: number, next: Partial<{ recipe_id: string | null; factor: string }>) => {
     setDrafts((prev) => {
-      const current = prev[articulo_id] ?? { recipe_id: null, factor: '1' }
+      const mapping=mappingByArticulo.get(articulo_id)
+      const current = prev[articulo_id] ?? { recipe_id: mapping?.recipe_id??null, factor: String(mapping?.factor_porcion??1) }
       return { ...prev, [articulo_id]: { ...current, ...next } }
     })
   }
 
+  const linkOrphan=async()=>{
+    const article=uiRows.find(r=>String(r.articulo_id)===orphanPlu&&!r.mapped)
+    if(!canEdit||linkBusy||!article||!recipesWithoutPlu.some(r=>r.id===orphanRecipe))return
+    const factor=Number(orphanFactor)
+    if(!Number.isFinite(factor)||factor<=0){toast.error('Indica un factor de porción mayor que cero.');return}
+    setLinkBusy(true)
+    try{
+      const result=await upsertMapping(article.articulo_id,orphanRecipe,factor,null)
+      if(!result.success)throw Error(result.error)
+      setOrphanRecipe('');setOrphanPlu('');setOrphanFactor('1');toast.success('Receta enlazada. La Carta no cambia.')
+      router.refresh()
+    }catch(e){toast.error(e instanceof Error?e.message:'No se pudo enlazar')}
+    finally{setLinkBusy(false)}
+  }
+
   const onSave = async (row: UiRow) => {
+    if(!canEdit)return
     const draft = getDraft(row)
     const recipeId = draft.recipe_id
     const factor = Number(draft.factor)
@@ -230,7 +263,7 @@ export default function MappingClient({
 
     setBusyId(row.articulo_id)
     startTransition(async () => {
-      const res = await upsertMapping(row.articulo_id, recipeId, factor)
+      const res = await upsertMapping(row.articulo_id, recipeId, factor, row.recipe_id)
       setBusyId(null)
       if (!res.success) {
         toast.error(res.error ?? 'Error guardando el mapeo')
@@ -247,7 +280,7 @@ export default function MappingClient({
   }
 
   const onDelete = async (row: UiRow) => {
-    if (!row.mapped) return
+    if (!canEdit||!row.mapped||!window.confirm('¿Desvincular la receta? El artículo dejará de aparecer en Carta; el PLU y el comandero no cambian.')) return
 
     setBusyId(row.articulo_id)
     startTransition(async () => {
@@ -262,8 +295,30 @@ export default function MappingClient({
     })
   }
 
+  const selectedArticle=uiRows.find(row=>row.articulo_id===channelsFor)
   return (
     <div className="space-y-2">
+      {selectedArticle&&<ProductChannels key={selectedArticle.articulo_id} product={selectedArticle} data={channelData} canEdit={canEdit} onClose={()=>setChannelsFor(null)}/>}
+      <Button variant="secondary" instance="sync-solo-receta" onClick={()=>setShowRecipes(active=>!active)}>{showRecipes?'Ocultar recetas sin PLU':'Recetas vendibles sin PLU ('+recipesWithoutPlu.length+')'}</Button>
+      {showRecipes&&<section aria-label="Recetas vendibles sin PLU" className="rounded-lg border border-zinc-200 p-3 text-sm text-ds-texto">
+        <p>Una receta puede quedarse aquí sin enlazar. Enlázala solo si corresponde al mismo producto.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="grid gap-1">Receta
+            <select className="min-h-12 min-w-0 rounded border border-zinc-300 px-2" value={orphanRecipe} onChange={event=>setOrphanRecipe(event.target.value)} disabled={linkBusy}>
+              <option value="">Selecciona la receta</option>{recipesWithoutPlu.map(recipe=><option key={recipe.id} value={recipe.id}>{recipe.name}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1">Artículo de BDP sin receta
+            <select className="min-h-12 min-w-0 rounded border border-zinc-300 px-2" value={orphanPlu} onChange={event=>setOrphanPlu(event.target.value)} disabled={linkBusy}>
+              <option value="">Selecciona el PLU</option>{uiRows.filter(row=>!row.mapped).map(row=><option key={row.articulo_id} value={row.articulo_id}>{row.articulo_id} · {row.nombre}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1">Factor de porción (1 = una ración)
+            <input type="number" step="any" min="0.0001" value={orphanFactor} onChange={event=>setOrphanFactor(event.target.value)} className="min-h-12 rounded border border-zinc-300 px-2" disabled={linkBusy}/>
+          </label>
+        </div>
+        {canEdit&&<Button variant="primary" instance="sync-link-recipe-plu" disabled={!orphanRecipe||!orphanPlu||linkBusy} loading={linkBusy} onClick={()=>void linkOrphan()}>Enlazar receta y PLU</Button>}
+      </section>}
       <div className="flex w-full min-w-0 items-center gap-2">
         <button
             type="button"
@@ -392,6 +447,12 @@ export default function MappingClient({
                 >
                   <div className="flex min-w-0 flex-col items-start justify-start px-1 py-1 text-left">
                     <p className="line-clamp-2 w-full text-[9px] font-semibold leading-tight text-zinc-900">{row.nombre}</p>
+                    <p className="text-[9px] leading-tight text-zinc-700">PLU {row.articulo_id}</p>
+                    <button type="button" className="min-h-12 text-left text-[10px] font-semibold text-ds-texto underline underline-offset-2"
+                      onClick={()=>setChannelsFor(row.articulo_id)} aria-label={'Ver Carta y Comandero de '+row.nombre}>
+                      Carta {channelData.cartaIds===null?'?':cartaIds.has(row.articulo_id)?'✓':'·'}<br/>
+                      Comandero {channelData.command===null?'?':cmdIds.has(row.articulo_id)?'✓':'·'}
+                    </button>
                     <span
                       className={cn(
                         'mt-0.5 shrink-0 rounded px-0.5 py-0 text-[7px] font-bold leading-none',
@@ -444,7 +505,7 @@ export default function MappingClient({
                   </div>
 
                   <div className="flex shrink-0 flex-col items-center justify-center gap-0 px-0 py-1">
-                    {hasChanges && draft.recipe_id ? (
+                    {canEdit && hasChanges && draft.recipe_id ? (
                       <Button
                         type="button"
                         variant="primary"
@@ -456,7 +517,7 @@ export default function MappingClient({
                         icon={<Check className="h-3.5 w-3.5" />}
                       />
                     ) : null}
-                    {row.mapped ? (
+                    {canEdit && row.mapped ? (
                       <Button
                         type="button"
                         variant="destructive"

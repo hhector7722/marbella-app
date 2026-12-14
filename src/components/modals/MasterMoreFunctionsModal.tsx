@@ -53,7 +53,7 @@ export const MASTER_MORE_FUNCTIONS_ITEMS: MoreFunctionsItem[] = [
     { label: 'Info', instance: 'info', action: 'info', img: '/icons/information.png' },
     { label: 'Altas', instance: 'altas', href: '/dashboard/altas', img: '/icons/staff-card.png' },
     { label: 'Vitrina', instance: 'vitrina', href: '/master/carta', img: '/icons/menu2.png' },
-    { label: 'Catálogo BDP', instance: 'bdp-catalog', href: '/staff/mesas/catalogo', img: '/icons/bdp.svg' },
+    { label: 'Sincronización productos', instance: 'bdp-catalog', href: '/dashboard/recetas-tpv', img: '/icons/bdp.svg' },
 ];
 
 /** Accesos sin posición directa en el mosaico de escritorio; el modal muestra el catálogo completo. */

@@ -63,8 +63,8 @@ export function StaffCartaView({
                 <Link
                   href="/dashboard/recetas-tpv"
                   className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-none border-0 bg-transparent p-0 text-[#36606F] shadow-none outline-none ring-0 transition-colors hover:text-[#2a4a56] active:opacity-80"
-                  aria-label="Ir a mapeo TPV"
-                  title="Mapeo TPV"
+                  aria-label="Ir a Sincronización de productos"
+                  title="Sincronización de productos"
                 >
                   <RefreshCw className="h-6 w-6 sm:h-7 sm:h-7" strokeWidth={2.25} />
                 </Link>

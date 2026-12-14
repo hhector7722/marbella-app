@@ -1,4 +1,10 @@
 import { createClient } from '@/utils/supabase/server'
+import { createClient as createAdminClient } from '@supabase/supabase-js'
+import { isMasterDashboardUser } from '@/lib/master-dashboard'
+import { canEditCartaMenu } from '@/lib/carta-permissions'
+import { BdpCatalogAdmin } from '@/components/staff/BdpCatalogAdmin'
+import Link from 'next/link'
+import type { MobileCategory } from '@/lib/staff/bdp-mobile-catalog'
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout'
 import { Notice } from '@/components/ui/Notice'
 import {
@@ -52,8 +58,35 @@ function chunkIds<T>(ids: T[], size: number): T[][] {
   return out
 }
 
-export default async function RecetasTpvPage() {
+export default async function RecetasTpvPage({searchParams}: {searchParams: Promise<{view?:string}>}) {
   const supabase = await createClient()
+  const [{data:{user}}, params] = await Promise.all([supabase.auth.getUser(),searchParams])
+  const master=!!user&&isMasterDashboardUser(user.email)
+  if(master&&params.view==='comandero'){
+    return <DashboardDetailLayout title="Sincronización de productos" maxWidthClass="max-w-7xl">
+      <Link className="inline-flex min-h-12 items-center underline underline-offset-2" href="/dashboard/recetas-tpv">Volver a vínculos</Link>
+      <BdpCatalogAdmin embedded/>
+    </DashboardDetailLayout>
+  }
+  const {data:profile}=user?await supabase.from('profiles').select('role').eq('id',user.id).maybeSingle():{data:null}
+  const canEdit=canEditCartaMenu(profile?.role)
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL, key=process.env.SUPABASE_SERVICE_ROLE_KEY
+  const commandQuery=master&&url&&key
+    ?createAdminClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}}).from('bdp_mobile_catalog').select('revision,categories').eq('id','principal').maybeSingle()
+    :Promise.resolve({data:null,error:null})
+  const [command, publicCarta, cartaOverrides,cartaCategories]=await Promise.all([
+    commandQuery,
+    supabase.from('v_public_menu_items').select('articulo_id').limit(5000),
+    canEdit?supabase.from('digital_menu_overrides').select('articulo_id,is_hidden,category_id').limit(5000):Promise.resolve({data:null,error:null}),
+    canEdit?supabase.from('categories').select('id,name,parent_id').eq('scope','menu').order('sort_order'):Promise.resolve({data:null,error:null}),
+  ])
+  const channelData={
+    cartaIds:publicCarta.error?null:(publicCarta.data??[]).map(row=>Number(row.articulo_id)),
+    cartaHiddenIds:cartaOverrides.error?null:(cartaOverrides.data??[]).filter(row=>row.is_hidden).map(row=>Number(row.articulo_id)),
+    cartaPlacement:Object.fromEntries((cartaOverrides.data??[]).flatMap(row=>row.category_id?[[row.articulo_id,row.category_id]]:[])),
+    cartaCategories:cartaCategories.data??[],
+    command:command.data&&!command.error?{revision:Number(command.data.revision),categories:command.data.categories as MobileCategory[]}:null,
+  }
 
   /** Sin embeds PostgREST: resolución manual de `bdp_departamentos` desde `bdp_articulos` (misma idea que otros listados TPV). */
   const [mappingsRes, articlesRes, recipesRes, deptRes, suppliersRes] = await Promise.all([
@@ -75,7 +108,7 @@ export default async function RecetasTpvPage() {
   if (suppliersRes.error) console.error('Error fetching suppliers (recetas-tpv):', suppliersRes.error)
   if (articlesRes.error) {
     return (
-      <DashboardDetailLayout title="Recetas" maxWidthClass="max-w-7xl">
+      <DashboardDetailLayout title="Sincronización de productos" maxWidthClass="max-w-7xl">
         <Notice instance="recetas-tpv-catalogo-error" variant="negative" title="No se pudo cargar el catálogo TPV">
           {articlesRes.error.message}
         </Notice>
@@ -210,7 +243,7 @@ export default async function RecetasTpvPage() {
   }))
 
   return (
-    <DashboardDetailLayout title="Recetas" maxWidthClass="max-w-7xl">
+    <DashboardDetailLayout title="Sincronización de productos" maxWidthClass="max-w-7xl">
       <div className="space-y-4">
       {mappingsRes.error ? (
         <Notice instance="recetas-tpv-mapeos-aviso" variant="warning" title="Aviso">
@@ -218,7 +251,13 @@ export default async function RecetasTpvPage() {
           {mappingsRes.error.message}
         </Notice>
       ) : null}
+      <p className="text-sm text-ds-texto">El PLU de BDP identifica el artículo. Vincular una receta no publica el producto en la Carta ni cambia el comandero.</p>
+      {master&&<div className="flex flex-wrap gap-3 text-sm text-ds-texto">
+        <Link className="inline-flex min-h-12 items-center underline underline-offset-2" href="/dashboard/recetas-tpv?view=comandero">Organizar las categorías del comandero</Link>
+      </div>}
       <MappingClient
+        channelData={channelData}
+        canEdit={canEdit&&!mappingsRes.error}
         mappings={mappings}
         articles={articles}
         recipes={recipes}

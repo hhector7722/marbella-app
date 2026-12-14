@@ -10,6 +10,9 @@
   min-width: 0;
   min-height: 0;
   height: 100%;
+  border-radius: clamp(8px, 2.3vw, 12px);
+  background: #fff;
+  color: var(--color-texto-fuerte);
 }
 .photo {
   position: relative;
@@ -19,8 +22,8 @@
   height: calc(var(--bdp-photo-height) + var(--bdp-controls-height) + var(--bdp-controls-gap));
   min-height: 0;
   overflow: hidden;
-  background: #fff;
-  border-radius: clamp(8px, 2.3vw, 12px);
+  background: transparent;
+  border-radius: inherit;
 }
 .imageFrame {
   position: relative;
@@ -272,7 +275,7 @@
   margin: 0 auto 6px;
   z-index: 10;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) clamp(4.5rem, 27%, 7rem);
   align-items: start;
   min-width: 0;
   column-gap: var(--espacio-2);
@@ -282,13 +285,6 @@
   background: #fff7d6;
   box-shadow: var(--elevacion-modal);
   color: var(--color-texto);
-}
-/* Prices remain to the left of the compact Total / amount / action column. */
-.orderPanel[data-has-products='true'] {
-  grid-template-columns: minmax(0, 1fr) clamp(4.5rem, 27%, 7rem);
-}
-.orderPanel[data-has-products='false'] .orderLines {
-  height: auto;
 }
 .orderHeading {
   box-sizing: border-box;
@@ -442,10 +438,12 @@ button.orderHeading:focus-visible {
   line-height: 12px;
 }
 .orderSummary {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
+  display: grid;
+  /* These three rows keep the footer height stable even when it is empty. */
+  grid-template-rows: 12px 15px 26px;
+  justify-items: end;
+  align-items: center;
+  row-gap: 1px;
   min-width: 0;
   text-align: right;
 }
@@ -462,7 +460,17 @@ button.orderHeading:focus-visible {
   white-space: nowrap;
 }
 /* Compact action keeps the existing click handler and the shared Button surface. */
-.orderSummary > :global([data-component='Button']) {
+.orderSendSlot {
+  position: relative;
+  height: 26px;
+}
+.orderSendSlot > span {
+  display: block;
+  visibility: hidden;
+}
+.orderSendSlot > :global([data-component='Button']) {
+  position: absolute;
+  inset: 0;
   width: 100%;
   min-width: 0;
   height: 26px;
@@ -473,7 +481,7 @@ button.orderHeading:focus-visible {
   line-height: 10px;
   white-space: normal;
 }
-.orderSummary > :global([data-component='Button'])::before {
+.orderSendSlot > :global([data-component='Button'])::before {
   height: 22px;
 }
 @media (prefers-reduced-motion: reduce) {

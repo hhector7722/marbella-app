@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { type MobileCatalog, type MobileCategoryDisplay, type MobileCatalogProduct, unassignedIds } from '@/lib/staff/bdp-mobile-catalog'
 
 const normalize=(s:string)=>s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-export function BdpCatalogAdmin(){
+export function BdpCatalogAdmin({embedded=false}:{embedded?:boolean}={}){
   const [categories,setCategories]=useState<MobileCategoryDisplay[]>([])
   const [products,setProducts]=useState<MobileCatalogProduct[]>([])
   const [revision,setRevision]=useState(0)
@@ -97,9 +97,9 @@ export function BdpCatalogAdmin(){
       <button type="button" disabled={busy} aria-label={c.hidden?'Mostrar '+c.name:'Ocultar '+c.name} onClick={()=>patch(c.id,{hidden:!c.hidden})} className="flex size-12 shrink-0 items-center justify-center">{c.hidden?<EyeOff size={17}/>:<Eye size={17}/>}</button>
     </div>
   }
-  return <main className="fixed inset-0 z-[120] flex h-[100dvh] flex-col overflow-hidden bg-[var(--color-envolvente-bajo)] px-3 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)]">
+  return <section className={embedded?"flex flex-col overflow-hidden rounded-xl bg-[var(--color-envolvente-bajo)] p-3":"fixed inset-0 z-[120] flex h-[100dvh] flex-col overflow-hidden bg-[var(--color-envolvente-bajo)] px-3 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)]"}>
     <header className="flex shrink-0 items-center gap-2 text-white">
-      <Link href="/master/dashboard" aria-label="Volver" onClick={e=>{if(dirty&&!window.confirm('¿Salir sin guardar los cambios?'))e.preventDefault()}} className="flex size-12 shrink-0 items-center justify-center"><ArrowLeft size={22}/></Link>
+      {!embedded&&<Link href="/master/dashboard" aria-label="Volver" onClick={e=>{if(dirty&&!window.confirm('¿Salir sin guardar los cambios?'))e.preventDefault()}} className="flex size-12 shrink-0 items-center justify-center"><ArrowLeft size={22}/></Link>}
       <h1 className="min-w-0 flex-1 text-lg font-semibold">Catálogo BDP</h1>
       <Button variant="primary" instance="bdp-catalog-save" disabled={!dirty||!revision||busy} loading={busy} onClick={()=>void save()}>Guardar</Button>
     </header>
@@ -148,5 +148,5 @@ export function BdpCatalogAdmin(){
         </section>
       </div>
     </div>}
-  </main>
+  </section>
 }
