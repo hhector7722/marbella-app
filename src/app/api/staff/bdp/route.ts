@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft, supportsDirectSupplementDraft } from '@/lib/staff/bdp-native-order'
+import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsDirectSupplementDraft } from '@/lib/staff/bdp-native-order'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
@@ -201,8 +201,11 @@ export async function POST(req:Request) {
     if(!Array.isArray(published?.tables))return response({error:'Plano no publicado'},400)
     if(!published.tables.some(t=>t.number===input.tableNumber)&&input.tableNumber>999)return response({error:'Número fuera del rango configurado en BDP'},400)
     if(!isFresh(state.data))return response({error:'El agente directo de TPV1 no está disponible. No se ha enviado la comanda.',code:'BDP_DIRECT_UNAVAILABLE'},503)
-    if(native&&!String(state.data?.detail??'').includes('[direct-native-v2]')&&!(supportsDirectSupplementDraft(draft)&&String(state.data?.detail??'').includes('[direct-supplements-v1]')))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
-    if(draft.lines.some(x=>x.pack)&&!String(state.data?.detail??'').includes('[direct-pack-v1]'))return response({error:'TPV1 no admite este pack por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+    const capabilities=String(state.data?.detail??'')
+    const hasPack=draft.lines.some(x=>x.pack)
+    if(hasPack&&!capabilities.includes('[direct-pack-v1]'))return response({error:'TPV1 no admite este pack por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+    if(hasPack&&!supportsDirectPackDraft(draft))return response({error:'Envía el Plato Marbella sin comentarios ni suplementos en esa comanda.'},400)
+    if(native&&!hasPack&&!capabilities.includes('[direct-native-v2]')&&!(supportsDirectSupplementDraft(draft)&&capabilities.includes('[direct-supplements-v1]')))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     const componentIds=[...new Set(draft.lines.flatMap(x=>(x.pack??[]).map(e=>e.plu)))]
     const components=componentIds.length?await database.from('bdp_articulos').select('id,nombre').in('id',componentIds):{data:[],error:null}
     if(components.error)throw components.error

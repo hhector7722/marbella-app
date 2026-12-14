@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
-import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, supportsDirectSupplementDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
+import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsDirectSupplementDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, LayoutGrid, Search, Trash2 } from 'lucide-react'
 import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
@@ -183,7 +183,8 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   let nativeIssue=''
   let needsNative=false
   let directSupplementDraft=false
-  try{const parsed=parseNativeDraft(items,generalNote);needsNative=requiresNativeDraft(parsed);directSupplementDraft=supportsDirectSupplementDraft(parsed)}catch(e){nativeIssue=e instanceof Error?e.message:'Comanda inválida'}
+  let directPackDraft=false
+  try{const parsed=parseNativeDraft(items,generalNote);needsNative=requiresNativeDraft(parsed);directSupplementDraft=supportsDirectSupplementDraft(parsed);directPackDraft=supportsDirectPackDraft(parsed)}catch(e){nativeIssue=e instanceof Error?e.message:'Comanda inválida'}
   const extrasRootIds=new Set(categories.filter(c=>c.parentId===null&&c.name.trim().toLocaleLowerCase('es')==='extras').map(c=>c.id))
   const extraIds=new Set(categories.filter(c=>extrasRootIds.has(c.id)||(c.parentId!==null&&extrasRootIds.has(c.parentId))).flatMap(c=>c.products))
   const extraProducts=products.filter(p=>extraIds.has(p.id)&&!isBdpHalfExtra(p.id)&&Number(p.precio_base)>0)
@@ -235,7 +236,7 @@ export function BdpOrderView({tableNumber,storageScope,onBack,catalog,catalogLoa
   useEffect(()=>{
     if(!operationAllowed){setEditGeneral(false);setEditLine(null);setExtraPicker(null);setPortionPicker(null);setPlatePicker(false)}
   },[operationAllowed])
-  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&(!hasPlate||!!status?.packReady)&&!nativeIssue&&(!needsNative||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady))
+  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&!nativeIssue&&(hasPlate?(directPackDraft&&!!status?.packReady):(!needsNative||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady)))
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
