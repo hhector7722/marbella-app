@@ -58,12 +58,11 @@ export function calculateBdpGrid(count:number,width:number,height:number,hasDual
   return best??squareLayout(count,3,0,Math.max(1,Math.floor(w/3)),h,hasDual)
 }
 
-/** Keep the specific 4×4 arrangement while the section has no more than 16 items. */
-export function calculateBdpFourByFour(count:number,width:number,height:number):BdpGridLayout {
-  const columns=4
+/** Keep four rows for the named sections, but never hide products above capacity. */
+export function calculateBdpFourRowGrid(count:number,width:number,height:number,columns:3|4=4):BdpGridLayout {
   const w=Math.max(1,Math.floor(width)),h=Math.max(1,Math.floor(height))
-  if(count>16||w<4||h<4)return calculateBdpGrid(count,w,h)
-  const gap=Math.min(5,Math.floor((w-4)/3),Math.floor((h-4)/3))
+  if(count>4*columns||w<columns||h<4)return calculateBdpGrid(count,w,h)
+  const gap=Math.min(columns===4?5:8,Math.floor((w-columns)/(columns-1)),Math.floor((h-4)/3))
   const side=fitSide(columns,4,gap,w,h)
   return side>0?squareLayout(count,columns,gap,side,h,false):calculateBdpGrid(count,w,h)
 }

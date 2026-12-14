@@ -58,18 +58,18 @@ const sectionKey=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]
 /** Display groups for the BDP order screen, without changing publication or PLUs. */
 export function bdpOrderSections(categories:readonly MobileCategoryDisplay[],root:MobileCategoryDisplay|undefined) {
   const available=categories.filter(c=>c.parentId===root?.id&&!c.hidden)
-  if(!root)return {children:[],compactId:null}
+  if(!root)return {children:[],compactGrid:null}
   const name=sectionKey(root.name)
   const isSandwich=name==='bocadillos'
-  if(!isSandwich&&name!=='bebidas')return {children:available,compactId:null}
+  if(!isSandwich&&name!=='bebidas')return {children:available,compactGrid:null}
   const label=(c:MobileCategoryDisplay)=>sectionKey(c.name).replace(/^(bocadillos|bebidas)\s*[-–—]\s*/,'')
   const compact=isSandwich?['calientes','especiales']:['aperitivos','vinos','cervezas']
   const groups=compact.flatMap(key=>available.filter(c=>label(c)===key))
-  if(!groups.length)return {children:available,compactId:null}
+  if(!groups.length)return {children:available,compactGrid:null}
   const combined={...groups[0],name:isSandwich?'Calientes':'Cervezas y vinos',products:[...new Set(groups.flatMap(c=>c.products))]}
   const counterpart=available.find(c=>label(c)===(isSandwich?'frios':'refrescos'))
   const others=available.filter(c=>c!==counterpart&&!groups.includes(c))
-  return {children:isSandwich?[combined,...(counterpart?[counterpart]:[]),...others]:[...(counterpart?[counterpart]:[]),combined,...others],compactId:combined.id}
+  return {children:isSandwich?[combined,...(counterpart?[counterpart]:[]),...others]:[...(counterpart?[counterpart]:[]),combined,...others],compactGrid:{id:combined.id,columns:isSandwich?3 as const:4 as const}}
 }
 
 /** The order view always selects a visible child if one exists. */

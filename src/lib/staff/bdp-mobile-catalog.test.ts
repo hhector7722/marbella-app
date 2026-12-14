@@ -72,7 +72,7 @@ test('conserva los PLU y orden del catálogo al unir especiales con calientes',(
   ]
   const grouped=bdpOrderSections([root,...children],root)
   assert.deepEqual(grouped.children.map(c=>c.products),[[79,84,85],[102]])
-  assert.equal(grouped.compactId,'hot')
+  assert.deepEqual(grouped.compactGrid,{id:'hot',columns:3})
   assert.deepEqual(children[0].products,[79,84])
 })
 test('refrescos quedan separados y las cervezas siguen al bloque de vinos',()=>{
@@ -82,5 +82,6 @@ test('refrescos quedan separados y las cervezas siguen al bloque de vinos',()=>{
     cooked('wine','drinks','Bebidas - Aperitivos',[60,50])]
   const result=bdpOrderSections(categories,root)
   assert.equal(result.children[1].name,'Cervezas y vinos')
+  assert.deepEqual(result.compactGrid,{id:'wine',columns:4})
   assert.deepEqual(result.children.map(c=>c.products),[[30],[60,50,48,44]])
 })

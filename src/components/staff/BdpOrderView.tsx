@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import { calculateBdpGrid, calculateBdpFourByFour } from '@/lib/staff/bdp-product-grid'
+import { calculateBdpGrid, calculateBdpFourRowGrid } from '@/lib/staff/bdp-product-grid'
 import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, LayoutGrid, Search, Trash2, X } from 'lucide-react'
@@ -198,7 +198,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   // Platos se muestra como una única sección; el Plato Marbella conserva su configurador.
   const activeRoot=roots.find(c=>c.id===active)
   const isPlatos=activeRoot?.name.trim().toLocaleLowerCase('es')==='platos'
-  const {children,compactId}=bdpOrderSections(categories,isPlatos?undefined:activeRoot)
+  const {children,compactGrid}=bdpOrderSections(categories,isPlatos?undefined:activeRoot)
   const activeChild=resolveMobileChild(children,child)
   const categoryIcon=(tab:{name:string;coverPhotoUrl?:string|null})=>(
     <span className={styles.categoryIcon} aria-hidden="true">
@@ -219,14 +219,13 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   useEffect(()=>{productViewport.current?.scrollTo({top:0,behavior:'auto'})},[active,activeChild,term])
   const gridWidth=Math.max(1,(viewport.width||360)-10)
   const gridHeight=Math.max(1,(viewport.height||540)-13)
-  const fourByFour=!term&&activeChild!==null&&activeChild===compactId
-  const grid=fourByFour
-    ?calculateBdpFourByFour(filtered.length,gridWidth,gridHeight)
+  const grid=!term&&compactGrid&&activeChild===compactGrid.id
+    ?calculateBdpFourRowGrid(filtered.length,gridWidth,gridHeight,compactGrid.columns)
     :calculateBdpGrid(filtered.length,gridWidth,gridHeight,false)
   const gridStyle:CSSProperties={
-    gridTemplateColumns:'repeat('+grid.columns+','+grid.tileSize+'px)',
-    justifyContent:'center',
-    gridAutoRows:grid.rowHeight+'px',gap:grid.gap+'px',
+    gap:grid.gap+'px',
+    '--bdp-grid-width':(grid.columns*grid.tileSize+(grid.columns-1)*grid.gap)+'px',
+    '--bdp-row-height':grid.rowHeight+'px',
     '--bdp-tile-size':grid.tileSize+'px',
     '--bdp-photo-height':grid.photoHeight+'px',
     '--bdp-controls-height':grid.controlsHeight+'px',

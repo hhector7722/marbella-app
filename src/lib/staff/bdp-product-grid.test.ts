@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {calculateBdpGrid,calculateBdpFourByFour} from './bdp-product-grid.ts'
+import {calculateBdpGrid,calculateBdpFourRowGrid} from './bdp-product-grid.ts'
 
 test('pocas referencias tienen cards mayores y caben sin scroll',()=>{
   const small=calculateBdpGrid(6,369,550)
@@ -61,19 +61,19 @@ test('el selector conserva su espacio con la sección completa',()=>{
 
 test('vista 4×4: las dieciséis bebidas caben, también en móvil',()=>{
   for(const [w,h] of [[310,290],[350,370],[640,580]]){
-    const g=calculateBdpFourByFour(16,w,h)
+    const g=calculateBdpFourRowGrid(16,w,h)
     assert.equal(g.columns,4)
     assert.equal(g.visibleCount,16)
     assert.ok(4*g.rowHeight+3*g.gap<=h)
     assert.ok(g.photoHeight>=12)
   }
-  assert.equal(calculateBdpFourByFour(17,350,380).visibleCount,17)
+  assert.equal(calculateBdpFourRowGrid(17,350,380).visibleCount,17)
 })
 
 
 test('4×4 has square cards and does not stretch to fill tall viewports',()=>{
-  const full=calculateBdpFourByFour(16,360,600)
-  const shorter=calculateBdpFourByFour(16,360,290)
+  const full=calculateBdpFourRowGrid(16,360,600)
+  const shorter=calculateBdpFourRowGrid(16,360,290)
   assert.equal(full.tileSize,Math.floor((360-3*full.gap)/4))
   assert.ok(full.rowHeight>full.tileSize)
   assert.ok(shorter.rowHeight<full.rowHeight)
@@ -109,5 +109,16 @@ test('secciones pequeñas reservan tres columnas y dejan el nombre fuera del cua
     assert.equal(g.tileSize,118)
     assert.equal(g.tileSize,g.photoHeight+g.controlsHeight+g.controlsGap)
     assert.equal(g.rowHeight,g.tileSize+g.infoHeight)
+  }
+})
+
+test('calientes tiene doce productos en cuatro filas de tres sin ocultar futuras altas',()=>{
+  for(const [w,h] of [[310,220],[370,375],[640,560]]){
+    const g=calculateBdpFourRowGrid(12,w,h,3)
+    assert.equal(g.columns,3)
+    assert.equal(g.visibleCount,12)
+    assert.ok(4*g.rowHeight+3*g.gap<=h)
+    assert.ok(3*g.tileSize+2*g.gap<=w)
+    assert.equal(calculateBdpFourRowGrid(13,w,h,3).visibleCount,13)
   }
 })
