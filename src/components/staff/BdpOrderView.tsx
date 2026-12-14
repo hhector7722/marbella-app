@@ -6,7 +6,7 @@ import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDr
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, LayoutGrid, Search, Trash2, X } from 'lucide-react'
 import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
-import { visibleIds, resolveMobileChild, bdpOrderSections, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, emptyBdpMarbellaChoices, bdpMarbellaSelectionCount, toggleBdpMarbellaChoice, isBdpMarbellaComplete, type BdpMarbellaChoices, type BdpMarbellaStoredChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
+import { visibleIds, resolveMobileChild, bdpOrderSections, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, emptyBdpMarbellaChoices, toggleBdpMarbellaChoice, isBdpMarbellaComplete, type BdpMarbellaChoices, type BdpMarbellaStoredChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
 import { isCartaDrinksSection } from '@/lib/carta-product-photo'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,15 @@ const lineKey=(line:Line)=>line.lineId??line.plateKey??`${line.plu}-${line.porti
 const modifiedLine=(line:Line)=>!!line.note?.trim()||!!line.extras?.length
 function toggleComment(note:string,option:string,max:number){const lines=note.split('\n').map(s=>s.trim()).filter(Boolean);const next=(lines.includes(option)?lines.filter(s=>s!==option):[...lines,option]).join('\n');return next.length<=max?next:note}
 const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrantes',principal:'Principales',guarnicion:'Guarniciones'}
+// Display aliases for this picker only; the pack continues to use the original PLUs.
+const plateShortNames:Partial<Record<number,string>>={
+  141:'pesto',142:'carbonara',204:'revuelto',191:'ensalada',138:'berenjena',
+  211:'contramuslo',203:'patatas',197:'verduras',
+}
+const plateFallbackPhotos:Partial<Record<number,string>>={
+  139:'/images/carta/plato-marbella/v15/entrantes/gazpacho.png',
+  211:'/images/carta/plato-marbella/v15/principales/contramuslo.png',
+}
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
 type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;supplementsReady?:boolean;packReady?:boolean;packMixReady?:boolean;habitualOrderReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
 type Stored={requestKey:string;items:Line[];generalNote?:string}
@@ -621,20 +630,20 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           <p className={styles.plateNotice}>El suplemento se registra como artículo asociado y su importe se suma a la línea.</p>
         </div>}
       </Modal>
-      <Modal open={platePicker} onClose={()=>setPlatePicker(false)} title="Plato Marbella" variant="compact" instance="bdp-plato-marbella" footer={<Button type="button" variant="primary" instance="bdp-plato-confirm" disabled={!plateComplete||locked} onClick={confirmPlate}>Añadir</Button>}>
+      <Modal open={platePicker} onClose={()=>setPlatePicker(false)} title="Plato Marbella" variant="compact" scheme="dark" hideHeaderDivider instance="bdp-plato-marbella" footer={<Button type="button" variant="primary" instance="bdp-plato-confirm" disabled={!plateComplete||locked} onClick={confirmPlate}>Añadir</Button>}>
         {platePicker&&plateConfig&&<div className={styles.plateBuilder}>
-          <div className={styles.plateProgress} aria-live="polite"><span>Dos platos y una guarnición</span><strong>{bdpMarbellaSelectionCount(plateChoices)}/3</strong></div>
           {BDP_MARBELLA_SLOTS.map(slot=><section key={slot} className={styles.plateSection} aria-label={plateLabels[slot]}>
-            <p className={styles.plateSectionTitle}>{plateLabels[slot]} <span>{plateChoices[slot].length}/{slot==='entrante'?2:1}</span></p>
+            <h3 className={styles.plateSectionTitle}>{plateLabels[slot]}</h3>
             <div className={styles.plateOptions}>
               {plateConfig.options[slot].map(id=>{
                 const option=byId.get(id)
                 if(!option)return null
+                const photo=option.photo_url||plateFallbackPhotos[id]
                 const selected=plateChoices[slot].includes(id)
                 const unavailable=!selected&&toggleBdpMarbellaChoice(plateChoices,slot,id)===plateChoices
                 return <button type="button" key={id} aria-pressed={selected} disabled={unavailable} className={styles.plateOption} onClick={()=>setPlateChoices(old=>toggleBdpMarbellaChoice(old,slot,id))}>
-                  <span className={styles.plateOptionImage} aria-hidden="true">{option.photo_url&&<CartaMenuProductPhoto src={option.photo_url} alt="" squareLayout/>}{selected&&<span className={styles.plateSelected}><Check size={9}/></span>}</span>
-                  <span>{displayName(option)}</span>
+                  <span className={styles.plateOptionImage} aria-hidden="true">{photo&&<CartaMenuProductPhoto src={photo} alt="" squareLayout/>}{selected&&<span className={styles.plateSelected}><Check size={9}/></span>}</span>
+                  <span className={styles.plateOptionName}>{plateShortNames[id]??displayName(option)}</span>
                 </button>
               })}
             </div>

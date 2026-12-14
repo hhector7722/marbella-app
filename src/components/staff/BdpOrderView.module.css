@@ -551,39 +551,47 @@ button.orderHeading:focus-visible {
 
 .handyWarning { font-size: 12px; font-weight: 800; line-height: 1; }
 .orderUnitPrice { color: var(--color-texto-fuerte); }
-.plateBuilder { display: flex; flex-direction: column; gap: 6px; }
-.plateProgress { display:flex; align-items:center; justify-content:space-between; color:#526778; font-size:11px; }
-.plateSection { display:flex; flex-direction:column; gap:3px; }
-.plateSectionTitle { display:flex; align-items:center; justify-content:space-between; color:#173a50; font-size:12px; font-weight:650; margin:0; }
-.plateSectionTitle > span { font-size:10px; font-weight:500; color:#526778; }
-.plateOptions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 4px; }
+:global([data-component="Modal"][data-instance="bdp-plato-marbella"] [data-element="container"][data-scheme="dark"]) {
+  background-image: var(--marbella-shell-image);
+}
+.plateBuilder { display: flex; flex-direction: column; gap: 12px; }
+.plateSection { display: flex; flex-direction: column; gap: 5px; }
+.plateSectionTitle { color: var(--color-texto-invertido); font-size: 13px; font-weight: 650; margin: 0; }
+.plateOptions { --bdp-plate-option-gap: 6px; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px var(--bdp-plate-option-gap, 6px); }
 .plateOption {
+  flex: 0 0 calc((100% - 3 * var(--bdp-plate-option-gap, 6px)) / 4);
   min-width: 0;
-  min-height: 48px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 2px;
+  gap: 4px;
+  padding: 0;
   border: 0;
   background: transparent;
-  color: #173a50;
-  font-size: 10px;
+  color: var(--color-texto-invertido);
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1.15;
-  text-align: left;
+  text-align: center;
   overflow-wrap: anywhere;
   touch-action: manipulation;
 }
-.plateOption[aria-pressed='true'] { color:#17633b; font-weight:700; }
-.plateOption:disabled { opacity:.45; }
-.plateOption:focus-visible { outline:2px solid #22824d; outline-offset:2px; }
+.plateOption:disabled { opacity: .46; }
+.plateOption:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 8px; }
 .plateOptionImage {
   position: relative;
-  inline-size: 22px;
-  block-size: 22px;
-  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 3px;
+  border-radius: clamp(8px, 2.3vw, 12px);
+  background: #fff;
+  overflow: hidden;
 }
-.plateOptionImage img { width:100%; height:100%; object-fit:contain; mix-blend-mode:multiply; }
-.plateSelected { position:absolute; top:-3px; right:-3px; display:grid; place-items:center; width:12px; height:12px; border-radius:50%; background:#22824d; color:#fff; }
+.plateOptionImage img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.plateOptionName { display: block; max-width: 100%; }
+.plateOption[aria-pressed='true'] .plateOptionImage { outline: 2px solid #38a968; outline-offset: -2px; }
+.plateSelected { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #22824d; color: #fff; }
 .plateNotice { font-size:10px; color:#855a10; margin:0; }
 
 /* Same label variant and selected treatment as the open public carta. */
