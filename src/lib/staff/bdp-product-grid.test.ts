@@ -17,11 +17,11 @@ test('selecciona por capacidad, sin desbordamiento ni recortar filas al calcular
       for(const count of [1,6,9,16,21,64]){
         for(const dual of [false,true]){
           const g=calculateBdpGrid(count,w,h,dual)
-          assert.ok(g.columns>=1&&g.columns<=count)
+          assert.ok(g.columns>=3&&g.columns<=Math.max(3,count))
           assert.ok(g.nameSize>=11&&g.controlsHeight>=1&&g.controlsHeight<=42&&g.priceSize<=11&&g.dualPriceSize>=10&&g.dualPriceSize<=11)
           assert.equal(g.rowHeight,g.photoHeight+g.controlsHeight+g.controlsGap+g.infoHeight)
           assert.ok(g.photoHeight>=0)
-          assert.ok(g.columns*g.rowHeight+(g.columns-1)*g.gap<=w)
+          assert.ok(g.columns*g.tileSize+(g.columns-1)*g.gap<=w)
           assert.equal(g.visibleCount,count)
           assert.equal(g.fits,true)
           assert.ok(Math.ceil(count/g.columns)*g.rowHeight+(Math.ceil(count/g.columns)-1)*g.gap<=h)
@@ -74,7 +74,8 @@ test('vista 4×4: las dieciséis bebidas caben, también en móvil',()=>{
 test('4×4 has square cards and does not stretch to fill tall viewports',()=>{
   const full=calculateBdpFourByFour(16,360,600)
   const shorter=calculateBdpFourByFour(16,360,290)
-  assert.equal(full.rowHeight,Math.floor((360-3*full.gap)/4))
+  assert.equal(full.tileSize,Math.floor((360-3*full.gap)/4))
+  assert.ok(full.rowHeight>full.tileSize)
   assert.ok(shorter.rowHeight<full.rowHeight)
   assert.ok(4*shorter.rowHeight+3*shorter.gap<=290)
   assert.equal(shorter.rowHeight,shorter.photoHeight+shorter.infoHeight+shorter.controlsGap+shorter.controlsHeight)
@@ -85,7 +86,7 @@ test('Platos, Cafetería and dense sections use different square sizes without s
   const cafe=calculateBdpGrid(18,672,600)
   const many=calculateBdpGrid(52,672,600)
   assert.ok(dishes.rowHeight>cafe.rowHeight&&cafe.rowHeight>many.rowHeight)
-  assert.ok(dishes.rowHeight<=184)
+  assert.ok(dishes.tileSize>184)
   assert.equal(cafe.rowHeight,cafe.photoHeight+cafe.infoHeight+cafe.controlsHeight+cafe.controlsGap)
 })
 
@@ -99,4 +100,14 @@ test('Refrescos, Tapas y Cafetería caben con la comanda inferior reservada',()=
     }
   }
   assert.ok(calculateBdpGrid(16,360,600).controlsHeight>20)
+})
+
+test('secciones pequeñas reservan tres columnas y dejan el nombre fuera del cuadrado',()=>{
+  for(const n of [1,2,3]){
+    const g=calculateBdpGrid(n,370,500)
+    assert.equal(g.columns,3)
+    assert.equal(g.tileSize,118)
+    assert.equal(g.tileSize,g.photoHeight+g.controlsHeight+g.controlsGap)
+    assert.equal(g.rowHeight,g.tileSize+g.infoHeight)
+  }
 })

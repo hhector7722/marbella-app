@@ -10,20 +10,18 @@
   min-width: 0;
   min-height: 0;
   height: 100%;
-  border-radius: clamp(8px, 2.3vw, 12px);
-  background: #fff;
-  color: var(--color-texto-fuerte);
 }
 .photo {
   position: relative;
   display: flex;
   flex-direction: column;
-  flex: 0 0 calc(var(--bdp-photo-height) + var(--bdp-controls-height) + var(--bdp-controls-gap));
-  height: calc(var(--bdp-photo-height) + var(--bdp-controls-height) + var(--bdp-controls-gap));
+  flex: 0 0 var(--bdp-tile-size);
+  width: 100%;
+  height: var(--bdp-tile-size);
   min-height: 0;
   overflow: hidden;
-  background: transparent;
-  border-radius: inherit;
+  background: #fff;
+  border-radius: clamp(8px, 2.3vw, 12px);
 }
 .imageFrame {
   position: relative;

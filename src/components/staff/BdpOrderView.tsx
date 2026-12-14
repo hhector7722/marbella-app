@@ -224,9 +224,10 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     ?calculateBdpFourByFour(filtered.length,gridWidth,gridHeight)
     :calculateBdpGrid(filtered.length,gridWidth,gridHeight,false)
   const gridStyle:CSSProperties={
-    gridTemplateColumns:'repeat('+grid.columns+','+grid.rowHeight+'px)',
+    gridTemplateColumns:'repeat('+grid.columns+','+grid.tileSize+'px)',
     justifyContent:'center',
     gridAutoRows:grid.rowHeight+'px',gap:grid.gap+'px',
+    '--bdp-tile-size':grid.tileSize+'px',
     '--bdp-photo-height':grid.photoHeight+'px',
     '--bdp-controls-height':grid.controlsHeight+'px',
     '--bdp-control-row-height':grid.controlsHeight+'px',
