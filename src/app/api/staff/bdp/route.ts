@@ -1,3 +1,4 @@
+import { parseCustomerPriceSnapshot, customerArticlePrice } from '@/lib/staff/bdp-customer-pricing'
 import { bdpCustomerTable, bdpDirectoryFresh, canPrepareDirectoryCustomer, parseBdpCustomerDirectory } from '@/lib/staff/bdp-customer-directory'
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
@@ -13,7 +14,7 @@ import { BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, type BdpMarbellaConfig, type Mobi
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const HABITUAL_ORDER='[habitual-order-v1]'
+const HABITUAL_ORDER='[habitual-pricing-v1]'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 function response(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -52,7 +53,18 @@ const commentProfile1Ids=new Set([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,1
 const commentProfile3Ids=new Set([207,208,210,215])
 const generalCommentOptions=['Per Emportar','Salsa a part','Sense salsa']
 type CatalogLine={id:number;nombre:string;precio_base:number;departamento_id:number|null}
-async function catalog(database:ReturnType<typeof db>) {
+async function customerPricing(database:ReturnType<typeof db>,code:number){
+  const {data,error}=await database.from('bdp_customer_directory').select('clients,captured_at,price_snapshot,prices_captured_at').eq('id',true).maybeSingle()
+  if(error||!bdpDirectoryFresh(data?.captured_at,Date.now())||!bdpDirectoryFresh(data?.prices_captured_at,Date.now()))return null
+  const client=parseBdpCustomerDirectory(data?.clients)?.find(entry=>entry.code===code&&canPrepareDirectoryCustomer(entry))
+  const prices=parseCustomerPriceSnapshot(data?.price_snapshot)
+  const tier=prices?.customers[code]
+  if(!client||!prices||!tier)return null
+  const revision=createHash('sha256').update(JSON.stringify([tier,prices.products])).digest('hex')
+  return {client,prices,tier,revision}
+}
+type CustomerPricing=NonNullable<Awaited<ReturnType<typeof customerPricing>>>
+async function catalog(database:ReturnType<typeof db>,profile?:CustomerPricing) {
   // The visual catalogue and the BDP articles are independent reads.
   const [a,config,carta]=await Promise.all([
     database.from('bdp_articulos').select('id,nombre,precio_base,departamento_id').gt('id',0).order('nombre'),
@@ -72,9 +84,9 @@ async function catalog(database:ReturnType<typeof db>) {
     const halfPlu=BDP_EXTRA_HALF_PLU[p.id]
     const halfArticle=halfPlu?articlesById.get(halfPlu):undefined
     const name=row?.carta_nombre_es?.trim()||row?.carta_nombre||articlesById.get(canonical)?.nombre||p.nombre
-    return {...p,precio_base:nativeBasePrice(p.id,Number(p.precio_base)),display_name:isBdpHalfExtra(p.id)?name+' · Medio':name,photo_url:row?.photo_url??null,carta_photo_scale:row?.carta_photo_scale??null,
+    return {...p,precio_base:profile?(customerArticlePrice(profile.prices,profile.tier,p.id)??0):nativeBasePrice(p.id,Number(p.precio_base)),display_name:isBdpHalfExtra(p.id)?name+' · Medio':name,photo_url:row?.photo_url??null,carta_photo_scale:row?.carta_photo_scale??null,
       category_parent_name:row?.category_parent_name??null,sort_order:row?.sort_order??null,
-      medio_price:halfArticle?nativeBasePrice(halfArticle.id,Number(halfArticle.precio_base)):(BDP_NATIVE_PORTIONS[p.id]?.halfPrice??null),commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
+      medio_price:profile?(halfArticle?customerArticlePrice(profile.prices,profile.tier,halfArticle.id):BDP_NATIVE_PORTIONS[p.id]?customerArticlePrice(profile.prices,profile.tier,p.id,true):null):halfArticle?nativeBasePrice(halfArticle.id,Number(halfArticle.precio_base)):(BDP_NATIVE_PORTIONS[p.id]?.halfPrice??null),commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
   })
   const categories=(config.data.categories as MobileCategory[]).map(category=>{
     const ids=[...category.products,...(config.data.categories as MobileCategory[]).filter(x=>x.parentId===category.id).flatMap(x=>x.products)]
@@ -92,7 +104,7 @@ async function catalog(database:ReturnType<typeof db>) {
   const platoMarbella:BdpMarbellaConfig|null=available.has(BDP_MARBELLA_PLU)&&BDP_MARBELLA_SLOTS.every(slot=>options[slot].length>0)
     ?{launcherId:BDP_MARBELLA_PLU,options,componentIds:[...new Set(Object.values(options).flat().filter(id=>Number(products.find(p=>p.id===id)?.precio_base)===0))]}
     :null
-  return {products,categories,revision:config.data.revision,platoMarbella,generalCommentOptions}
+  return {products,categories,revision:config.data.revision,platoMarbella,generalCommentOptions,...(profile?{habitualPriceRevision:profile.revision}:{})}
 }
 export async function GET(req:Request) {
   try {
@@ -100,7 +112,14 @@ export async function GET(req:Request) {
     if(!user) return response({error:'No autorizado'},401)
     const database=db()
     const params=new URL(req.url).searchParams
-    if(params.get('catalog')==='1'&&!params.has('requestKey'))return response(await catalog(database))
+    if(params.get('catalog')==='1'&&!params.has('requestKey')){
+      const code=params.get('cliente')
+      if(code===null)return response(await catalog(database))
+      if(!owner||!bdpCustomerTable(Number(code)))return response({error:'Cliente no válido'},400)
+      const profile=await customerPricing(database,Number(code))
+      if(!profile)return response({error:'La tarifa del cliente no está disponible en BDP.'},503)
+      return response(await catalog(database,profile))
+    }
     if(params.get('tables')==='1'&&!params.has('requestKey')) {
       const {data,error}=await database.from('estado_sala').select('radiografia_completa,ultima_actualizacion').eq('id',1).maybeSingle()
       if(error||!data?.ultima_actualizacion||!Array.isArray(data.radiografia_completa)) {
@@ -207,14 +226,14 @@ export async function POST(req:Request) {
     if(!published.tables.some(t=>t.number===input.tableNumber)&&input.tableNumber>999)return response({error:'Número fuera del rango configurado en BDP'},400)
     if(!isFresh(state.data))return response({error:'El agente directo de TPV1 no está disponible. No se ha enviado la comanda.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     const capabilities=String(state.data?.detail??'')
-    let habitual:{code:number;name:string}|undefined
+    let habitual:{code:number;name:string;tier:number}|undefined
+    let profile:CustomerPricing|null=null
     if(clientOrder){
       if(!capabilities.includes(HABITUAL_ORDER))return response({error:'El envío a mesas de clientes aún no está disponible en TPV1.',code:'BDP_DIRECT_UNAVAILABLE'},503)
-      const directory=await database.from('bdp_customer_directory').select('captured_at,clients').eq('id',true).maybeSingle()
-      if(directory.error||!bdpDirectoryFresh(directory.data?.captured_at,Date.now()))return response({error:'El directorio de clientes de BDP necesita actualizarse',code:'BDP_DIRECT_UNAVAILABLE'},503)
-      const client=parseBdpCustomerDirectory(directory.data?.clients)?.find(entry=>entry.code===code&&canPrepareDirectoryCustomer(entry))
-      if(!client)return response({error:'La ficha del cliente no está activa.'},400)
-      habitual={code:client.code,name:client.name}
+      profile=await customerPricing(database,Number(code))
+      if(!profile)return response({error:'La tarifa del cliente no está disponible en BDP.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+      if(profile.revision!==input.habitualPriceRevision)return response({error:'Cambió la tarifa de BDP. Vuelve a revisar los precios antes de enviar.',code:'BDP_PRICE_CHANGED'},409)
+      habitual={code:profile.client.code,name:profile.client.name,tier:profile.tier}
     }
     const hasPack=draft.lines.some(x=>x.pack)
     if(hasPack&&!capabilities.includes('[direct-pack-v1]'))return response({error:'TPV1 no admite este pack por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
@@ -229,14 +248,16 @@ export async function POST(req:Request) {
     const byId=new Map((products.data??[]).map(p=>[p.id,p]))
     if(ids.some(id=>!byId.has(id)))return response({error:'Uno de los productos no está disponible'},400)
     const validPrice=(p:number)=>Number.isFinite(p)&&p>0
-    const basePrice=(plu:number)=>nativeBasePrice(plu,Number(byId.get(plu)?.precio_base))
+    const basePrice=(plu:number)=>profile?(customerArticlePrice(profile.prices,profile.tier,plu)??NaN):nativeBasePrice(plu,Number(byId.get(plu)?.precio_base))
+    const halfPrice=(plu:number)=>profile?(customerArticlePrice(profile.prices,profile.tier,plu,true)??NaN):BDP_NATIVE_PORTIONS[plu]?.halfPrice
+    if(draft.lines.some(line=>line.portion==='medio'&&!validPrice(halfPrice(line.plu))))return response({error:'Precio de media ración no disponible en BDP.'},400)
     if(ids.some(id=>!validPrice(basePrice(id))))return response({error:'Precio BDP inválido'},400)
     // v2 deliberately omits the legacy 'price' field: an old agent will
     // reject before touching Handy, not silently lose modifiers.
     const items=native?draft.lines.map((line,i)=>{
       const p=byId.get(line.plu)!
       const proportions=BDP_NATIVE_PORTIONS[line.plu]
-      const unitPrice=line.portion==='medio'?proportions.halfPrice:basePrice(line.plu)
+      const unitPrice=line.portion==='medio'?halfPrice(line.plu):basePrice(line.plu)
       return {native:2,plu:line.plu,quantity:line.quantity,name:p.nombre,portion:line.portion,portionDialog:!!proportions,
         nativeLabel:proportions?(line.portion==='medio'?proportions.half:proportions.whole):p.nombre.trim(),unitPrice,
         ...(line.pack?{pack:line.pack.map(e=>({...e,name:byComponent.get(e.plu)!}))}:{}),notes:line.notes,extras:line.extras.map(e=>({plu:e.plu,quantity:e.quantity,name:byId.get(e.plu)!.nombre.trim(),unitPrice:basePrice(e.plu)})),

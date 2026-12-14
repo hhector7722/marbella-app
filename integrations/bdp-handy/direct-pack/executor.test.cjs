@@ -68,19 +68,21 @@ test('free comment is read back and saved using native back, not cancellation', 
 })
 test('a verified virtual customer table sends a normal product and reconciles the linked customer',async t=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'habitual-exec-'));t.after(()=>fs.rmSync(temp,{recursive:true,force:true}))
- const journalPath=path.join(temp,'journal'),customer={code:2,name:'Albert Test'},mesa=502
- const i={native:2,plu:1,quantity:1,unitPrice:1.6,name:'CAFÉ',nativeLabel:'CAFÉ',portion:'entero',portionDialog:false,notes:[],extras:[],habitual:customer}
- const before={mesa,headers:[],lines:[],packs:[],notes:[],extras:[],menus:[],paymentCount:0,catalog:[{plu:1,price:1.6,name:i.name,printRoute:'1'}],packOptions:[]}
+ const journalPath=path.join(temp,'journal'),customer={code:2,tier:2,name:'Albert Test'},mesa=502
+ const i={native:2,plu:1,quantity:1,unitPrice:1.1,name:'CAFÉ',nativeLabel:'CAFÉ',portion:'entero',portionDialog:false,notes:[],extras:[],habitual:customer}
+ const before={mesa,headers:[],lines:[],packs:[],notes:[],extras:[],menus:[],paymentCount:0,habitualTier:2,catalog:[{plu:1,price:1.6,price2:1.1,name:i.name,printRoute:'1'}],packOptions:[]}
  let sent=false,added=false,assigned=false
- const after={...before,headers:[{reference:502,terminal:1,total:1.6,customerCode:2}],lines:[{line:1,plu:1,qty:1,name:i.name,price:1.6,total:1.6,portion:1,printed:1}]}
+ const after={...before,headers:[{reference:502,terminal:1,total:1.1,customerCode:2}],lines:[{line:1,plu:1,qty:1,name:i.name,price:1.1,total:1.1,portion:1,printed:1}]}
  const session={async ready(){return frame(f(1,f(1,10)))},async send(op,arg){
   if(op===17){assert.equal(arg,'1,502');return ack([true,false],['1'])}
-  if(op===22)return frame(c(f(1,added?'1,60':'0'),f(2,'502'),...(added?[f(4,c(f(1,1),f(2,'1,000'),f(3,i.name),f(5,'1')))]:[])))
-  if(op===25){assert(assigned);added=true;return ack(Array(9).fill(false),['1,60','','0'])}
+  if(op===22)return frame(c(f(1,added?'1,10':'0'),f(2,'502'),...(added?[f(4,c(f(1,1),f(2,'1,000'),f(3,i.name),f(5,'1')))]:[])))
+  if(op===25){assert(assigned);added=true;return ack(Array(9).fill(false),['1,10','','0'])}
   if(op===24){assert(assigned);sent=true;return ack()}
   throw Error('Unexpected simulated command')
  }}
  const run=makePackExecutor({snapshot:async()=>native.validateSnapshot(sent?after:before,mesa),session,enableMix:true,enableHabitual:true,journalPath,async assignCustomer(p,total){assert.deepEqual(p,customer);assert.equal(total,0);assigned=true}})
+ const stale=await run({id:'stale',table_number:mesa,items:[{...i,habitual:{...customer,tier:1}}]})
+ assert.equal(stale.status,'rejected');assert(!fs.existsSync(journalPath));assert(!added)
  assert.equal((await run({id:'fixture',table_number:mesa,items:[i]})).status,'confirmed')
  assert(sent);assert(!fs.existsSync(journalPath))
 })

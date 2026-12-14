@@ -9,10 +9,13 @@ const BASE = 'https://marbella-app.vercel.app'
 const QUERY = `SET LOCK_TIMEOUT 2500;
 SELECT CONVERT(int,Codigo) AS code,
 COALESCE(NULLIF(LTRIM(RTRIM(Nombre_Fiscal)),''), NULLIF(LTRIM(RTRIM(Nombre_Comercial)),''), NULLIF(LTRIM(RTRIM(Alias)),''), CONVERT(varchar(10),Codigo)) AS name,
-Cliente_Habitual AS habitual, Cliente_Inactivo AS inactive
+Cliente_Habitual AS habitual, Cliente_Inactivo AS inactive, Tipo_Precio AS tier
 FROM dbo.Clientes
 ORDER BY Codigo;`
 
+const baseColumns=Array.from({length:5},(_,i)=>'PVP'+(i+1))
+const priceColumns=[...baseColumns,...baseColumns.map(col=>col+'_Proporcion_2')]
+const PRICE_QUERY='SET LOCK_TIMEOUT 2500; SELECT Codigo AS plu,'+priceColumns.join(',')+' FROM dbo.Articulos WHERE Codigo>0'
 function connectionConfig(source) {
   // Read only the existing bridge's documented static config shape; never
   // execute the bridge, print credentials, or connect to its legacy database.
@@ -35,8 +38,8 @@ async function main() {
   const mssql = createRequire(bridgeFile)('mssql')
   const settings = connectionConfig(await fs.readFile(bridgeFile,'utf8'))
   const pool = await new mssql.ConnectionPool(settings).connect()
-  let rows
-  try { rows = (await pool.request().query(QUERY)).recordset }
+  let rows,articles
+  try { rows = (await pool.request().query(QUERY)).recordset; articles=(await pool.request().query(PRICE_QUERY)).recordset }
   finally {await pool.close()}
   if (!rows.length || rows.length > 500) throw Error('Unexpected directory size')
   const clients = rows.map(({code,name,habitual,inactive})=>({
@@ -45,11 +48,14 @@ async function main() {
   if (clients.some(client => !Number.isInteger(client.code) || client.code < 0 || client.code > 999999 ||
     !client.name || client.name.length > 180) ||
     new Set(clients.map(client => client.code)).size !== clients.length) throw Error('Invalid BDP directory')
+  const customers = Object.fromEntries(rows.filter(c=>c.inactive!==true&&c.code>=1&&c.code<=499&&Number.isInteger(c.tier)&&c.tier>=1&&c.tier<=5).map(c=>[c.code,c.tier]))
+  const products = Object.fromEntries(articles.filter(a=>Number.isSafeInteger(a.plu)&&a.plu>0&&a.plu<=999999).map(a=>[a.plu,priceColumns.map(col=>Number(a[col]??0))]).filter(([,values])=>values.every(x=>Number.isFinite(x)&&x>=0&&x<=100000)))
+  if(!Object.keys(customers).length||!Object.keys(products).length)throw Error('Missing customer prices')
   if (process.argv.includes('--check')) {
-    console.log(JSON.stringify({ok:true,count:clients.length,inactive:clients.filter(c=>c.inactive).length}))
+    console.log(JSON.stringify({ok:true,count:clients.length,inactive:clients.filter(c=>c.inactive).length,pricedCustomers:Object.keys(customers).length,pricedArticles:Object.keys(products).length}))
     return
   }
-  const raw = JSON.stringify({action:'customer-directory',clients})
+  const raw = JSON.stringify({action:'customer-directory',clients,pricing:{customers,products}})
   const time = String(Date.now())
   const key = await fs.readFile(path.join(__dirname,'agent-private.pem'))
   const signature = sign(null,Buffer.from(['POST',API,time,raw].join('\n')),key).toString('base64')
