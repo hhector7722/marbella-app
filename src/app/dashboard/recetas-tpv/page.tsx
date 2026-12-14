@@ -32,14 +32,15 @@ export default async function RecetasTpvPage({ searchParams }: {searchParams: Pr
     canEdit?supabase.from('digital_menu_overrides').select('articulo_id,is_hidden,category_id').limit(5000):Promise.resolve({data:null,error:null}),
     canEdit?supabase.from('categories').select('id,name,parent_id').eq('scope','menu').order('sort_order'):Promise.resolve({data:null,error:null}),
     supabase.from('map_tpv_receta').select('articulo_id,recipe_id,factor_porcion').limit(5000),
-    supabase.from('bdp_articulos').select('id,nombre,departamento_id').gt('id',0).order('nombre').limit(5000),
+    supabase.from('bdp_articulos').select('id,nombre,departamento_id,archivado_en_bdp').gt('id',0).order('nombre').limit(5000),
     supabase.from('recipes').select('id, name').eq('is_sellable', true).order('name').limit(5000),
     supabase.from('bdp_departamentos').select('id,nombre').limit(5000),
   ])
 
   const recipes=(recipesRes.data??[]).map(r=>({id:String(r.id),name:String(r.name??'Receta sin nombre')}))
   const recipeIds=new Set(recipes.map(r=>r.id))
-  const mappingDbRows=(mappingsRes.data??[])
+  const retiredIds=new Set((articlesRes.data??[]).filter(a=>a.archivado_en_bdp).map(a=>Number(a.id)))
+  const mappingDbRows=(mappingsRes.data??[]).filter(m=>!retiredIds.has(Number(m.articulo_id)))
   const extraNames=new Map<string,string>()
   const missing=[...new Set(mappingDbRows.map(r=>String(r.recipe_id)).filter(id=>!recipeIds.has(id)))]
   // Existing links can reference older recipes no longer offered for new matches.
@@ -51,7 +52,7 @@ export default async function RecetasTpvPage({ searchParams }: {searchParams: Pr
   const carta=new Map<number,ProductSyncEntry>()
   for(const entry of publicCarta.data??[]){
     const id=Number(entry.articulo_id)
-    if(Number.isSafeInteger(id)&&id>0)carta.set(id,{
+    if(Number.isSafeInteger(id)&&id>0&&!retiredIds.has(id))carta.set(id,{
       label:entry.carta_nombre_es?.trim()||entry.carta_nombre||'PLU '+id,
       detail:[entry.category_parent_name,entry.category_child_name].filter(Boolean).join(' / '),
     })
@@ -59,7 +60,7 @@ export default async function RecetasTpvPage({ searchParams }: {searchParams: Pr
   const categories=command.data&&!command.error?command.data.categories as MobileCategory[]:null
   const commandEntries=new Map<number,ProductSyncEntry>()
   const deptNames=new Map((deptRes.data??[]).map(d=>[d.id,d.nombre]))
-  const articles=(articlesRes.data??[]).map(a=>({
+  const articles=(articlesRes.data??[]).filter(a=>!a.archivado_en_bdp).map(a=>({
     id:Number(a.id),nombre:String(a.nombre),departamento:a.departamento_id==null?null:deptNames.get(a.departamento_id)??null,
   }))
   const articleNames=new Map(articles.map(a=>[a.id,a.nombre]))
@@ -69,6 +70,7 @@ export default async function RecetasTpvPage({ searchParams }: {searchParams: Pr
     for(const category of visibleProductCategories(categories)){
       const path=(category.parentId?((names.get(category.parentId)??'')+' / '):'')+category.name
       for(const id of category.products){
+        if(retiredIds.has(id))continue
         const entries=paths.get(id)??new Set<string>()
         entries.add(path); paths.set(id,entries)
       }

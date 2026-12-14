@@ -19,7 +19,7 @@ export async function PUT(req:Request){
     let input
     try{input=JSON.parse(raw)}catch{return response({error:'Configuración inválida'},400)}
     if(!input||!Number.isSafeInteger(input.revision)||input.revision<1)return response({error:'Revisión inválida'},400)
-    const {data:products,error:productError}=await db.from('bdp_articulos').select('id').gt('id',0)
+    const {data:products,error:productError}=await db.from('bdp_articulos').select('id').eq('archivado_en_bdp',false).gt('id',0)
     if(productError)throw productError
     let categories
     try{categories=validateMobileCategories(input.categories,new Set((products??[]).map(p=>p.id)))}

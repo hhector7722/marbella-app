@@ -65,9 +65,9 @@ export async function upsertMapping(
   const current=await supabase.from('map_tpv_receta').select('recipe_id').eq('articulo_id',decision.articuloId).maybeSingle()
   if(current.error)return {success:false as const,error:current.error.message}
   if((current.data?.recipe_id??null)!==expectedRecipeId)return {success:false as const,error:'El vínculo ha cambiado. Recarga antes de guardar.'}
+  const article=await supabase.from('bdp_articulos').select('id').eq('id',decision.articuloId).eq('archivado_en_bdp',false).maybeSingle()
+  if(article.error||!article.data)return {success:false as const,error:'El artículo ya no está disponible en BDP.'}
   if(!current.data){
-    const article=await supabase.from('bdp_articulos').select('id').eq('id',decision.articuloId).maybeSingle()
-    if(article.error||!article.data)return {success:false as const,error:'No se encontró el artículo de BDP.'}
     // Sin vínculo previo no estaba publicado. Impedir que el nuevo vínculo lo publique por defecto.
     const hidden=await supabase.from('digital_menu_overrides').upsert({articulo_id:decision.articuloId,is_hidden:true},{onConflict:'articulo_id'})
     if(hidden.error)return {success:false as const,error:'No se pudo mantener el artículo oculto en la Carta.'}
@@ -93,6 +93,8 @@ export async function setProductCartaVisible(articuloId: number, visible: boolea
   const mapping=await supabase.from('map_tpv_receta').select('recipe_id').eq('articulo_id',articuloId).maybeSingle()
   if(mapping.error||!mapping.data)return {success:false as const,error:'Enlaza primero el artículo con su receta.'}
   if(visible){
+    const article=await supabase.from('bdp_articulos').select('id').eq('id',articuloId).eq('archivado_en_bdp',false).maybeSingle()
+    if(article.error||!article.data)return {success:false as const,error:'El artículo ya no está disponible en BDP.'}
     const recipe=await supabase.from('recipes').select('is_sellable').eq('id',mapping.data.recipe_id).maybeSingle()
     if(recipe.error||recipe.data?.is_sellable!==true)return {success:false as const,error:'La receta enlazada no es vendible.'}
   }

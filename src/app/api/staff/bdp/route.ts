@@ -67,7 +67,7 @@ type CustomerPricing=NonNullable<Awaited<ReturnType<typeof customerPricing>>>
 async function catalog(database:ReturnType<typeof db>,profile?:CustomerPricing) {
   // The visual catalogue and the BDP articles are independent reads.
   const [a,config,carta]=await Promise.all([
-    database.from('bdp_articulos').select('id,nombre,precio_base,departamento_id').gt('id',0).order('nombre'),
+    database.from('bdp_articulos').select('id,nombre,precio_base,departamento_id').eq('archivado_en_bdp',false).gt('id',0).order('nombre'),
     database.from('bdp_mobile_catalog').select('revision,categories').eq('id','principal').single(),
     loadEventCartaMenu(database,[]).catch(()=>null),
   ])
@@ -220,7 +220,7 @@ export async function POST(req:Request) {
     const [plan,state,products]=await Promise.all([
       database.from('staff_floorplans').select('published').eq('id','principal').maybeSingle(),
       database.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle(),
-      database.from('bdp_articulos').select('id,nombre,precio_base').in('id',ids).gt('precio_base',0),
+      database.from('bdp_articulos').select('id,nombre,precio_base').eq('archivado_en_bdp',false).in('id',ids).gt('precio_base',0),
     ])
     if(plan.error||state.error||products.error)throw new Error('BDP preflight unavailable')
     const published=plan.data?.published as {tables?:{number?:number}[]}|null
@@ -243,7 +243,7 @@ export async function POST(req:Request) {
     if(hasPack&&!supportsDirectPackDraft(draft)&&!capabilities.includes('[direct-pack-mix-v1]'))return response({error:'El TPV todavía no admite este envío combinado.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     if(native&&!clientOrder&&!hasPack&&!capabilities.includes('[direct-native-v2]')&&!(supportsDirectSupplementDraft(draft)&&capabilities.includes('[direct-supplements-v1]')))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     const componentIds=[...new Set(draft.lines.flatMap(x=>(x.pack??[]).map(e=>e.plu)))]
-    const components=componentIds.length?await database.from('bdp_articulos').select('id,nombre').in('id',componentIds):{data:[],error:null}
+    const components=componentIds.length?await database.from('bdp_articulos').select('id,nombre').eq('archivado_en_bdp',false).in('id',componentIds):{data:[],error:null}
     if(components.error)throw components.error
     const byComponent=new Map((components.data??[]).map(p=>[p.id,p.nombre]))
     if(componentIds.some(id=>!byComponent.has(id)))return response({error:'Componente del pack no disponible'},400)
