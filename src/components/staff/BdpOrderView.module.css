@@ -127,16 +127,6 @@
   border-radius: 0;
   background: transparent;
 }
-/* Rounded paint does not trim the rectangular touch target at the corners. */
-.quantityControls > .hapticControl > button[data-action]::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 1px 2px;
-  border-radius: 6px;
-  background: #c7e7d2;
-  pointer-events: none;
-}
 .quantityControls .iosHapticSwitch {
   border-radius: 0;
 }
@@ -152,24 +142,27 @@
   background: #f3d3d5;
   color: #9f2935;
 }
-/* Restore the small painted key, while the button and iOS switch remain full-size. */
+/* Keep the original painted keys separate from the full-size touch targets. */
 .quantityControls > .hapticControl > button[data-action='remove'] {
   background: transparent;
 }
-.quantityControls > .hapticControl > button[data-action='remove']::before {
-  content: none;
-}
-.minusFace {
+.quantityFace {
   position: absolute;
-  inset-inline-start: 3px;
   inset-block-end: 0;
   display: grid;
   place-items: center;
   inline-size: min(calc((var(--bdp-tile-size) - 6px) / 3), calc(100% - 3px));
-  block-size: min(var(--bdp-minus-face-height), 100%);
+  block-size: min(var(--bdp-quantity-face-height), 100%);
   border-radius: 6px;
-  background: #f3d3d5;
   pointer-events: none;
+}
+[data-action='remove'] > .quantityFace {
+  inset-inline-start: 3px;
+  background: #f3d3d5;
+}
+[data-action='increment'] > .quantityFace {
+  inset-inline-end: 3px;
+  background: #c7e7d2;
 }
 .quantity {
   display: grid;

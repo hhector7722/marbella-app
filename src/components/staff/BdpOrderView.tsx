@@ -244,7 +244,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     '--bdp-photo-height':grid.photoHeight+'px',
     '--bdp-controls-height':grid.controlsHeight+'px',
     '--bdp-control-row-height':grid.controlsHeight+'px',
-    '--bdp-minus-face-height':(grid.tileSize<108?18:20)+'px',
+    '--bdp-quantity-face-height':(grid.tileSize<108?18:20)+'px',
     '--bdp-controls-gap':grid.controlsGap+'px',
     '--bdp-info-height':grid.infoHeight+'px',
     '--bdp-name-size':grid.nameSize+'px',
@@ -545,9 +545,9 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
 
                       </div>
                       {quantity>0&&<div data-design-exception="tactil:controles secundarios compactos" className={`${styles.controls} ${styles.quantityControls} ${locked?'opacity-60':''}`} role="group" aria-label={'Unidades de '+p.nombre}>
-                          <span className={styles.hapticControl}><button type="button" data-action="remove" disabled={locked||unavailable} onClick={removeOne} aria-label={'Quitar una unidad de '+p.nombre}><span className={styles.minusFace} aria-hidden>−</span></button>{iosDirectRemove&&<IosAddHaptic onAdd={removeOne}/>}</span>
+                          <span className={styles.hapticControl}><button type="button" data-action="remove" disabled={locked||unavailable} onClick={removeOne} aria-label={'Quitar una unidad de '+p.nombre}><span className={styles.quantityFace} aria-hidden>−</span></button>{iosDirectRemove&&<IosAddHaptic onAdd={removeOne}/>}</span>
                           <span className={styles.quantity} aria-label={quantity+' unidades seleccionadas'}>{quantity}</span>
-                          <span className={styles.hapticControl}><button type="button" data-action="increment" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir una unidad de '+p.nombre}>+</button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>
+                          <span className={styles.hapticControl}><button type="button" data-action="increment" disabled={locked||unavailable} onClick={addOne} aria-label={'Añadir una unidad de '+p.nombre}><span className={styles.quantityFace} aria-hidden>+</span></button>{iosDirectAdd&&<IosAddHaptic onAdd={addOne}/>}</span>
                       </div>}
                       {feedback&&<div key={feedback.key} className={styles.addedFeedback} aria-hidden="true" onAnimationEnd={event=>{if(event.target!==event.currentTarget)return;setAddedFeedback(old=>{if(old[p.id]?.key!==feedback.key)return old;const next={...old};delete next[p.id];return next})}}><span>+{feedback.delta}</span></div>}
                     </div>
