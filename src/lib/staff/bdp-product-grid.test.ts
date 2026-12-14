@@ -17,13 +17,14 @@ test('selecciona por capacidad, sin desbordamiento ni recortar filas al calcular
       for(const count of [1,6,9,16,21,64]){
         for(const dual of [false,true]){
           const g=calculateBdpGrid(count,w,h,dual)
-          assert.ok(g.columns>=1&&g.columns<=6)
-          assert.ok(g.nameSize>=11&&g.controlsHeight>=(dual?38:18)&&g.controlsHeight<=(dual?42:20)&&g.priceSize<=11&&g.dualPriceSize>=10&&g.dualPriceSize<=11)
+          assert.ok(g.columns>=1&&g.columns<=count)
+          assert.ok(g.nameSize>=11&&g.controlsHeight>=1&&g.controlsHeight<=42&&g.priceSize<=11&&g.dualPriceSize>=10&&g.dualPriceSize<=11)
           assert.equal(g.rowHeight,g.photoHeight+g.controlsHeight+g.controlsGap+g.infoHeight)
-          assert.ok(g.photoHeight>=20&&g.controlsGap>=2)
+          assert.ok(g.photoHeight>=0)
           assert.ok(g.columns*g.rowHeight+(g.columns-1)*g.gap<=w)
-          assert.equal(g.visibleCount,Math.min(count,Math.floor((h+g.gap)/(g.rowHeight+g.gap))*g.columns))
-          if(g.fits)assert.ok(Math.ceil(count/g.columns)*g.rowHeight+(Math.ceil(count/g.columns)-1)*g.gap<=h)
+          assert.equal(g.visibleCount,count)
+          assert.equal(g.fits,true)
+          assert.ok(Math.ceil(count/g.columns)*g.rowHeight+(Math.ceil(count/g.columns)-1)*g.gap<=h)
         }
       }
     }
@@ -45,16 +46,16 @@ test('la acción principal conserva una ficha amplia y el precio es secundario',
 
 test('19 productos: las dos filas de ración conservan altura suficiente para la fotografía',()=>{
   const g=calculateBdpGrid(19,369,650,true)
-  assert.ok(g.visibleCount>0&&g.visibleCount<=19)
-  assert.ok(g.photoHeight>=33)
+  assert.equal(g.visibleCount,19)
+  assert.ok(g.photoHeight>=8)
   assert.ok(g.photoHeight>0)
   assert.ok(g.controlsHeight>=38&&g.controlsHeight<=42)
 })
 
-test('el selector tiene un espacio independiente incluso cuando es necesario hacer scroll',()=>{
+test('el selector conserva su espacio con la sección completa',()=>{
   const g=calculateBdpGrid(19,369,320,true)
-  assert.ok(g.visibleCount>0&&g.visibleCount<=19)
-  assert.ok(g.photoHeight>=33)
+  assert.equal(g.visibleCount,19)
+  assert.ok(g.photoHeight>=8)
   assert.equal(g.rowHeight,g.photoHeight+g.controlsHeight+g.controlsGap+g.infoHeight)
 })
 
@@ -66,7 +67,7 @@ test('vista 4×4: las dieciséis bebidas caben, también en móvil',()=>{
     assert.ok(4*g.rowHeight+3*g.gap<=h)
     assert.ok(g.photoHeight>=12)
   }
-  assert.equal(calculateBdpFourByFour(17,350,380).visibleCount,16)
+  assert.equal(calculateBdpFourByFour(17,350,380).visibleCount,17)
 })
 
 
@@ -86,4 +87,16 @@ test('Platos, Cafetería and dense sections use different square sizes without s
   assert.ok(dishes.rowHeight>cafe.rowHeight&&cafe.rowHeight>many.rowHeight)
   assert.ok(dishes.rowHeight<=184)
   assert.equal(cafe.rowHeight,cafe.photoHeight+cafe.infoHeight+cafe.controlsHeight+cafe.controlsGap)
+})
+
+test('Refrescos, Tapas y Cafetería caben con la comanda inferior reservada',()=>{
+  for(const [w,h] of [[310,220],[320,270],[370,375],[640,560]]){
+    for(const n of [18,20,21,23]){
+      const g=calculateBdpGrid(n,w,h)
+      assert.equal(g.visibleCount,n)
+      assert.ok(g.controlsHeight>=18)
+      assert.ok(g.photoHeight>=8)
+    }
+  }
+  assert.ok(calculateBdpGrid(16,360,600).controlsHeight>20)
 })

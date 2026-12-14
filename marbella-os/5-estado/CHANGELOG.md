@@ -17,7 +17,7 @@ supersede: PROJECT_STATUS.md (función de historial)
 
 - **Sincronización de productos.** Una pantalla administra el vínculo del PLU con Recetas y la presencia independiente en Carta pública y comandero. Un primer vínculo no publica el artículo ni cambia su posición en el comandero.
 
-- **Comandero BDP.** La cabecera distingue conexión y desconexión sin invadir el buscador. Bocadillos especiales se agrupan con los calientes; cervezas y vinos comparten sección. Se conserva la publicación del catálogo y los PLU de BDP. Ventas → Tickets carga por páginas, con los artículos, también al filtrar por hora. El resumen inferior coloca Total, importe y Enviar a la derecha y omite las unidades, con la misma altura aunque no haya productos. Enviar toma el ancho de 000,00 y todas las secciones del comandero mantienen sus tarjetas cuadradas, también en las cuadrículas 4×4.
+- **Comandero BDP.** La cabecera distingue conexión y desconexión sin invadir el buscador. Bocadillos especiales se agrupan con los calientes; cervezas y vinos comparten sección. Se conserva la publicación del catálogo y los PLU de BDP. Ventas → Tickets carga por páginas, con los artículos, también al filtrar por hora. El resumen inferior coloca Total, importe y Enviar a la derecha y omite las unidades, con la misma altura aunque no haya productos. Enviar toma el ancho de 000,00 y todas las secciones del comandero mantienen sus tarjetas cuadradas, también en las cuadrículas 4×4. Se ajustan las filas y columnas para ver la sección completa; el menos tiene una zona táctil propia, separada del toque de añadir.
 
 ## 2026-12-08
 

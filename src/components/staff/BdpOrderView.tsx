@@ -229,7 +229,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     gridAutoRows:grid.rowHeight+'px',gap:grid.gap+'px',
     '--bdp-photo-height':grid.photoHeight+'px',
     '--bdp-controls-height':grid.controlsHeight+'px',
-    '--bdp-control-row-height':(grid.controlsHeight>20?(grid.controlsHeight-2)/2:grid.controlsHeight)+'px',
+    '--bdp-control-row-height':grid.controlsHeight+'px',
     '--bdp-controls-gap':grid.controlsGap+'px',
     '--bdp-info-height':grid.infoHeight+'px',
     '--bdp-name-size':grid.nameSize+'px',
@@ -515,10 +515,15 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
                   const iosDirectRemove=iosHaptic&&!locked&&!unavailable&&quantity>0&&!(Number(p.medio_price)>0)
                   const addOne=()=>selectPortion(p,1)
                   const removeOne=()=>selectPortion(p,-1)
+                  const addTarget=<>
+                    <button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={addOne} data-design-exception="native-business-button:la tarjeta sin unidades o la foto permite añadir"/>
+                    {iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.iosCardHaptic}/>}
+                  </>
                   return <div key={p.id} className={styles.saleCard} data-bdp-product-id={p.id} data-bdp-pulse={feedback?String(feedback.phase):undefined}>
-                    {<><button type="button" className={styles.productTap} disabled={locked||unavailable} aria-label={'Añadir '+displayName(p)} onClick={addOne} data-design-exception="native-business-button:la ficha completa permite añadir unidades"/>{iosDirectAdd&&<IosAddHaptic onAdd={addOne} overlayClass={styles.iosCardHaptic}/>}</>}
+                    {quantity===0&&addTarget}
                     <div className={styles.photo} data-has-quantity={quantity>0}>
                       <div className={styles.imageFrame}>
+                        {quantity>0&&addTarget}
                         <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
