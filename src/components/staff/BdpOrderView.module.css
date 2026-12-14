@@ -271,16 +271,24 @@
   max-width: 42rem;
   margin: 0 auto 6px;
   z-index: 10;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   min-width: 0;
-  gap: 1px;
+  column-gap: var(--espacio-2);
   padding: 0 8px 2px;
   border: 1px solid var(--color-marca);
   border-radius: var(--radio-superficie);
   background: #fff7d6;
   box-shadow: var(--elevacion-modal);
   color: var(--color-texto);
+}
+/* Prices remain to the left of the compact Total / amount / action column. */
+.orderPanel[data-has-products='true'] {
+  grid-template-columns: minmax(0, 1fr) clamp(4.5rem, 27%, 7rem);
+}
+.orderPanel[data-has-products='false'] .orderLines {
+  height: auto;
 }
 .orderHeading {
   box-sizing: border-box;
@@ -362,7 +370,6 @@ button.orderHeading:focus-visible {
 }
 .orderLines {
   box-sizing: border-box;
-  flex: 0 0 42px;
   height: 42px;
   min-height: 0;
   display: flex;
@@ -381,7 +388,7 @@ button.orderHeading:focus-visible {
 .orderLine {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 52px 58px;
+  grid-template-columns: minmax(0, 1fr) clamp(2.5rem, 23%, 3.25rem) clamp(2.65rem, 25%, 3.625rem);
   align-items: center;
   gap: 5px;
   flex: 0 0 auto;
@@ -395,10 +402,6 @@ button.orderHeading:focus-visible {
   flex: 0 0 14px;
   height: 14px;
   overflow: hidden;
-}
-.orderLineQuantity {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 .orderLineName {
   font-size: 11px;
@@ -421,10 +424,8 @@ button.orderHeading:focus-visible {
 .orderLinePrice {
   color: var(--color-texto-fuerte);
 }
-.orderUnitPrice { grid-column: 3; }
-.orderLinePrice { grid-column: 4; }
-.orderLine:not(:has(.orderUnitPrice)) { grid-template-columns: 22px minmax(0, 1fr) 58px; }
-.orderLine:not(:has(.orderUnitPrice)) .orderLinePrice { grid-column: 3; }
+.orderUnitPrice { grid-column: 2; }
+.orderLinePrice { grid-column: 3; }
 .orderUnitPrice,
 .orderLinePrice {
   text-align: right;
@@ -442,43 +443,38 @@ button.orderHeading:focus-visible {
 }
 .orderSummary {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-block: 0;
-  border-top: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  min-width: 0;
+  text-align: right;
 }
-/* Local compact footer action: preserve the shared Button states and behavior. */
-.orderSummary > :global([data-component='Button']) {
-  flex-shrink: 0;
-  height: 28px;
-  min-height: 28px;
-  max-height: 28px;
-  padding-block: 0;
-  font-size: 11px;
-}
-.orderSummary > :global([data-component='Button'])::before {
-  top: 50%;
-  bottom: auto;
-  height: calc(1em + 4px);
-  transform: translateY(-50%);
+.orderTotalLabel {
+  color: var(--color-marca);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 12px;
 }
 .orderTotal {
-  display: flex;
-  min-width: 0;
-  flex-wrap: nowrap;
-  white-space: nowrap;
-  align-items: baseline;
-  gap: 4px 8px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.orderTotal > span {
-  color: var(--color-marca);
-}
-.orderTotal > strong {
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
   white-space: nowrap;
+}
+/* Compact action keeps the existing click handler and the shared Button surface. */
+.orderSummary > :global([data-component='Button']) {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  min-height: 26px;
+  max-height: 26px;
+  padding-block: 0;
+  font-size: 10px;
+  line-height: 10px;
+  white-space: normal;
+}
+.orderSummary > :global([data-component='Button'])::before {
+  height: 22px;
 }
 @media (prefers-reduced-motion: reduce) {
   .orderChevron { transition: none; }
@@ -749,7 +745,6 @@ button.orderHeading:focus-visible {
 /* Only the compact preview remains below; the account is a single continuous surface. */
 .orderPanel[data-expandable='true'][data-expanded='false'],
 .orderPanel[data-expandable='true'] .orderTotal { touch-action: manipulation; }
-.orderSummary { min-height: 28px; }
 .manageLine[data-order-state='draft'] .manageProduct strong {
   color: #86efac;
 }

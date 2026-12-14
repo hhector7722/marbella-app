@@ -534,12 +534,11 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
               {catalogError&&<div className="flex items-center justify-center gap-2 py-2 text-xs text-rose-200" role="alert"><span>No se pudo actualizar el catálogo.</span><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>}
           </div>}
         </div>
-        <footer className={styles.orderPanel} data-expanded={false} data-expandable={tableNumber>0} aria-label="Abrir cuenta de la mesa" aria-haspopup="dialog" tabIndex={0} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setAccountOpen(true)}}} onClick={onOrderClick}>
+        <footer className={styles.orderPanel} data-has-products={lineCount>0} data-expanded={false} data-expandable={tableNumber>0} aria-label="Abrir cuenta de la mesa" aria-haspopup="dialog" tabIndex={0} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setAccountOpen(true)}}} onClick={onOrderClick}>
           <ul className={styles.orderLines} aria-label="Productos de la comanda">
             {items.slice(0,orderPreviewCount).map(line=>{
               const {price,name,portion}=draftDescription(line)
               return <li key={lineKey(line)} className={styles.orderLine} data-order-state="draft">
-                <span className={styles.orderLineQuantity}>{line.quantity}×</span>
                 <span className={styles.orderLineName} title={name+portion}><span className={styles.orderProductName}>{name}</span><span className={styles.orderPortion}>{portion}</span></span>
                 {line.quantity>1&&<span className={styles.orderUnitPrice}>{Number.isFinite(price)&&price>0?money(price):'—'}</span>}
                 <span className={styles.orderLinePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
@@ -547,7 +546,6 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
             })}
             {registered.slice(0,Math.max(0,orderPreviewCount-items.length)).map(line=>(
               <li key={'bdp-'+line.id} className={styles.orderLine}>
-                <span className={styles.orderLineQuantity}>{line.quantity}×</span>
                 <span className={styles.orderLineName} title={bdpAccountDisplayName(line.plu,line.name)}>{bdpAccountDisplayName(line.plu,line.name)}</span>
                 {line.quantity>1&&<span className={styles.orderUnitPrice}>{money(line.total/line.quantity)}</span>}
                 <span className={styles.orderLinePrice}>{money(line.total)}</span>
@@ -555,10 +553,11 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
             ))}
             {lineCount===0&&<li className={styles.orderEmpty}>{accountBusy||accountRefreshing?'Consultando BDP…':account?'Sin productos':'—'}</li>}
           </ul>
-          <div className={styles.orderSummary}>
-            <div className={styles.orderTotal}>{lineCount>0&&<><span>{units+registered.reduce((sum,line)=>sum+line.quantity,0)} uds.</span><strong>{money(total+(account?.total??0))}</strong></>}</div>
+          {lineCount>0&&<div className={styles.orderSummary}>
+            <span className={styles.orderTotalLabel}>Total</span>
+            <strong className={styles.orderTotal}>{money(total+(account?.total??0))}</strong>
             {sendAction('bdp-order-send')}
-          </div>
+          </div>}
         </footer>
       </div>
       <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} open={accountOpen} onClose={()=>setAccountOpen(false)} refreshToken={accountRefresh} refreshPending={accountRefreshing} disabled={busy||!!requestKey} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={operationAllowed&&!requestKey&&!busy&&!accountRefreshing&&!!status?.manageReady} cancelLinePilotReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelLinePilotReady && tableNumber===11} extendedReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.tableOpsReady} cancelProductReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelProductReady} agentBusy={!!status?.active} products={byId} onInspection={setAccount} onBusyChange={setAccountBusy} draftRows={pendingRows} expandedLine={expandedLine} setExpandedLine={setExpandedLine} draftCount={items.length} draftTotal={total} draftStatus={<>{error&&<p role="alert" className={styles.manageError}>{error}</p>}{current?.result?.detail&&<p role="status">{current.result.detail}</p>}</>} draftNote={generalNote} onClearDraft={clearDraft} draftAllowed={operationAllowed&&!locked} onCancellationChange={setAccountCancelPending} draftActions={<button type="button" disabled={locked} className={styles.headerComment} data-design-exception="native-business-button:mismo estilo que comentario de fila BDP" title="Comentario general" aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><span>Comentario</span></button>} sendAction={sendAction('bdp-account-send')}/>
