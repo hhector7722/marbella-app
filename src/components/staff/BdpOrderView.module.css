@@ -66,6 +66,9 @@
   object-fit: contain;
   object-position: center;
 }
+.imageInner[data-compact-photo] img {
+  scale: 0.74;
+}
 .controls {
   position: relative;
   flex: 0 0 var(--bdp-controls-height);

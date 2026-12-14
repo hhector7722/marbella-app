@@ -48,6 +48,9 @@ function IosAddHaptic({onAdd,overlayClass}:{onAdd:()=>void;overlayClass?:string}
     onChange={()=>{const moved=gesture.current?.moved;gesture.current=null;if(!moved)onAdd()}}/>
 }
 
+// Visual overrides for the BDP order tiles only; Carta keeps its original photos.
+const BDP_COMPACT_PHOTO_IDS = new Set([7, 9, 216])
+
 export function BdpOrderView({tableNumber,customerName,habitualClientCode,storageScope,onBack,catalog,catalogLoading,catalogError,onRetryCatalog}:{tableNumber:number;customerName?:string;habitualClientCode?:number;storageScope:string|null;onBack:()=>void;catalog:MobileCatalog|null;catalogLoading:boolean;catalogError:string;onRetryCatalog:()=>void}){
   const storageKey='marbella-bdp-order-'+(storageScope?storageScope+'-':'')+tableNumber
   const products=catalog?.products??[]
@@ -525,7 +528,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
                     <div className={styles.photo} data-has-quantity={quantity>0}>
                       <div className={styles.imageFrame}>
                         {quantity>0&&addTarget}
-                        <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`}>
+                        <div className={`${styles.imageInner} ${isCartaDrinksSection(p.category_parent_name)||drinkIds.has(p.id)?styles.drinkImage:''}`} data-compact-photo={BDP_COMPACT_PHOTO_IDS.has(p.id)||undefined}>
                           {p.photo_url&&<CartaMenuProductPhoto src={p.photo_url} alt="" scale={p.carta_photo_scale} articuloId={p.id} squareLayout/>}
                         </div>
 
