@@ -21,7 +21,8 @@ async function main(){
   const catalog=(await q('SELECT Codigo AS plu,Descripcion AS name,PVP1 AS price,Descripcion_Proporcion_1 AS whole,Descripcion_Proporcion_2 AS half,PVP1_Proporcion_2 AS halfPrice,Es_Activar_Proporcion_2 AS halfEnabled,CodigoAsocMenu AS menu,CodigoAsocPack AS packCode,CodigoAsocFastFood AS fastfoodCode,Impresora_Aux AS printRoute FROM dbo.Articulos WHERE Codigo>0')).recordset
   const packs=(await q('SELECT L.Linea_Comanda AS parent,L.Linea AS line,L.PLU AS plu,L.Descripcion AS name,L.Unidades AS qty,L.Grupo AS groupIndex,L.Precio AS price,L.Suplemento AS supplement,L.SumarPrecio AS addPrice,L.Uds_Impre_Cocina AS printed FROM dbo.Comandas_Packs L'+join+' ORDER BY 1,2')).recordset
   const packOptions=(await q('SELECT Codigo AS packCode,Indice_Grupo AS groupIndex,Codigo_Articulo AS plu,Aplicar_Precio AS addPrice FROM dbo.DefinicionPacks_Lineas WHERE Codigo_Articulo>0')).recordset
-  console.log(JSON.stringify({mesa,headers,lines,notes,extras,menus,packs,packOptions,catalog}))
+  const paymentCount=Number((await q('SELECT COUNT(*) AS n FROM dbo.Comandas_Pagos L'+join)).recordset[0].n)
+  console.log(JSON.stringify({mesa,headers,lines,notes,extras,menus,packs,packOptions,catalog,paymentCount}))
  }finally{await pool.close()}
 }
 main().catch(e=>{console.error('NATIVE_SNAPSHOT_FAILED',e.message);process.exitCode=1})
