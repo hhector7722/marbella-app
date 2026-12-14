@@ -47,8 +47,8 @@ export const payrollFixture = {
     { id: 'usr_hidden', first_name: 'Trabajador', last_name: 'Antiguo', visible_in_plantilla: false, staffing_mode: 'regular' },
   ],
   cash_closings: [
-    { closing_date: '2026-07-15', net_sales: 1200 },
-    { closing_date: '2026-07-15', net_sales: 300 },
+    { closing_date: '2026-07-15', net_sales: 1200, closed_at: '2026-07-15T20:00:00Z' },
+    { closing_date: '2026-07-15', net_sales: 1500, closed_at: '2026-07-15T21:00:00Z' },
   ],
   weekly_snapshots: [],
   weekly_snapshot_days: [],

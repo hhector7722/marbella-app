@@ -12,6 +12,7 @@ import type { LaborCostDayDTO, WorkerLaborCostDTO } from './labor-cost-dtos.ts';
 import { filterVisiblePlantillaEmployees, PLANTILLA_EMPLOYEE_SELECT } from '../staff/plantilla-employees.ts';
 import { loadOperationalMonth } from './labor-operational-cost.ts';
 import { resolveLaborPayrollSource } from './labor-payroll-source.ts';
+import { loadLatestLaborNetByDay } from './latest-labor-closings.ts';
 
 const LABOR_PROFILE_SELECT = `${PLANTILLA_EMPLOYEE_SELECT}, staffing_mode` as const;
 
@@ -34,13 +35,11 @@ export class LaborCostDayReadModelProjector {
     const periodYm = day.slice(0, 7);
     const includeAll = options?.includeAllContracted ?? false;
     const workerFilter = options?.userId ?? null;
-    const [payroll, salesResult, profilesResult] = await Promise.all([
+    const [payroll, salesByDate, profilesResult] = await Promise.all([
       resolveLaborPayrollSource(this.supabase, this.payrollRepo, periodYm, options?.todayYmd),
-      this.supabase.from('cash_closings')
-        .select('net_sales').eq('closing_date', day),
+      loadLatestLaborNetByDay(this.supabase, day, day),
       this.supabase.from('profiles').select(LABOR_PROFILE_SELECT),
     ]);
-    if (salesResult.error) throw new Error('cash_closings: ' + salesResult.error.message);
     if (profilesResult.error) throw new Error('profiles: ' + profilesResult.error.message);
 
     const summary = payroll.officialSummary;
@@ -54,8 +53,7 @@ export class LaborCostDayReadModelProjector {
       isPayrollPending, workerFilter,
     );
     const current = operational[day]!;
-    const netSales = Money.from((salesResult.data ?? [])
-      .reduce((sum, row) => sum + Number(row.net_sales ?? 0), 0));
+    const netSales = Money.from(salesByDate.get(day) ?? 0);
     const visible = filterVisiblePlantillaEmployees(profilesResult.data ?? []);
     const paidIds = new Set(activeFacts.map(fact => fact.user_id));
     const profiles = [

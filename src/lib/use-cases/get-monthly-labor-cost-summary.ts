@@ -69,6 +69,8 @@ export class GetMonthlyLaborCostSummaryUseCase {
     userId?: string | null;
     /** Fecha inyectable en pruebas; normalmente se usa el reloj de Madrid. */
     todayYmd?: string;
+    /** Optional reporting cutoff; null means no closed reporting period. */
+    accountingThroughDate?: string | null;
   }): Promise<MonthlyLaborCostSummaryDTO> {
     const startDate = input.startDate.slice(0, 10);
     const endDate = input.endDate.slice(0, 10);
@@ -119,6 +121,8 @@ export class GetMonthlyLaborCostSummaryUseCase {
           operationalMissingWorkers: cell.operationalMissingWorkers ?? 0,
           hasActivity: Boolean(cell.hasActivity),
         };
+        if (input.accountingThroughDate === null ||
+            (input.accountingThroughDate !== undefined && date > input.accountingThroughDate)) continue;
         totalFixed = totalFixed.add(Money.from(cell.accountingFixed ?? 0));
         totalOvertime = totalOvertime.add(Money.from(cell.accountingOvertime ?? 0));
         for (const row of monthDto.payrollWorkersByDate[date] ?? []) {

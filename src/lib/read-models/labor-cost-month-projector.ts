@@ -16,6 +16,7 @@ import { allocatePayrollToNaturalDays } from '../hours-engine/payroll-ordinary-d
 import { computePeriodReconciliation } from '../payroll/payroll-reconciliation-service.ts';
 import { loadOperationalMonth } from './labor-operational-cost.ts';
 import { payrollCostForPeriod, resolveLaborPayrollSource } from './labor-payroll-source.ts';
+import { loadLatestLaborNetByDay } from './latest-labor-closings.ts';
 
 const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const HECTOR_EMAIL = 'hhector7722@gmail.com';
@@ -73,20 +74,7 @@ export class LaborCostMonthReadModelProjector {
         )
       : {};
 
-    // cash_closings es la misma fuente neta usada por get_cash_closings_summary
-    // en la cabecera del dashboard. La tabla "daily_sales" no existe.
-    const { data: salesRows, error: salesError } = await this.supabase
-      .from('cash_closings')
-      .select('closing_date, net_sales')
-      .gte('closing_date', startDate)
-      .lte('closing_date', endDate);
-    if (salesError) throw new Error(`cash_closings: ${salesError.message}`);
-
-    const salesByDate = new Map<string, number>();
-    for (const row of salesRows ?? []) {
-      const day = String(row.closing_date);
-      salesByDate.set(day, (salesByDate.get(day) ?? 0) + Number(row.net_sales ?? 0));
-    }
+    const salesByDate = await loadLatestLaborNetByDay(this.supabase, startDate, endDate);
 
     const { data: profileRows, error: profileError } = await this.supabase
       .from('profiles')

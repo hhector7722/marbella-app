@@ -61,6 +61,9 @@ type MonthSummaryPayload = {
     totalFixed: number;
     totalOvertime: number;
     totalCost: number;
+    periodRatio: number | null;
+    periodCostKnown: boolean;
+    operationalPeriod: boolean;
     payrollBreakdown: { userId: string; name: string; amount: number }[];
     overtimeWeeks: {
         weekStart: string;
@@ -284,8 +287,7 @@ export default function LaborHistoryPage() {
     const todayStr = formatYmdInMadrid(new Date());
     const missingPayrollMonths = summary?.missingPayrollMonths;
     const estimatedPayrollMonths = summary?.estimatedPayrollMonths;
-    const ordinaryUnknown = (missingPayrollMonths ?? [])
-        .some(ym => !(estimatedPayrollMonths ?? []).includes(ym));
+    const ordinaryUnknown = !summary?.periodCostKnown;
     const missingPayrollMonthSet = useMemo(
         () => new Set(missingPayrollMonths ?? []),
         [missingPayrollMonths],
@@ -301,11 +303,7 @@ export default function LaborHistoryPage() {
           )
         : null;
 
-    const laborPctOfPeriod = useMemo(() => {
-        if (!summary || ordinaryUnknown || periodNetSales === null) return null;
-        if (periodNetSales <= 0) return null;
-        return (summary.totalCost / periodNetSales) * 100;
-    }, [summary, ordinaryUnknown, periodNetSales]);
+    const laborPctOfPeriod = summary?.periodRatio ?? null;
 
     useEffect(() => {
         console.log("[EFFECT] profiles fetch useEffect");
@@ -347,6 +345,11 @@ export default function LaborHistoryPage() {
                 userId: workerFilterId ?? null,
             });
 
+            if (!period) {
+                setSummary(null);
+                setPeriodNetSales(null);
+                return;
+            }
             for (const [iso, cell] of Object.entries(period.byDate)) {
                 if (iso > todayStr) continue;
                 if (!dayInPeriod(iso, periodStart, periodEnd)) continue;
@@ -368,6 +371,9 @@ export default function LaborHistoryPage() {
                 totalFixed: period.totalFixed,
                 totalOvertime: period.totalOvertime,
                 totalCost: period.totalCost,
+                periodRatio: period.periodRatio,
+                periodCostKnown: period.periodCostKnown,
+                operationalPeriod: period.operationalPeriod,
                 payrollBreakdown: period.payrollBreakdown,
                 overtimeWeeks: period.overtimeWeeks,
                 hectorMonthlyExtra: period.hectorMonthlyExtra,
@@ -377,19 +383,7 @@ export default function LaborHistoryPage() {
                 reconciliation: period.reconciliation,
             });
 
-            const effectiveSalesEnd =
-                periodEnd > todayStr ? todayStr : periodEnd.split('T')[0];
-            const { data: salesData, error: salesErr } = await supabase.rpc('get_cash_closings_summary', {
-                p_start_date: periodStart.split('T')[0],
-                p_end_date: effectiveSalesEnd,
-            });
-            if (salesErr) {
-                console.warn(salesErr);
-                setPeriodNetSales(null);
-            } else {
-                const raw = salesData as { totalNet?: number } | null;
-                setPeriodNetSales(Number(raw?.totalNet) || 0);
-            }
+            setPeriodNetSales(period.netSales);
         } catch (e) {
             console.error(e);
             toast.error('No se pudo cargar el coste laboral. ¿Permisos de gestor?');
@@ -398,7 +392,7 @@ export default function LaborHistoryPage() {
         } finally {
             setLoading(false);
         }
-    }, [supabase, periodStart, periodEnd, workerFilterId]);
+    }, [periodStart, periodEnd, workerFilterId]);
 
     useEffect(() => {
         const timer = window.setTimeout(() => { void fetchPeriodSummary(); }, 0);
@@ -603,13 +597,13 @@ export default function LaborHistoryPage() {
                         <div className="grid min-w-0 grid-cols-3 gap-1.5 sm:flex-1">
                             {([
                                 {
-                                    label: 'Nóminas',
+                                    label: summary?.operationalPeriod ? 'Ordinarias' : 'Nóminas',
                                     value: summary && !ordinaryUnknown ? formatLaborEuro(summary.totalFixed) : '—',
                                     tone: 'border-white/15 bg-[#304b70]',
                                 },
                                 {
                                     label: 'Extras',
-                                    value: summary ? formatLaborEuro(summary.totalOvertime) : '—',
+                                    value: summary && (!summary.operationalPeriod || summary.periodCostKnown) ? formatLaborEuro(summary.totalOvertime) : '—',
                                     tone: 'border-white/15 bg-[#806443]',
                                 },
                                 {
@@ -618,7 +612,7 @@ export default function LaborHistoryPage() {
                                     tone: 'border-white/15 bg-[#61577e]',
                                 },
                             ] as const).map(item => {
-                                const breakdown = item.label === 'Nóminas' ? 'payroll'
+                                const breakdown = item.label === 'Nóminas' || item.label === 'Ordinarias' ? 'payroll'
                                     : item.label === 'Extras' ? 'overtime' : null;
                                 const content = (
                                     <>
@@ -936,7 +930,7 @@ export default function LaborHistoryPage() {
                 instance="labor-summary-breakdown"
                 usageId="labor-summary-breakdown"
                 usageLabel="Desglose del resumen laboral"
-                title={summaryDetail === 'payroll' ? 'Desglose de nóminas' : 'Desglose de extras'}
+                title={summaryDetail === 'payroll' ? (summary?.operationalPeriod ? 'Desglose de horas ordinarias' : 'Desglose de nóminas') : 'Desglose de extras'}
             >
                 <div className="flex min-w-0 flex-col gap-3 px-3 py-4 text-white sm:px-5 sm:py-5">
                     {summaryDetail === 'payroll' ? (
