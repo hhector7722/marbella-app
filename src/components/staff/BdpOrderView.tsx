@@ -1,12 +1,12 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import { calculateBdpGrid } from '@/lib/staff/bdp-product-grid'
+import { calculateBdpGrid, calculateBdpFourByFour } from '@/lib/staff/bdp-product-grid'
 import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
-import { ArrowLeft, Check, LayoutGrid, Search, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, LayoutGrid, Search, Trash2, X } from 'lucide-react'
 import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
-import { visibleIds, resolveMobileChild, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, emptyBdpMarbellaChoices, bdpMarbellaSelectionCount, toggleBdpMarbellaChoice, isBdpMarbellaComplete, type BdpMarbellaChoices, type BdpMarbellaStoredChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
+import { visibleIds, resolveMobileChild, bdpOrderSections, BDP_MARBELLA_PLU, BDP_MARBELLA_SLOTS, emptyBdpMarbellaChoices, bdpMarbellaSelectionCount, toggleBdpMarbellaChoice, isBdpMarbellaComplete, type BdpMarbellaChoices, type BdpMarbellaStoredChoices, type BdpMarbellaSlot, type MobileCatalog, type MobileCatalogProduct } from '@/lib/staff/bdp-mobile-catalog'
 import { CartaMenuProductPhoto } from '@/components/carta/CartaMenuProductPhoto'
 import { isCartaDrinksSection } from '@/lib/carta-product-photo'
 import { Button } from '@/components/ui/button'
@@ -196,8 +196,9 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   const tabs=roots
   const active= tabs.find(c=>c.id===category)?.id??tabs[0]?.id??null
   // Platos se muestra como una única sección; el Plato Marbella conserva su configurador.
-  const isPlatos=roots.find(c=>c.id===active)?.name.trim().toLocaleLowerCase('es')==='platos'
-  const children=isPlatos?[]:categories.filter(c=>c.parentId===active&&!c.hidden)
+  const activeRoot=roots.find(c=>c.id===active)
+  const isPlatos=activeRoot?.name.trim().toLocaleLowerCase('es')==='platos'
+  const {children,compactId}=bdpOrderSections(categories,isPlatos?undefined:activeRoot)
   const activeChild=resolveMobileChild(children,child)
   const categoryIcon=(tab:{name:string;coverPhotoUrl?:string|null})=>(
     <span className={styles.categoryIcon} aria-hidden="true">
@@ -208,7 +209,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   const term=search.trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   const normalize=(s:string)=>s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   // Search the published menu only; unclassified/internal PLUs remain available for account reconciliation.
-  const ids=term?[...new Set(roots.flatMap(root=>visibleIds(categories,products,root.id,null)))]:active?visibleIds(categories,products,active,activeChild):[]
+  const ids=term?[...new Set(roots.flatMap(root=>visibleIds(categories,products,root.id,null)))]:activeChild?children.find(c=>c.id===activeChild)?.products??[]:active?visibleIds(categories,products,active,null):[]
   const filtered=ids.flatMap(id=>{
     const p=byId.get(id)
     if(!p||isBdpHalfExtra(id)||plateConfig?.componentIds.includes(id))return []
@@ -216,7 +217,11 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     return !term||normalize(name).includes(term)||normalize(p.nombre).includes(term)||String(p.id)===term?[p]:[]
   })
   useEffect(()=>{productViewport.current?.scrollTo({top:0,behavior:'auto'})},[active,activeChild,term])
-  const grid=calculateBdpGrid(filtered.length,viewport.width||360,Math.max(1,viewport.height||540),false)
+  const gridWidth=Math.max(1,(viewport.width||360)-10)
+  const gridHeight=Math.max(1,(viewport.height||540)-13)
+  const grid=!term&&activeChild&&activeChild===compactId
+    ?calculateBdpFourByFour(filtered.length,gridWidth,gridHeight)
+    :calculateBdpGrid(filtered.length,gridWidth,gridHeight,false)
   const gridStyle:CSSProperties={
     gridTemplateColumns:'repeat('+grid.columns+',minmax(0,1fr))',
     gridAutoRows:grid.rowHeight+'px',gap:grid.gap+'px',
@@ -451,10 +456,10 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   return(
     <div className="carta-shared-scene flex h-full min-h-0 flex-1 flex-col overflow-hidden text-white" style={{background:'transparent'}}>
       <div className={`${styles.orderHost} flex h-full min-h-0 w-full flex-col gap-1.5`} inert={portionPicker!==null}>
-        <header className="relative z-40 grid w-full shrink-0 grid-cols-[minmax(68px,1fr)_minmax(0,2fr)_minmax(68px,1fr)] items-center gap-1">
+        <header className="relative z-40 grid w-full shrink-0 grid-cols-[fit-content(45%)_minmax(0,1fr)_max-content] items-center gap-1">
           <div className="flex min-w-0 items-center justify-start">
             <button type="button" onClick={goBack} className="flex h-11 w-8 shrink-0 items-center justify-center text-white" aria-label="Volver"><ArrowLeft size={22}/></button>
-            <h1 className="min-w-0 whitespace-nowrap text-xs font-semibold text-white" title={customerName}>M {tableNumber}{customerName ? ' · ' + customerName.split(/\s+/)[0] : ''}</h1>
+            <h1 className="min-w-0 truncate text-xs font-semibold text-white" title={customerName}>M {tableNumber}{customerName?.trim() ? ' · ' + customerName.trim().split(/\s+/)[0] : ''}</h1>
           </div>
           <div className="flex min-w-0 items-center justify-center">
             <div className="flex h-[var(--espacio-8)] w-full min-w-0 items-center gap-2 rounded-full border border-white/15 bg-[var(--buscador-global-fondo)] px-3 text-white/60 focus-within:ring-1 focus-within:ring-white/50">
@@ -465,7 +470,10 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
             </div>
           </div>
           <div className="flex min-w-0 items-center justify-end gap-1.5 text-right text-[10px] font-semibold leading-tight text-white/75">
-            {status?.ready&&<><span>TPV1</span><span aria-label="TPV1 conectado" className="flex size-4 shrink-0 items-center justify-center rounded-full bg-[var(--color-positivo)] text-white"><Check size={11} strokeWidth={3}/></span></>}
+            <span>Conexión</span>
+            <span role="img" aria-label={status?.ready?'Conectado':'Sin conexión'} className={'flex size-4 shrink-0 items-center justify-center rounded-full text-white '+(status?.ready?'bg-[var(--color-positivo)]':'bg-[var(--color-critico)]')}>
+              {status?.ready?<Check size={11} strokeWidth={3} aria-hidden/>:<X size={11} strokeWidth={3} aria-hidden/>}
+            </span>
           </div>
         </header>
         {status?.operationAllowed===false&&<p role="status" className="shrink-0 text-center text-xs text-white/75">Modo consulta · {status.operationMessage}</p>}

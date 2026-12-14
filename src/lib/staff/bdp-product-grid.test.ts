@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {calculateBdpGrid} from './bdp-product-grid.ts'
+import {calculateBdpGrid,calculateBdpFourByFour} from './bdp-product-grid.ts'
 
 test('pocas referencias tienen cards mayores y caben sin scroll',()=>{
   const small=calculateBdpGrid(6,369,550)
@@ -56,4 +56,15 @@ test('el selector tiene un espacio independiente incluso cuando es necesario hac
   assert.ok(g.visibleCount>0&&g.visibleCount<19)
   assert.ok(g.photoHeight>=58)
   assert.equal(g.rowHeight,g.photoHeight+g.controlsHeight+g.controlsGap+g.infoHeight)
+})
+
+test('vista 4×4: las dieciséis bebidas caben, también en móvil',()=>{
+  for(const [w,h] of [[310,290],[350,370],[640,580]]){
+    const g=calculateBdpFourByFour(16,w,h)
+    assert.equal(g.columns,4)
+    assert.equal(g.visibleCount,16)
+    assert.ok(4*g.rowHeight+3*g.gap<=h)
+    assert.ok(g.photoHeight>=12)
+  }
+  assert.equal(calculateBdpFourByFour(17,350,380).visibleCount,16)
 })

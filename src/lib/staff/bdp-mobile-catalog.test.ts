@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {validateMobileCategories,visibleIds,unassignedIds,searchableIds,resolveMobileChild,emptyBdpMarbellaChoices,toggleBdpMarbellaChoice,isBdpMarbellaComplete,UNASSIGNED,type MobileCategory,type MobileCatalogProduct} from './bdp-mobile-catalog.ts'
+import {bdpOrderSections,validateMobileCategories,visibleIds,unassignedIds,searchableIds,resolveMobileChild,emptyBdpMarbellaChoices,toggleBdpMarbellaChoice,isBdpMarbellaComplete,UNASSIGNED,type MobileCategory,type MobileCatalogProduct} from './bdp-mobile-catalog.ts'
 const a='10000000-0000-4000-8000-000000000001',b='10000000-0000-4000-8000-000000000002',c='10000000-0000-4000-8000-000000000003'
 const products:MobileCatalogProduct[]=[1,2,3,4,5].map(id=>({id,nombre:'PLU '+id,precio_base:id,departamento_id:1}))
 const cats:MobileCategory[]=[
@@ -59,4 +59,28 @@ test('Plato Marbella exige una guarnición y dos entrantes o un entrante y un pr
  assert.deepEqual(choice.principal,[5])
  assert.equal(isBdpMarbellaComplete({...choice,guarnicion:[99]},config),false)
  assert.equal(isBdpMarbellaComplete({entrante:[],principal:[4,5],guarnicion:[7]},config),false)
+})
+
+const cooked=(id:string,parentId:string|null,name:string,products:number[],hidden=false):MobileCategory=>({id,parentId,name,products,hidden,sourceId:null})
+test('conserva los PLU y orden del catálogo al unir especiales con calientes',()=>{
+  const root=cooked('sandwich',null,'Bocadillos',[])
+  const children=[
+    cooked('hot','sandwich','Bocadillos - Calientes',[79,84]),
+    cooked('cold','sandwich','Bocadillos - Fríos',[102]),
+    cooked('special','sandwich','Bocadillos - Especiales',[85,84]),
+    cooked('hidden','sandwich','Especiales',[99],true),
+  ]
+  const grouped=bdpOrderSections([root,...children],root)
+  assert.deepEqual(grouped.children.map(c=>c.products),[[79,84,85],[102]])
+  assert.equal(grouped.compactId,'hot')
+  assert.deepEqual(children[0].products,[79,84])
+})
+test('refrescos quedan separados y las cervezas siguen al bloque de vinos',()=>{
+  const root=cooked('drinks',null,'Bebidas',[])
+  const categories=[root,cooked('beer','drinks','Bebidas - Cervezas',[48,44]),
+    cooked('sodas','drinks','Bebidas - Refrescos',[30]),
+    cooked('wine','drinks','Bebidas - Aperitivos',[60,50])]
+  const result=bdpOrderSections(categories,root)
+  assert.equal(result.children[1].name,'Cervezas y vinos')
+  assert.deepEqual(result.children.map(c=>c.products),[[30],[60,50,48,44]])
 })

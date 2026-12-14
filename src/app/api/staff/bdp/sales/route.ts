@@ -5,6 +5,8 @@ import {resolveBdpAccess} from '@/lib/staff/bdp-access-server'
 import {bdpAccessMessage} from '@/lib/staff/bdp-access-policy'
 import {bdpSalesRequest} from '@/lib/staff/bdp-sales-request'
 import {formatYmdInMadrid} from '@/lib/madrid-date-bounds'
+type TicketHeader={numero_documento:string}
+type TicketArticle={articulo_nombre:string|null;cantidad:number|null;precio_unidad:number|null;importe_total:number|null}
 export const dynamic='force-dynamic'
 const response=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}})
 export async function POST(req:Request){
@@ -25,6 +27,22 @@ export async function POST(req:Request){
     }
     const {data,error}=await database.rpc(query.fn,query.args)
     if(error)throw error
+    if(query.fn==='get_tickets_marbella_page'||(query.fn==='get_ventas_crossfilter'&&input.args.p_include_items===true)){
+      const hydrate=(rows:TicketHeader[])=>Promise.all(rows.map(async ticket=>{
+        const lines=await database.rpc('get_ticket_lines',{p_numero_documento:ticket.numero_documento})
+        if(lines.error){
+          console.error('BDP ticket lines',lines.error.code)
+          return {...ticket,bdpItemsUnavailable:true}
+        }
+        const bdpItems=((lines.data??[]) as TicketArticle[]).map(line=>({
+          name:line.articulo_nombre||'Producto',qty:Number(line.cantidad??1),
+          price:Number(line.precio_unidad??0),total:Number(line.importe_total??0),
+        }))
+        return {...ticket,bdpItems}
+      }))
+      if(query.fn==='get_tickets_marbella_page')return response({data:await hydrate(data??[])})
+      return response({data:{...data,tickets:await hydrate(data?.tickets??[])}})
+    }
     return response({data})
   }catch(e){console.error('BDP daily sales',e);return response({error:'No se pudieron consultar las ventas del día'},503)}
 }

@@ -26,3 +26,14 @@ test('every operational action has the same shift requirement for all non-owner 
  }
  assert.equal(bdpAccessReason(true,null),null)
 })
+
+test('BDP pages at seven receipts and keeps the selected hour across pages',()=>{
+ const first=bdpSalesRequest('get_tickets_marbella_page',{},today)
+ assert.equal(first.args.p_limit,7)
+ assert.equal(first.args.p_offset,0)
+ const next=bdpSalesRequest('get_ventas_crossfilter',{p_hour:19,p_offset:7,p_limit:200,p_include_items:true},today)
+ assert.equal(next.args.p_hour,19)
+ assert.equal(next.args.p_offset,7)
+ assert.equal(next.args.p_limit,7)
+ assert.equal('p_include_items' in next.args,false)
+})

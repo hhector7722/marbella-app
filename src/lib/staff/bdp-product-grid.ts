@@ -46,3 +46,16 @@ export function calculateBdpGrid(count:number,width:number,height:number,hasDual
   }
   return best??{columns:1,gap:8,rowHeight:hasDual?148:126,photoHeight:68,controlsHeight:hasDual?42:20,controlsGap:2,infoHeight:36,nameSize:11,priceSize:11,dualPriceSize:11,nameLines:2,visibleCount:0,fits:false}
 }
+
+/** Four rows in the product viewport, keeping the controls and name inside each tile. */
+export function calculateBdpFourByFour(count:number,width:number,height:number):BdpGridLayout {
+  const columns=4,gap=5,controlsGap=2,controlsHeight=18,nameLines=2
+  const cellWidth=(width-(columns-1)*gap)/columns
+  const nameSize=clamp(11,Math.floor(cellWidth/9),14)
+  const infoHeight=Math.ceil((nameSize-2)*1.15*nameLines)+5
+  const h=Math.max(1,Math.floor(height))
+  const rowHeight=Math.max(infoHeight+controlsHeight+controlsGap+12,Math.floor((h-3*gap)/4))
+  const photoHeight=rowHeight-infoHeight-controlsHeight-controlsGap
+  const visibleCount=Math.min(count,Math.floor((h+gap)/(rowHeight+gap))*columns)
+  return {columns,gap,rowHeight,photoHeight,controlsHeight,controlsGap,infoHeight,nameSize,priceSize:10,dualPriceSize:10,nameLines,visibleCount,fits:visibleCount>=count}
+}

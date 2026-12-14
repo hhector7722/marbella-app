@@ -81,10 +81,12 @@ async function catalog(database:ReturnType<typeof db>,profile?:CustomerPricing) 
   const products=articles.map(p=>{
     const canonical=bdpExtraWholePlu(p.id)
     const row=byPlu.get(canonical)??byPlu.get(p.id)
+    // Same product photo as Bacon queso, without changing the identity of Bacon amb tomàquet.
+    const photoRow=p.id===84?byPlu.get(79):row
     const halfPlu=BDP_EXTRA_HALF_PLU[p.id]
     const halfArticle=halfPlu?articlesById.get(halfPlu):undefined
     const name=row?.carta_nombre_es?.trim()||row?.carta_nombre||articlesById.get(canonical)?.nombre||p.nombre
-    return {...p,precio_base:profile?(customerArticlePrice(profile.prices,profile.tier,p.id)??0):nativeBasePrice(p.id,Number(p.precio_base)),display_name:isBdpHalfExtra(p.id)?name+' · Medio':name,photo_url:row?.photo_url??null,carta_photo_scale:row?.carta_photo_scale??null,
+    return {...p,precio_base:profile?(customerArticlePrice(profile.prices,profile.tier,p.id)??0):nativeBasePrice(p.id,Number(p.precio_base)),display_name:isBdpHalfExtra(p.id)?name+' · Medio':name,photo_url:photoRow?.photo_url??row?.photo_url??null,carta_photo_scale:photoRow?.carta_photo_scale??row?.carta_photo_scale??null,
       category_parent_name:row?.category_parent_name??null,sort_order:row?.sort_order??null,
       medio_price:profile?(halfArticle?customerArticlePrice(profile.prices,profile.tier,halfArticle.id):BDP_NATIVE_PORTIONS[p.id]?customerArticlePrice(profile.prices,profile.tier,p.id,true):null):halfArticle?nativeBasePrice(halfArticle.id,Number(halfArticle.precio_base)):(BDP_NATIVE_PORTIONS[p.id]?.halfPrice??null),commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
   })

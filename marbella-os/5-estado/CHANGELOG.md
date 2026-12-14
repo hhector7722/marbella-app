@@ -13,6 +13,10 @@ supersede: PROJECT_STATUS.md (función de historial)
 
 # CHANGELOG
 
+## 2026-12-14
+
+- **Comandero BDP.** La cabecera distingue conexión y desconexión sin invadir el buscador. Bocadillos especiales se agrupan con los calientes; cervezas y vinos comparten sección. Se conserva la publicación del catálogo y los PLU de BDP. Ventas → Tickets carga por páginas, con los artículos, también al filtrar por hora.
+
 ## 2026-12-08
 
 - **Edición de salidas de horas extra ya guardadas.** Desde el detalle de la semana o de Movements se puede cambiar el concepto sin rehacer el pago.

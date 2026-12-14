@@ -31,7 +31,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import VentasClosingEditor from './VentasClosingEditor';
 import { Modal } from '@/components/ui/modal';
 
-type Ticket = { numero_documento: string; fecha: string; hora_cierre: string; total_documento: number; mesa: number | null };
+type Ticket = { numero_documento: string; fecha: string; hora_cierre: string; total_documento: number; mesa: number | null; bdpItems?: Item[]; bdpItemsUnavailable?: boolean };
 type Item = { name: string; qty: number; price: number; total: number };
 type RankingMetric = 'importe' | 'cantidad' | 'rentabilidad';
 const RANKING_LABEL: Record<RankingMetric, string> = {
@@ -445,7 +445,7 @@ function MobileSalesTicket({ ticket, cachedItems, bdpSales = false }: { ticket: 
                 setLoading(false);
             });
         return () => { active = false; };
-    }, [expanded, cachedItems, loaded?.key, ticket.numero_documento, supabase]);
+    }, [expanded, cachedItems, loaded?.key, ticket.numero_documento, supabase, bdpSales]);
     const inlineProducts = items.map(item => item.qty !== 1
         ? item.qty.toLocaleString('es-ES', { useGrouping: 'always', maximumFractionDigits: 2 }) + '× ' + item.name
         : item.name).join(' · ');
@@ -472,7 +472,7 @@ function MobileSalesTicket({ ticket, cachedItems, bdpSales = false }: { ticket: 
                 )}
                 <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[9px] text-white/80"
                     title={inlineProducts || 'Productos pendientes de cargar'}>
-                    {inlineProducts || (cachedItems ? 'Sin productos' : '…')}
+                    {inlineProducts || (cachedItems || loaded?.key === ticket.numero_documento ? 'Sin productos' : ticket.bdpItemsUnavailable ? 'Abre el ticket para reintentar el detalle' : '…')}
                 </span>
                 {expanded ? <ChevronUp size={12} className="shrink-0 text-white/60"/> :
                     <ChevronDown size={12} className="shrink-0 text-white/60"/>}
@@ -1502,7 +1502,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         setDayLoading(true);
         setDayError(false);
         const load = async () => {
-            if (isSingleDay) {
+            if (isSingleDay && !embeddedBdpSales) {
                 // A single trading day is small enough to fetch fully; keep the UI
                 // and product-line queries limited to seven visible tickets at a time.
                 const all: Ticket[] = [];
@@ -1542,7 +1542,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         };
         void load();
         return () => { active = false; };
-    }, [supabase, period.start, period.end, periodKey, page, isSingleDay, initializing]);
+    }, [salesRpc, period.start, period.end, periodKey, page, isSingleDay, initializing, embeddedBdpSales]);
 
 
     // Cross-filtering is performed against all receipts in the selected scope,
@@ -1561,9 +1561,10 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                 p_end_date: crossScopeEnd,
                 p_hour: crossSelection.kind === 'hour' ? crossSelection.hour : null,
                 p_product_id: crossSelection.kind === 'product' ? crossSelection.productId : null,
-                p_payment: crossSelection.kind === 'payment' ? crossSelection.payment : null
+                p_payment: crossSelection.kind === 'payment' ? crossSelection.payment : null,
+                ...(embeddedBdpSales ? {p_include_items: true} : {}),
             };
-            const limit = crossScopeStart === crossScopeEnd ? 200 : PAGE_SIZE;
+            const limit = !embeddedBdpSales && crossScopeStart === crossScopeEnd ? 200 : PAGE_SIZE;
             let offset = crossPage;
             let result: CrossResponse | null = null;
             const rows: Ticket[] = [];
@@ -1579,7 +1580,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                 }
                 result = data as CrossResponse;
                 rows.push(...(result.tickets ?? []));
-                if (crossScopeStart !== crossScopeEnd || !result.hasMore) break;
+                if (embeddedBdpSales || crossScopeStart !== crossScopeEnd || !result.hasMore) break;
                 offset += limit;
             } while (alive);
             if (!alive || !result) return;
@@ -1591,7 +1592,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         };
         void load();
         return () => { alive = false; };
-    }, [supabase, crossSelection, crossScopeStart, crossScopeEnd, crossPage, initializing]);
+    }, [salesRpc, crossSelection, crossScopeStart, crossScopeEnd, crossPage, initializing, embeddedBdpSales]);
 
     // Any click outside a selector clears only the crossfilter, preserving
     // the existing day/week/month time filter and ticket pagination.
@@ -1628,8 +1629,9 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         };
     }, [crossSelection]);
 
-    // Obtener los nombres y cantidades de las líneas por lotes, no con una consulta por ticket.
+    // BDP ya devuelve las líneas con su página; el informe general conserva su consulta agrupada.
     useEffect(() => {
+        if (embeddedBdpSales) return;
         let active = true;
         const missing = visibleTickets.filter(t => !Object.prototype.hasOwnProperty.call(linesByTicket, t.numero_documento));
         if (!missing.length) return;
@@ -1638,15 +1640,6 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
             const grouped: Record<string, Item[]> = {};
             for (let i = 0; i < missing.length && active; i += 35) {
                 const ids = missing.slice(i, i + 35).map(t => t.numero_documento);
-                if (embeddedBdpSales) {
-                    for (const doc of ids) {
-                        const result = await salesRpc('get_ticket_lines', { p_numero_documento: doc });
-                        if (!active) return;
-                        if (result.error) { setDayError(true); setLinesLoading(false); return; }
-                        grouped[doc] = (result.data ?? []).map((l: { articulo_nombre: string; cantidad: number; precio_unidad: number; importe_total: number }) => ({name:l.articulo_nombre,qty:Number(l.cantidad),price:Number(l.precio_unidad),total:Number(l.importe_total)}));
-                    }
-                    continue;
-                }
                 const { data, error } = await supabase.from('ticket_lines_marbella')
                     .select('numero_documento,nombre,articulo_id,unidades,precio_unidad,importe_total,linea')
                     .in('numero_documento', ids).order('linea', { ascending: true }).limit(2000);
@@ -1689,12 +1682,12 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
             }
         })();
         return () => { active = false; };
-    }, [supabase, visibleTickets]);
+    }, [supabase, visibleTickets, embeddedBdpSales, salesRpc]);
 
     // Only the first seven tickets are fetched automatically; additional batches need a user click.
     const canLoadMore = crossSelection
-        ? crossScopeStart !== crossScopeEnd && !crossLoading && !crossError && (crossResult?.hasMore ?? false)
-        : !isSingleDay && loadedPeriod === periodKey && !dayLoading && hasMore;
+        ? (embeddedBdpSales || crossScopeStart !== crossScopeEnd) && !crossLoading && !crossError && (crossResult?.hasMore ?? false)
+        : (embeddedBdpSales || !isSingleDay) && loadedPeriod === periodKey && !dayLoading && hasMore;
     useEffect(() => {
         if (initializing) return;
         let active = true;
@@ -2139,7 +2132,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         <div className="custom-scrollbar max-h-[390px] space-y-1 overflow-y-auto">
                             {(previewMode ? mobileTicketRows : visibleTickets).map((ticket, index) => (
                                 <MobileSalesTicket key={ticket.numero_documento || index} ticket={ticket}
-                                    cachedItems={linesByTicket[ticket.numero_documento]} bdpSales={embeddedBdpSales}/>
+                                    cachedItems={ticket.bdpItems ?? linesByTicket[ticket.numero_documento]} bdpSales={embeddedBdpSales}/>
                             ))}
                             {!(previewMode ? mobileTicketRows : visibleTickets).length && !dayLoading && !crossLoading &&
                                 <p className="py-6 text-center text-xs text-white/55">No hay facturas para este periodo.</p>}
@@ -2422,7 +2415,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                             <>
                         <div className="custom-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-1">
                             {visibleTickets.map((ticket, i) => (
-                                <SalesTicket key={ticket.numero_documento || i} ticket={ticket} items={linesByTicket[ticket.numero_documento] ?? EMPTY_ITEMS}
+                                <SalesTicket key={ticket.numero_documento || i} ticket={ticket} items={ticket.bdpItems ?? linesByTicket[ticket.numero_documento] ?? EMPTY_ITEMS}
                                     expanded={expandedTicket === ticket.numero_documento}
                                     onToggle={() => setExpandedTicket(current => current === ticket.numero_documento ? null : ticket.numero_documento)}
                                     loadingItems={linesLoading && !Object.prototype.hasOwnProperty.call(linesByTicket, ticket.numero_documento)} />
