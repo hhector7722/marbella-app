@@ -122,3 +122,5 @@ export const requiresNativeDraft=(draft:NativeDraft)=>!!draft.generalNote||draft
 
 // Direct native supplements/portions are verified separately from notes and packs.
 export const supportsDirectSupplementDraft=(draft:NativeDraft)=>!draft.generalNote&&draft.lines.every(x=>!x.pack&&!x.notes.length)
+
+export const supportsDirectPackDraft=(draft:NativeDraft)=>!draft.generalNote&&draft.lines.some(x=>!!x.pack)&&draft.lines.every(x=>!x.notes.length&&!x.extras.length)
