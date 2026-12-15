@@ -129,7 +129,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
     else void prepare(pager)
   }
 
-  return <section className={styles.panel} aria-label="Panel de clientes de BDP">
+  return <section className={onOpenOrder ? `${styles.panel} ${styles.compactModal}` : styles.panel} aria-label="Panel de clientes de BDP">
     {message && <p className={styles.status} role="status">{message}</p>}
     {pendingKey && !busy && <Button variant="secondary" instance="bdp-clientes-consultar" onClick={async () => {
       setBusy(true)

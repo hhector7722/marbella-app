@@ -40,7 +40,7 @@ export function mapStaffTipHistoryRows(
   linesRaw: TipDistributionLineRow[] | null | undefined
 ): StaffTipHistoryEntry[] {
   return (linesRaw ?? [])
-    .map((row) => {
+    .map<StaffTipHistoryEntry | null>((row) => {
       const h = pickHistoryJoin(row.tip_distribution_history);
       if (!h) return null;
       return {

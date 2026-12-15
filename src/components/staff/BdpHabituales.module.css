@@ -130,6 +130,20 @@
 }
 
 
+/* Only the comandero modal uses the compact three-column directory. */
+.compactModal .customers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.compactModal .customer {
+  min-height: 44px;
+  padding: 5px clamp(6px, 2cqw, 12px);
+  gap: 4px;
+}
+.compactModal .customerName { line-height: 1.15; }
+.compactModal .mini { width: 17px; flex-basis: 17px; }
+
 /* Restore the original preview's 48px translucent navigation buttons. */
 .panel :is([data-instance='bdp-clientes-anterior'],[data-instance='bdp-clientes-siguiente'],[data-instance='bdp-clientes-volver'],[data-instance='bdp-clientes-sin-avisador']) {
   padding: 8px 14px;
