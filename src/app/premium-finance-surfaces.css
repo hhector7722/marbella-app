@@ -372,7 +372,7 @@
 
 /* Cuenta BDP: mismo degradado del widget Ventas de inicio, no el satinado
    de sus modales de detalle. Una sola superficie continua, sin juntas. */
-[data-component='Modal']:is([data-instance='bdp-table-management'],[data-instance='bdp-general-note'],[data-instance='bdp-line-editor'],[data-instance='bdp-extra-target'],[data-instance='bdp-clientes']) > [data-element='frame']
+[data-component='Modal']:is([data-instance='bdp-table-management'],[data-instance='bdp-general-note'],[data-instance='bdp-line-editor'],[data-instance='bdp-extra-target'],[data-instance='bdp-clientes'],[data-instance='bdp-plato-marbella']) > [data-element='frame']
   [role='dialog'] > [data-element='container'] {
   background: var(--ventas-home-main) !important;
   border: 1px solid rgb(135 193 235 / .49);
@@ -385,7 +385,7 @@
     0 2px 4px rgb(2 10 24 / .34),
     0 10px 23px rgb(1 10 26 / .27);
 }
-[data-component='Modal']:is([data-instance='bdp-table-management'],[data-instance='bdp-general-note'],[data-instance='bdp-line-editor'],[data-instance='bdp-extra-target'],[data-instance='bdp-clientes']) [data-element='container']
+[data-component='Modal']:is([data-instance='bdp-table-management'],[data-instance='bdp-general-note'],[data-instance='bdp-line-editor'],[data-instance='bdp-extra-target'],[data-instance='bdp-clientes'],[data-instance='bdp-plato-marbella']) [data-element='container']
   > :is([data-element='header'], [data-element='body'], [data-element='footer']) {
   background: transparent !important;
   border: 0 !important;

@@ -579,7 +579,8 @@ button.orderHeading:focus-visible {
   overflow: hidden;
 }
 .plateOptionImage img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.plateOptionName { display: block; max-width: 100%; }
+.plateOptionName { display: block; max-width: 100%; text-transform: lowercase; }
+.plateOptionName::first-letter { text-transform: uppercase; }
 .plateOption[aria-pressed='true'] .plateOptionImage { outline: 2px solid #38a968; outline-offset: -2px; }
 .plateSelected { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #22824d; color: #fff; }
 .plateNotice { font-size:10px; color:#855a10; margin:0; }
