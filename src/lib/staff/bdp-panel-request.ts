@@ -6,6 +6,8 @@ import { bdpCustomerTable, bdpDirectoryFresh, canPrepareDirectoryCustomer, parse
 import { readBdpClientTableObservations } from '@/lib/staff/bdp-client-panel-observations'
 import { habitualDesktopReady, habitualProductionEnabled, habitualRequestKey, parseHabitualPreparation } from '@/lib/staff/bdp-habitual-pilot'
 
+import {reportTpv2Job,tpv2Enabled,tpv2Ready} from '@/lib/staff/bdp-tpv2-panel'
+
 const fields = 'id,status,table_number,result,items'
 const reply = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -45,6 +47,12 @@ export async function readPanel(req: Request, authenticate: () => Promise<PanelA
     const key = searchParams.get('requestKey')
     if (key !== null) {
       if (!habitualRequestKey(key)) return reply({ error:'Solicitud no válida' },400)
+      if(user.terminal===2){
+        if(user.kind!=='kiosk'||!tpv2Enabled())return reply({error:'Solicitud no encontrada'},404)
+        const {data,error}=await db.from('bdp_tpv2_panel_jobs').select('status').eq('request_key',key).eq('kiosk_account_id',user.id).maybeSingle()
+        if(error)throw error
+        return data?reply({job:reportTpv2Job(data)}):reply({error:'Solicitud no encontrada'},404)
+      }
       const result = await db.from('bdp_handy_jobs').select(fields).eq('request_key',key).eq(actorColumn(user),user.id).maybeSingle()
       if (result.error) throw result.error
       const job = pilotJob(result.data as Job | null)
@@ -53,7 +61,9 @@ export async function readPanel(req: Request, authenticate: () => Promise<PanelA
     if (user.terminal === 2) {
       const {data,error} = await db.from('bdp_customer_directory').select('captured_at,clients').eq('id',true).maybeSingle()
       if (error) throw error
-      return reply({enabled:true,ready:false,capturedAt:data?.captured_at,
+      const heartbeat=user.kind==='kiosk'&&tpv2Enabled()?await db.from('bdp_tpv2_panel_state')
+        .select('enabled,ready,checked_at').eq('id',true).maybeSingle():null
+      return reply({enabled:true,ready:!!heartbeat&&!heartbeat.error&&tpv2Ready(heartbeat.data),capturedAt:data?.captured_at,
         clients:parseBdpCustomerDirectory(data?.clients)?.filter(canPrepareDirectoryCustomer) ?? null,tables:null})
     }
     const [result, directory, sala] = await Promise.all([
@@ -75,7 +85,10 @@ export async function writePanel(req: Request, authenticate: () => Promise<Panel
     const user = await authenticate()
     if (!user) return reply({error:'No autorizado'},403)
     if (!active()) return reply({error:'Piloto no habilitado', notQueued:true},503)
-    if (user.terminal !== 1) return reply({error:'TPV2 todavía no permite abrir mesas desde el Panel.',notQueued:true},503)
+    if (user.terminal === 2) {
+      if(user.kind!=='kiosk'||!tpv2Enabled())return reply({error:'TPV2 todavía no permite abrir mesas desde el Panel.',notQueued:true},503)
+      try{return await writeTpv2Panel(req,user.id)}catch{return reply({error:'No se pudo registrar la solicitud en TPV2'},503)}
+    }
     const parsed = parseHabitualPreparation(await req.json().catch(() => null))
     if (!parsed) return reply({error:'Cliente o avisador no válido'},400)
     const db = database()
@@ -119,4 +132,36 @@ export async function writePanel(req: Request, authenticate: () => Promise<Panel
   } catch {
     return reply({error:'No se pudo registrar la solicitud en TPV1'},503)
   }
+}
+
+async function writeTpv2Panel(req:Request,accountId:string){
+  const parsed=parseHabitualPreparation(await req.json().catch(()=>null))
+  if(!parsed)return reply({error:'Cliente o avisador no válido'},400)
+  const db=database()
+  const lookup=()=>db.from('bdp_tpv2_panel_jobs').select('status,client_code,pager')
+    .eq('kiosk_account_id',accountId).eq('request_key',parsed.requestKey).maybeSingle()
+  const existing=await lookup()
+  if(existing.error)throw existing.error
+  if(existing.data)return existing.data.client_code===parsed.code&&existing.data.pager===parsed.pager
+    ?reply({job:reportTpv2Job(existing.data)}):reply({error:'La solicitud ya está en uso'},409)
+  const [state,directory]=await Promise.all([
+    db.from('bdp_tpv2_panel_state').select('enabled,ready,checked_at').eq('id',true).maybeSingle(),
+    db.from('bdp_customer_directory').select('captured_at,clients').eq('id',true).maybeSingle(),
+  ])
+  if(state.error||!tpv2Ready(state.data)) return reply({error:'TPV2 no está listo',notQueued:true},503)
+  if(directory.error||!bdpDirectoryFresh(directory.data?.captured_at,Date.now()))
+    return reply({error:'El directorio BDP necesita actualizarse',notQueued:true},503)
+  const client=parseBdpCustomerDirectory(directory.data?.clients)?.find(entry=>entry.code===parsed.code&&canPrepareDirectoryCustomer(entry))
+  if(!client)return reply({error:'La ficha no está activa o no tiene mesa fija en BDP.'},409)
+  const result=await db.from('bdp_tpv2_panel_jobs').insert({
+    kiosk_account_id:accountId,request_key:parsed.requestKey,client_code:client.code,client_name:client.name,pager:parsed.pager,
+  }).select('status').single()
+  if(result.error?.code==='23505'){
+    const duplicate=await lookup()
+    if(duplicate.error)throw duplicate.error
+    return duplicate.data?.client_code===parsed.code&&duplicate.data.pager===parsed.pager
+      ?reply({job:reportTpv2Job(duplicate.data)}):reply({error:'Hay otra operación pendiente o sin verificar en TPV2',notQueued:true},409)
+  }
+  if(result.error||!result.data)throw Error('TPV2 queue insert failed')
+  return reply({job:reportTpv2Job(result.data)},202)
 }

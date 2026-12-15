@@ -3,7 +3,9 @@ param(
   [Parameter(Mandatory=$true)][ValidateRange(1,999999)][int]$CustomerCode,
   [Parameter(Mandatory=$true)][ValidateLength(1,180)][string]$CustomerName,
   [Parameter(Mandatory=$true)][ValidateRange(0,40)][int]$Pager,
-  [switch]$ByCode
+  [switch]$ByCode,
+  [switch]$Tpv2,
+  [switch]$ProbeOnly
 )
 # Interacts with BDP's native sales screen only. Never executes Mesa while
 # a table is selected, never commits an order, dispatches print or takes payment.
@@ -126,6 +128,11 @@ function Prepare {
   if($ByCode -and ($CustomerCode -gt 499 -or $Table -ne 500+$CustomerCode)){throw 'Invalid customer table'}
   $p=@(Get-Process TpvNet -ErrorAction Stop | Where-Object {$_.SessionId -eq (Get-Process -Id $PID).SessionId})
   if($p.Count -ne 1){throw 'session'}
+  if($ProbeOnly -and !$Tpv2){throw 'probe terminal'}
+  if($Tpv2 -and (!$ByCode -or $env:COMPUTERNAME -ine 'TPV2' -or
+      $env:BDP_TPV2_NATIVE_LAYOUT_VERIFIED -cne '1' -or
+      $p[0].Path -ine 'C:\Bdp-Net\NetHos\Prog\TpvNet.exe')){throw 'terminal'}
+
   $script:PosId=$p[0].Id
   $root=Sale
   $subtotal=(Box $root 626 309 191 31).Current.Name.Trim()
@@ -136,6 +143,13 @@ function Prepare {
   if((!$sameAccount -and ($currentTable -ne '' -or $currentCustomer -ne 'Cliente: 0')) -or
       $subtotal -notin @('','0,00') -or !(Empty-OrderGrid) -or
       (Box $root 502 5 313 25).Current.Name.Trim() -ne ''){throw 'Till not idle'}
+  if($ProbeOnly){
+    # Read-only: require an empty till and the expected first-page customer control.
+    if($sameAccount){throw 'Till not idle'}
+    $null=Sidebar $root 'Cliente'
+    @{ok=$true; result='tpv2-idle'} | ConvertTo-Json -Compress
+    return
+  }
   $script:stage='navigation'
   for($i=0;$i -lt 2;$i++) {
     try { $null=Sidebar (Sale) 'Cliente'; break } catch { Go-Page 'previous' }
@@ -185,7 +199,7 @@ function Prepare {
     $accepted=@()
     # BDP can show balance and pricing notices consecutively. Never acknowledge
     # a duplicate, a choice, or a dialog outside this table/customer selection.
-    for($i=0;$i -lt 3;$i++) {
+    for($i=0;!$Tpv2 -and $i -lt 3;$i++) {
       if($state.Current.Name.Trim() -notlike '*A T E N C I ? N*'){break}
       $scope=[Windows.Automation.TreeScope]::Descendants
       $condition=[Windows.Automation.Condition]::TrueCondition
@@ -233,11 +247,27 @@ function Prepare {
   if((Table-Number $root) -ne [string]$Table -or (Customer-State $root) -ne $wanted){throw 'customer not verified'}
   $script:pendingDialog=$false
   $script:stage='note'
-  Go-Page 'next'
-  Go-Page 'next'
+  function Notes-Control($pos) {
+    if(!$Tpv2){return (Sidebar $pos 'Notas')}
+    Find-Node $pos {param($c) $c.Name.Trim() -match '^Notas(?:[ .]+Comand\.?)?$' -and $c.BoundingRectangle.X -ge 825 -and $c.BoundingRectangle.Y -lt 649}
+  }
+  $notePages=0
+  if($Tpv2){
+    for($i=0;$i -le 2;$i++){
+      $root=Sale
+      if((Table-Number $root) -ne [string]$Table -or (Customer-State $root) -ne $wanted){throw 'account changed'}
+      try{$null=Notes-Control $root;break}catch{if($i -eq 2){throw 'Notes not on expected pages'}}
+      Go-Page 'next'
+      $notePages++
+    }
+  }else{
+    Go-Page 'next'
+    Go-Page 'next'
+    $notePages=2
+  }
   $root=Sale
   if((Table-Number $root) -ne [string]$Table -or (Customer-State $root) -ne $wanted){throw 'account changed'}
-  Click-Control $root (Sidebar $root 'Notas')
+  Click-Control $root (Notes-Control $root)
   $note=Front
   if($note.Current.Name.Trim() -ne 'COMENTARIOS CABECERA'){throw 'note dialog'}
   function First-Note($n) {
@@ -258,12 +288,11 @@ function Prepare {
   Click-Control $note (Confirm-Label $note 'Aceptar')
   $root=Sale
   if((Table-Number $root) -ne [string]$Table -or (Customer-State $root) -ne $wanted){throw 'account after note'}
-  Click-Control $root (Sidebar $root 'Notas')
+  Click-Control $root (Notes-Control $root)
   $note=Front
   if($note.Current.Name.Trim() -ne 'COMENTARIOS CABECERA' -or (First-Note $note).Current.Name.Trim() -ne $value){throw 'note not stored'}
   Click-Control $note (Confirm-Label $note 'Cancelar')
-  Go-Page 'previous'
-  Go-Page 'previous'
+  for($i=0;$i -lt $notePages;$i++){Go-Page 'previous'}
   $root=Sale
   if((Table-Number $root) -ne [string]$Table -or (Customer-State $root) -ne $wanted){throw 'account on return'}
   @{ok=$true; result='ready'; table=$Table; pager=$Pager; code=$CustomerCode} | ConvertTo-Json -Compress
