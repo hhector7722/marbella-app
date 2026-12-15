@@ -1,16 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronDown, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Check } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import {
-  formatLocalIsoDateLabel,
-  formatTipDistributionNumber,
   type TipDistributionHistoryRow,
 } from '@/lib/tip-distribution-display';
-import { TipPaidStamp } from '@/components/tips/TipPaidStamp';
+import { TipHistoryRow } from '@/components/tips/TipHistoryRow';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { TipDistributionMatrix, type TipPreviewStaffRow } from '@/components/tips/TipDistributionMatrix';
 
 type DistributionLine = {
@@ -36,7 +36,7 @@ type DistributionLine = {
 
 type ProfileName = { id: string; first_name: string | null; last_name: string | null };
 
-const fmtMoney = (val: number) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(val);
+const fmtMoney = (val: number) => Math.abs(val) < 0.005 ? ' ' : `${val.toFixed(2)} €`;
 
 type Props = {
   refreshToken?: number;
@@ -45,8 +45,7 @@ type Props = {
 
 export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Props) {
   const supabase = createClient();
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [histories, setHistories] = useState<TipDistributionHistoryRow[]>([]);
   const [totalsByDistribution, setTotalsByDistribution] = useState<Record<string, number>>({});
   const [linesByDistribution, setLinesByDistribution] = useState<Record<string, DistributionLine[]>>({});
@@ -89,10 +88,10 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
   }, [supabase]);
 
   useEffect(() => {
-    if (open) void loadHistories();
+    void loadHistories();
     setLinesByDistribution({});
     setExpandedId(null);
-  }, [open, loadHistories, refreshToken]);
+  }, [loadHistories, refreshToken]);
 
   const loadLines = useCallback(
     async (distributionId: string) => {
@@ -172,43 +171,17 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
     void loadLines(id);
   };
 
-  const countLabel = useMemo(() => {
-    if (histories.length === 0) return 'Sin repartos confirmados';
-    return `${histories.length} reparto${histories.length === 1 ? '' : 's'}`;
-  }, [histories.length]);
-
   return (
-    <div className="bg-white rounded-xl md:rounded-3xl shadow-sm overflow-hidden border border-zinc-100">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-2 px-4 py-3 md:py-4 min-h-[48px] text-left hover:bg-zinc-50/80 transition-colors"
-      >
-        <div>
-          <p className="text-[10px] md:text-xs font-black uppercase tracking-widest text-[#36606F]">
-            Historial de repartos
-          </p>
-          <p className="text-[11px] text-zinc-500 font-bold mt-0.5">{countLabel}</p>
+    <div data-instance="staff-propinas-history" className="flex flex-col gap-3">
+      <div data-element="title">Historial</div>
+      {loading ? (
+        <div className="flex justify-center py-6">
+          <LoadingSpinner className="text-ds-marca" />
         </div>
-        <ChevronDown
-          className={cn('w-5 h-5 text-zinc-400 shrink-0 transition-transform', open && 'rotate-180')}
-        />
-      </button>
-
-      {open && (
-        <div className="border-t border-zinc-100 px-2 pb-3 md:px-4 md:pb-4">
-          {loading && (
-            <div className="flex items-center gap-2 py-4 text-zinc-400 text-[10px] font-black uppercase">
-              <RefreshCw className="animate-spin" size={14} />
-              Cargando…
-            </div>
-          )}
-
-          {!loading && histories.length === 0 && (
-            <p className="py-6 text-center text-zinc-400 font-bold text-sm">Aún no hay repartos confirmados</p>
-          )}
-
-          <ul className="space-y-2">
+      ) : histories.length === 0 ? (
+        <EmptyState instance="tips-history-empty" variant="none" title="Aún no hay repartos confirmados" />
+      ) : (
+        <ul className="flex flex-col gap-3">
             {histories.map((h) => {
               const isExpanded = expandedId === h.id;
               const lines = linesByDistribution[h.id] ?? [];
@@ -217,35 +190,19 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
                 ? payable.length > 0 && payable.every(l => l.paid_amount != null && Number(l.paid_amount) === Number(l.total_amount))
                 : h.tip_distribution_fully_paid === true;
               return (
-                <li key={h.id} className="rounded-xl border border-zinc-100 overflow-hidden">
-                  <button
-                    type="button"
+                <li key={h.id} className="flex flex-col gap-1">
+                  <TipHistoryRow
+                    distributionNumber={h.distribution_number}
+                    periodStart={h.period_start}
+                    periodEnd={h.period_end}
+                    amountLabel={fmtMoney(totalsByDistribution[h.id] ?? 0)}
+                    fullyPaid={fullyPaid}
+                    expanded={isExpanded}
                     onClick={() => toggleExpand(h.id)}
-                    className="w-full text-left px-3 py-3 min-h-[48px] hover:bg-zinc-50 flex items-start justify-between gap-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-black text-zinc-800">
-                        {formatLocalIsoDateLabel(h.period_start, h.period_start.slice(0,4) === h.period_end.slice(0,4) ? 'd MMM' : 'd MMM yyyy')} –{' '}
-                        {formatLocalIsoDateLabel(h.period_end, 'd MMM yyyy')}
-                      </p>
-                      <p className="text-[10px] text-zinc-500 font-bold mt-0.5 tabular-nums">
-                        {fmtMoney(totalsByDistribution[h.id] ?? 0)}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-right text-[10px] font-medium tabular-nums text-zinc-400">
-                      {formatTipDistributionNumber(h.distribution_number)}
-                    </span>
-                    {fullyPaid && <TipPaidStamp />}
-                    <ChevronDown
-                      className={cn(
-                        'w-4 h-4 text-zinc-400 shrink-0 mt-1 transition-transform',
-                        isExpanded && 'rotate-180'
-                      )}
-                    />
-                  </button>
+                  />
 
                   {isExpanded && (
-                    <div className="border-t border-zinc-100 bg-white">
+                    <div className="overflow-hidden rounded-xl">
                       <TipDistributionMatrix
                         instance="tips-history-matrix"
                         historical
@@ -301,8 +258,7 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
                 </li>
               );
             })}
-          </ul>
-        </div>
+        </ul>
       )}
     </div>
   );

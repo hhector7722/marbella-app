@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { toast } from 'sonner';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -18,12 +18,10 @@ import {
   type TipDistributionLineRow,
 } from '@/lib/staff-tip-history';
 import {
-  formatLocalIsoDateLabel,
-  formatTipDistributionNumber,
   formatRoundedTipMoney,
   type StaffTipHistoryEntry,
 } from '@/lib/tip-distribution-display';
-import { TipPaidStamp } from '@/components/tips/TipPaidStamp';
+import { TipHistoryRow } from '@/components/tips/TipHistoryRow';
 import { StaffTipRepartoPanel } from '@/components/tips/StaffTipRepartoPanel';
 import { StaffTipDistributionDetailModal } from '@/components/tips/StaffTipDistributionDetailModal';
 import { TipPoolCashModal, type TipPoolType } from '@/components/tips/TipPoolCashModal';
@@ -291,7 +289,7 @@ export default function StaffPropinasView({
                 title={emptyLastMessage}
               />
             ) : (
-              <StaffTipRepartoPanel entry={lastEntry} hidePeriodIndicator />
+              <StaffTipRepartoPanel entry={lastEntry} hidePeriodIndicator hidePaidStamp />
             )}
           </div>
         </Surface>
@@ -312,28 +310,14 @@ export default function StaffPropinasView({
             <ul className="flex flex-col gap-3">
               {history.map((entry) => (
                 <li key={entry.lineId}>
-                  <Surface variant="block" instance="staff-propinas-history-entry">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedEntry(entry)}
-                      className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-4 text-left transition-opacity active:scale-[0.99]"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold">
-                          <span className="mr-2 text-[10px] font-normal tabular-nums opacity-60">{formatTipDistributionNumber(entry.distributionNumber)}</span>
-                          {formatLocalIsoDateLabel(entry.periodStart, 'd MMM')} –{' '}
-                          {formatLocalIsoDateLabel(entry.periodEnd, 'd MMM yyyy')}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="text-base font-black tabular-nums text-white">
-                          {formatRoundedTipMoney(entry.totalAmount)}
-                        </span>
-                        {entry.isFullyPaid && <TipPaidStamp />}
-                        <ChevronRight size={18} className="opacity-50" strokeWidth={2.5} />
-                      </div>
-                    </button>
-                  </Surface>
+                  <TipHistoryRow
+                    distributionNumber={entry.distributionNumber}
+                    periodStart={entry.periodStart}
+                    periodEnd={entry.periodEnd}
+                    amountLabel={formatRoundedTipMoney(entry.totalAmount)}
+                    fullyPaid={entry.isFullyPaid === true}
+                    onClick={() => setSelectedEntry(entry)}
+                  />
                 </li>
               ))}
             </ul>

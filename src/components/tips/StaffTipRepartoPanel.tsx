@@ -89,9 +89,11 @@ export function StaffTipRepartoPanel({
   breakdownLayer = 'base',
   breakdownParentInstance,
   hidePeriodIndicator = false,
+  hidePaidStamp = false,
 }: {
   entry: StaffTipHistoryEntry;
   hidePeriodIndicator?: boolean;
+  hidePaidStamp?: boolean;
   /** Layer del desglose: `base` en página; `derived` encima del detalle (ADR-0007). */
   breakdownLayer?: ModalLayer;
   breakdownParentInstance?: string;
@@ -121,7 +123,7 @@ export function StaffTipRepartoPanel({
       )}
       <div className="mt-0.5 flex items-center justify-center gap-2">
         <p className="text-center text-sm font-black leading-snug text-zinc-900">{periodLabel}</p>
-        {entry.isFullyPaid && <TipPaidStamp />}
+        {!hidePaidStamp && entry.isFullyPaid && <TipPaidStamp />}
       </div>
 
       {entry.isSanctioned ? (
