@@ -104,7 +104,8 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
   const pickedPager = picked ? observation(picked)?.pager : null
   const locked = busy || !!pendingKey
   const destination = 'TPV' + (kioskTerminal ?? 1)
-  const cannotPrepare = !!kioskTerminal && !ready
+  // TPV2 readiness is checked by the server on this tap, not by the minute-old directory snapshot.
+  const cannotPrepare = kioskTerminal === 1 && !ready
 
 
   async function check(key: string) {
@@ -136,15 +137,27 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
     setBusy(true)
     setMessage('Preparando ' + destination + '. Si BDP muestra un aviso, revísalo en caja.')
     try {
-      const r = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,code:picked.code,pager})})
-      if (!r.ok) {
+      for (let attempt = 0; ; attempt++) {
+        const r = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,code:picked.code,pager})})
+        if (r.ok) break
         const body = await r.json().catch(() => null)
+        // Retry only when the server explicitly confirms it never queued anything.
+        const waitingForTpv2 = kioskTerminal === 2 && r.status === 503 &&
+          body?.notQueued === true && body.error === 'TPV2 no está listo'
+        if (waitingForTpv2 && attempt < 2) {
+          setMessage('Comprobando si el TPV2 está libre…')
+          await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 1200 : 2400))
+          continue
+        }
         if (r.status < 500 || body?.notQueued === true) {
           setPendingKey(null)
-          setMessage(body?.error || 'No se pudo preparar la cuenta.')
+          setMessage(waitingForTpv2 ? 'TPV2 no está disponible. Si está en Ventas, deja libre la pantalla y vuelve a pulsar.' :
+            body?.error || 'No se pudo preparar la cuenta.')
           return
         }
+        break
       }
+      setMessage('Preparando ' + destination + '…')
       await check(key)
     } catch {
       setMessage('Resultado no confirmado. Consulta el estado; no envíes otra solicitud.')
