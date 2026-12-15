@@ -78,6 +78,29 @@
   --rim: #a9dfbf70;
   background: #206d53;
 }
+.customer[data-products='products'] { --rim: #58e294; }
+.customer[data-products='overdue'] { --rim: #ffd357; }
+.customer[data-products] { border-width: 2px; padding-inline: 23px; }
+.productBadge {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -3px;
+  inset-inline-end: -3px;
+  min-inline-size: 19px;
+  block-size: 19px;
+  padding-inline: 3px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #d82c47;
+  box-shadow: 0 0 0 1px #461421, 0 2px 3px #0006;
+  color: #fff;
+  font-size: .69rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 .customer:not(:disabled):active { transform: translateY(2px); box-shadow: inset 0 1px 0 #ffffff3a, 0 1px 0 #021731, 0 3px 7px #00000035; }
 .customer:disabled { opacity: .48; cursor: not-allowed; }
 .customerName {

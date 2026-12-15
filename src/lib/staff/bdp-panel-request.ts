@@ -59,12 +59,18 @@ export async function readPanel(req: Request, authenticate: () => Promise<PanelA
       return job ? reply({job}) : reply({error:'Solicitud no encontrada'},404)
     }
     if (user.terminal === 2) {
-      const {data,error} = await db.from('bdp_customer_directory').select('captured_at,clients').eq('id',true).maybeSingle()
-      if (error) throw error
-      const heartbeat=user.kind==='kiosk'&&tpv2Enabled()?await db.from('bdp_tpv2_panel_state')
-        .select('enabled,ready,checked_at').eq('id',true).maybeSingle():null
-      return reply({enabled:true,ready:!!heartbeat&&!heartbeat.error&&tpv2Ready(heartbeat.data),capturedAt:data?.captured_at,
-        clients:parseBdpCustomerDirectory(data?.clients)?.filter(canPrepareDirectoryCustomer) ?? null,tables:null})
+      const [directory, heartbeat, sala] = await Promise.all([
+        db.from('bdp_customer_directory').select('captured_at,clients').eq('id',true).maybeSingle(),
+        user.kind==='kiosk'&&tpv2Enabled()?db.from('bdp_tpv2_panel_state')
+          .select('enabled,ready,checked_at').eq('id',true).maybeSingle():null,
+        db.from('estado_sala').select('radiografia_completa,ultima_actualizacion').eq('id',1).maybeSingle(),
+      ])
+      if (directory.error) throw directory.error
+      // The room mirror includes open orders across native terminals. Only
+      // bring its order status into TPV2; do not change pager handling here.
+      return reply({enabled:true,ready:!!heartbeat&&!heartbeat.error&&tpv2Ready(heartbeat.data),capturedAt:directory.data?.captured_at,
+        clients:parseBdpCustomerDirectory(directory.data?.clients)?.filter(canPrepareDirectoryCustomer) ?? null,
+        tables:sala.error||!sala.data?.ultima_actualizacion?null:readBdpClientTableObservations(sala.data.radiografia_completa,false)})
     }
     const [result, directory, sala] = await Promise.all([
       db.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle(),

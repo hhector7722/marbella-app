@@ -8,11 +8,12 @@ import { Modal } from '@/components/ui/modal'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { Notice } from '@/components/ui/Notice'
 import { bdpCustomerTable, canPrepareDirectoryCustomer, parseBdpCustomerDirectory, type BdpCustomerDirectoryEntry } from '@/lib/staff/bdp-customer-directory'
-import type { BdpClientTableObservations } from '@/lib/staff/bdp-client-panel-observations'
+import { bdpClientProductBorder, type BdpClientTableObservations } from '@/lib/staff/bdp-client-panel-observations'
 import { AVISADORES, clienteVisibleEnSelector, nombreClienteEnSelector, normalizarBusqueda } from '@/lib/staff/bdp-habituales-preview'
 import styles from './BdpHabituales.module.css'
 
 const PAGE_SIZE = 12
+const productQuantity = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 3 })
 
 function Avisador({ number, mini = false }: { number: number; mini?: boolean }) {
   return <span aria-hidden="true" className={`${styles.pagerArt}${mini ? ' ' + styles.mini : ''}`}>
@@ -110,6 +111,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
     const table = bdpCustomerTable(entry.code)
     return table === null ? undefined : tables?.[table]
   }
+  const statusTime = Date.now()
   const pickedPager = picked ? observation(picked)?.pager : null
   const locked = busy || !!pendingKey
   const destination = 'TPV' + (kioskTerminal ?? 1)
@@ -219,16 +221,19 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
           {visible.map(entry => {
             const info = observation(entry)
             const usable = canPrepareDirectoryCustomer(entry)
+            const border = bdpClientProductBorder(info, statusTime)
+            const quantity = info && border ? productQuantity.format(info.productCount) : null
             const detail = entry.inactive ? 'inactivo en BDP' : !usable ? 'sin mesa fija' :
               info?.open ? 'cuenta abierta' : tables ? 'sin cuenta abierta' : ''
             const displayName = nombreClienteEnSelector(entry.name, entry.code)
-            const label = [displayName, detail, info?.pager ? 'avisador ' + info.pager + ' anotado en BDP' : ''].filter(Boolean).join(', ')
+            const label = [displayName, detail, quantity ? quantity + ' productos' : '', border === 'overdue' ? 'más de una hora' : '', info?.pager ? 'avisador ' + info.pager + ' anotado en BDP' : ''].filter(Boolean).join(', ')
             return <li key={entry.code} className="min-w-0">
-              <button type="button" className={styles.customer} data-open={info?.open || undefined} data-pager={info?.pager != null || undefined}
+              <button type="button" className={styles.customer} data-open={info?.open || undefined} data-pager={info?.pager != null || undefined} data-products={border}
                 data-design-exception="native-business-button:tarjeta-del-panel-clientes-con-miniatura"
                 aria-label={label} disabled={!usable || locked} title={label}
                 onClick={() => { if (onOpenOrder) { onOpenOrder(entry); return }; setPicked(entry); setMessage('') }}>
                 <span className={styles.customerName}>{displayName}</span>
+                {quantity && <span className={styles.productBadge} aria-hidden="true">{quantity}</span>}
                 {info?.pager != null && <Avisador number={info.pager} mini />}
               </button>
             </li>
