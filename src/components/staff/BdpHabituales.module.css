@@ -130,19 +130,59 @@
 }
 
 
-/* Only the comandero modal uses the compact three-column directory. */
+/* Only the comandero modal uses this layout. Keep the auxiliary panel intact. */
+.compactModal {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.compactModal .search { flex-shrink: 0; }
+.directorySpace {
+  --customer-row-height: 44px;
+  --customer-row-gap: 8px;
+  --customer-grid-padding: 9px;
+  --customer-pagination-height: 46px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .compactModal .customers {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  align-items: start;
+  grid-auto-rows: var(--customer-row-height);
+  gap: var(--customer-row-gap);
+  padding: var(--customer-grid-padding) 4px;
+  align-content: start;
 }
 .compactModal .customer {
-  min-height: 44px;
-  padding: 5px clamp(6px, 2cqw, 12px);
-  gap: 4px;
+  position: relative;
+  height: var(--customer-row-height);
+  min-height: 0;
+  padding: 4px clamp(6px, 2cqw, 12px);
+  justify-content: center;
+  text-align: center;
 }
-.compactModal .customerName { line-height: 1.15; }
-.compactModal .mini { width: 17px; flex-basis: 17px; }
+.compactModal .customer[data-pager='true'] { padding-inline: 23px; }
+.compactModal .customerName {
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compactModal .mini {
+  position: absolute;
+  inset-inline-end: 4px;
+  width: 17px;
+}
+.compactModal .pagination {
+  height: var(--customer-pagination-height);
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
 
 /* Restore the original preview's 48px translucent navigation buttons. */
 .panel :is([data-instance='bdp-clientes-anterior'],[data-instance='bdp-clientes-siguiente'],[data-instance='bdp-clientes-volver'],[data-instance='bdp-clientes-sin-avisador']) {
