@@ -53,6 +53,8 @@
   align-content: start;
 }
 .compactModal .customers { --customer-columns: 3; }
+.directoryPanel:not(.compactModal) .directorySpace { --customer-row-gap: 12px; }
+.directoryPanel:not(.compactModal) .customers { align-content: space-between; }
 .customer {
   --rim: #98c2e34a;
   display: flex;
