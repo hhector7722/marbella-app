@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -67,9 +67,15 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
       }
     }
     void refresh()
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 60_000)
-    return () => {signaler.abort();window.clearInterval(timer)}
-  }, [active, endpoint, kioskTerminal])
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+    const timer = window.setInterval(onVisible, 60_000)
+    if (!compact) document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      signaler.abort()
+      window.clearInterval(timer)
+      if (!compact) document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [active, compact, endpoint, kioskTerminal])
   const normalizedQuery = normalizarBusqueda(query)
   const filtered = (directory ?? []).filter(({name,code}) =>
     normalizarBusqueda(name).includes(normalizedQuery) || String(code).includes(query.trim()))
@@ -139,7 +145,10 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
     try {
       for (let attempt = 0; ; attempt++) {
         const r = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,code:picked.code,pager})})
-        if (r.ok) break
+        if (r.ok) {
+          if (kioskTerminal === 2) setReady(true)
+          break
+        }
         const body = await r.json().catch(() => null)
         // Retry only when the server explicitly confirms it never queued anything.
         const waitingForTpv2 = kioskTerminal === 2 && r.status === 503 &&
@@ -151,6 +160,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
         }
         if (r.status < 500 || body?.notQueued === true) {
           setPendingKey(null)
+          if (waitingForTpv2) setReady(false)
           setMessage(waitingForTpv2 ? 'TPV2 no está disponible. Si está en Ventas, deja libre la pantalla y vuelve a pulsar.' :
             body?.error || 'No se pudo preparar la cuenta.')
           return
@@ -172,21 +182,33 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
     else void prepare(pager)
   }
 
-  return <section className={`${styles.panel}${!picked ? ` ${styles.directoryPanel}` : ''}${compact ? ` ${styles.compactModal}` : ''}`} aria-label="Panel de clientes de BDP">
-    {cannotPrepare && directoryStatus === 'ready' && <p className={styles.status} role="status">{destination} no está conectado para abrir mesas desde el Panel.</p>}
+  const search = <input type="search" className={styles.search} aria-label="Buscar" placeholder="Buscar..." autoComplete="off"
+    value={query} disabled={!directory} onChange={event => { setQuery(event.target.value); setPage(0) }} />
+  const operationalNotice = <>
     {message && <p className={styles.status} role="status">{message}</p>}
     {pendingKey && !busy && <Button variant="secondary" instance="bdp-clientes-consultar" onClick={async () => {
       setBusy(true)
       try { await check(pendingKey) } catch { setMessage('Resultado no confirmado. Revisa ' + destination + '.') }
       finally { setBusy(false) }
     }}>Consultar estado</Button>}
-
+  </>
+  return <section className={`${styles.panel}${!picked ? ` ${styles.directoryPanel}` : ''}${compact ? ` ${styles.compactModal}` : ''}`} aria-label="Panel de clientes de BDP">
+    {(picked || compact) && operationalNotice}
     {!picked ? <>
+      {!compact && <div className={styles.panelToolbar}>
+        {search}
+        <span className={styles.panelConnection} role="status"
+          aria-label={ready ? 'Conexión: TPV disponible' : 'Conexión: TPV no disponible'}>
+          Conexión
+          <span className={styles.panelConnectionIcon} data-ready={ready} aria-hidden="true">
+            {ready ? <Check size={14} strokeWidth={3} /> : <X size={14} strokeWidth={3} />}
+          </span>
+        </span>
+      </div>}
       {directoryStatus === 'loading' && <p role="status">Cargando clientes de BDP…</p>}
       {directoryStatus === 'unavailable' && <p role="status">No se pudo actualizar el directorio de BDP.</p>}
       {directory && <>
-        <input type="search" className={styles.search} aria-label="Buscar" placeholder="Buscar..." autoComplete="off"
-          value={query} onChange={event => { setQuery(event.target.value); setPage(0) }} />
+        {compact && search}
         {visible.length === 0 && <p className={styles.status}>No hay clientes con ese nombre o código.</p>}
         <div ref={directorySpace} className={styles.directorySpace}>
         <ul ref={directoryGrid} className={styles.customers} aria-label="Clientes">
@@ -216,6 +238,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
         </nav>}
         </div>
       </>}
+      {!compact && operationalNotice}
     </> : <section aria-label="Elegir un avisador">
       <div className={styles.bar}>
         <div className={styles.heading}>
@@ -250,10 +273,9 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
 
 export function BdpHabitualesPantalla({ piloto = false }: { piloto?: boolean }) {
   return <main className={`${styles.page} p-[var(--espacio-4)] text-white`}>
-    <header className="mx-auto mb-[var(--espacio-4)] flex w-full max-w-[1000px] shrink-0 flex-wrap items-center justify-between gap-2">
-      <div><h1 className="text-xl font-semibold">Clientes</h1>{piloto && <p className="text-sm text-white/75">Apertura en TPV1</p>}</div>
-      <Link href="/staff/mesas" className="inline-flex min-h-12 items-center underline underline-offset-4">Volver al plano</Link>
-    </header>
     {piloto ? <BdpClientesPanel /> : <Notice instance="bdp-clientes-no-activo" variant="info">Clientes no está habilitado.</Notice>}
+    <footer className={styles.panelFooter}>
+      <Link href="/staff/mesas" className="inline-flex min-h-10 items-center text-sm underline underline-offset-4">Volver al plano</Link>
+    </footer>
   </main>
 }
