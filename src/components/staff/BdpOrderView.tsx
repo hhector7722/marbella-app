@@ -25,6 +25,8 @@ const lineKey=(line:Line)=>line.lineId??line.plateKey??`${line.plu}-${line.porti
 const modifiedLine=(line:Line)=>!!line.note?.trim()||!!line.extras?.length
 function toggleComment(note:string,option:string,max:number){const lines=note.split('\n').map(s=>s.trim()).filter(Boolean);const next=(lines.includes(option)?lines.filter(s=>s!==option):[...lines,option]).join('\n');return next.length<=max?next:note}
 const plateLabels:Record<BdpMarbellaSlot,string>={entrante:'Entrantes',principal:'Principales',guarnicion:'Guarniciones'}
+// Hide these options only for new selections; existing BDP packs stay valid.
+const hiddenPlatePickerPlu=new Set([139,211])
 // Display aliases for this picker only; the pack continues to use the original PLUs.
 const plateShortNames:Partial<Record<number,string>>={
   141:'pesto',142:'carbonara',204:'revuelto',191:'ensalada',138:'berenjena',
@@ -635,7 +637,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           {BDP_MARBELLA_SLOTS.map(slot=><section key={slot} className={styles.plateSection} aria-label={plateLabels[slot]}>
             <h3 className={styles.plateSectionTitle}>{plateLabels[slot]}</h3>
             <div className={styles.plateOptions}>
-              {plateConfig.options[slot].map(id=>{
+              {plateConfig.options[slot].filter(id=>!hiddenPlatePickerPlu.has(id)).map(id=>{
                 const option=byId.get(id)
                 if(!option)return null
                 const photo=option.photo_url||plateFallbackPhotos[id]
