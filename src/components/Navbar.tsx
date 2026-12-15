@@ -146,6 +146,7 @@ export default function Navbar() {
     };
   }, [canSeeCamera, isHectorCameraUser]);
 
+  if (pathname === "/panel-clientes") return null;
   if (pathname === '/login' || isFullscreenCartaPath(pathname) || pathname.startsWith('/reporte') || pathname.startsWith('/alta') || pathname.startsWith('/playground') || pathname.startsWith('/design-system')) return null;
   const displayName = isMaster && identity ? identity.effectiveName : (userData?.name ?? '');
   const isDashboard = pathname === '/dashboard' || pathname === '/staff/dashboard' || pathname === '/master/dashboard';

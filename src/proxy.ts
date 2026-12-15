@@ -162,6 +162,9 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     return NextResponse.next();
   }
 
+  // El Panel usa una sesión de dispositivo propia, sin acceso a Supabase Auth.
+  if (path === "/panel-clientes") return NextResponse.next();
+
   if (path === "/carta" || path.startsWith("/carta/")) {
     return NextResponse.next();
   }

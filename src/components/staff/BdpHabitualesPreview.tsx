@@ -29,7 +29,7 @@ export function BdpHabitualesModal({ open, onClose, onOpenOrder }: { open: boole
   </Modal>
 }
 
-export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: boolean; onOpenOrder?: (entry: BdpCustomerDirectoryEntry) => void }) {
+export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: { active?: boolean; onOpenOrder?: (entry: BdpCustomerDirectoryEntry) => void; kioskTerminal?: 1|2 }) {
   const [picked, setPicked] = useState<BdpCustomerDirectoryEntry | null>(null)
   const [directory, setDirectory] = useState<BdpCustomerDirectoryEntry[] | null>(null)
   const [directoryStatus, setDirectoryStatus] = useState<'loading'|'ready'|'unavailable'>('loading')
@@ -41,10 +41,11 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
   const compact = !!onOpenOrder
   const [tables, setTables] = useState<BdpClientTableObservations | null>(null)
   const [confirm, setConfirm] = useState<{pager:number; other?: string; current?: number} | null>(null)
+  const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [pendingKey, setPendingKey] = useState<string | null>(null)
-  const endpoint = '/api/staff/bdp/habituales'
+  const endpoint = kioskTerminal ? '/api/panel-clientes/habituales' : '/api/staff/bdp/habituales'
   useEffect(() => {
     if (!active) return
     const signaler = new AbortController()
@@ -58,16 +59,17 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
         if (!signaler.signal.aborted) {
           setDirectory(list)
           setTables(data.tables ?? null)
+          setReady(data.ready === true)
           setDirectoryStatus('ready')
         }
       } catch {
-        if (!signaler.signal.aborted) setDirectoryStatus('unavailable')
+        if (!signaler.signal.aborted) { setDirectoryStatus('unavailable'); setReady(false); if (kioskTerminal) setDirectory(null) }
       }
     }
     void refresh()
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 60_000)
     return () => {signaler.abort();window.clearInterval(timer)}
-  }, [active, endpoint])
+  }, [active, endpoint, kioskTerminal])
   const normalizedQuery = normalizarBusqueda(query)
   const filtered = (directory ?? []).filter(({name,code}) =>
     normalizarBusqueda(name).includes(normalizedQuery) || String(code).includes(query.trim()))
@@ -101,6 +103,8 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
   }
   const pickedPager = picked ? observation(picked)?.pager : null
   const locked = busy || !!pendingKey
+  const destination = 'TPV' + (kioskTerminal ?? 1)
+  const cannotPrepare = !!kioskTerminal && !ready
 
 
   async function check(key: string) {
@@ -119,18 +123,18 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
       if (!job) throw Error()
       setPendingKey(null)
       setPicked(null)
-      setMessage(job.detail || 'No se preparó la cuenta. Revisa el TPV1.')
+      setMessage(job.detail || 'No se preparó la cuenta. Revisa ' + destination + '.')
       return
     }
     throw Error()
   }
 
   async function prepare(pager: number | null) {
-    if (!picked || busy || pendingKey) return
+    if (!picked || busy || pendingKey || cannotPrepare) return
     const key = crypto.randomUUID()
     setPendingKey(key)
     setBusy(true)
-    setMessage('Preparando TPV1. Si BDP muestra un aviso, revísalo en caja.')
+    setMessage('Preparando ' + destination + '. Si BDP muestra un aviso, revísalo en caja.')
     try {
       const r = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,code:picked.code,pager})})
       if (!r.ok) {
@@ -156,10 +160,11 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
   }
 
   return <section className={`${styles.panel}${!picked ? ` ${styles.directoryPanel}` : ''}${compact ? ` ${styles.compactModal}` : ''}`} aria-label="Panel de clientes de BDP">
+    {cannotPrepare && directoryStatus === 'ready' && <p className={styles.status} role="status">{destination} no está conectado para abrir mesas desde el Panel.</p>}
     {message && <p className={styles.status} role="status">{message}</p>}
     {pendingKey && !busy && <Button variant="secondary" instance="bdp-clientes-consultar" onClick={async () => {
       setBusy(true)
-      try { await check(pendingKey) } catch { setMessage('Resultado no confirmado. Revisa TPV1.') }
+      try { await check(pendingKey) } catch { setMessage('Resultado no confirmado. Revisa ' + destination + '.') }
       finally { setBusy(false) }
     }}>Consultar estado</Button>}
 
@@ -202,7 +207,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
       <div className={styles.bar}>
         <div className={styles.heading}>
           <h2 title={picked.name}>{nombreVisibleCliente(picked.name, picked.code)}</h2>
-          <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={locked}
+          <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={locked || cannotPrepare}
             onClick={() => void prepare(null)}>{pickedPager ? 'Liberar ' + pickedPager : 'Sin avisador'}</Button>
         </div>
         <Button variant="secondary" instance="bdp-clientes-volver" disabled={locked} onClick={() => setPicked(null)}>Volver</Button>
@@ -213,7 +218,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
           return <button key={numero} type="button" className={styles.pager} data-annotated={!!note || undefined}
             data-design-exception="native-business-button:foto-real-del-avisador-como-superficie-tactil"
             aria-label={'Avisador ' + numero + (note ? ', anotado en ' + note.name : '')}
-            disabled={locked || pickedPager === numero} onClick={() => choosePager(numero)}>
+            disabled={locked || cannotPrepare || pickedPager === numero} onClick={() => choosePager(numero)}>
             <Avisador number={numero} />
           </button>
         })}

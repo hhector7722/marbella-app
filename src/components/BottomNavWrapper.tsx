@@ -15,6 +15,7 @@ export default function BottomNavWrapper() {
     }, []);
 
     if (!mounted) return null;
+    if (pathname === "/panel-clientes") return null;
     if (pathname === '/login') return null;
     if (isFullscreenCartaPath(pathname)) return null;
     // Rutas /staff/* usan la barra inferior de src/app/staff/layout.tsx

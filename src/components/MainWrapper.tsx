@@ -12,7 +12,8 @@ import {
 
 export default function MainWrapper({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
-    const isLogin = pathname === '/login' || pathname.startsWith('/alta');
+    const isKioskPanel = pathname === "/panel-clientes";
+    const isLogin = isKioskPanel || pathname === '/login' || pathname.startsWith('/alta');
     const isPublicForm = pathname.startsWith('/reporte');
     const hideAppChrome = isLogin || isPublicForm;
     const fullscreenCarta = isFullscreenCartaPath(pathname);
