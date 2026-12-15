@@ -9,9 +9,6 @@ export const metadata = {title:'Panel de clientes',robots:{index:false,follow:fa
 export default async function PanelClientesKiosk() {
   const session = await kioskSession().catch(() => null)
   return <main className={styles.page+' p-4 text-white'}>
-    {!session ? <KioskLogin /> : <>
-      <BdpClientesPanel kioskTerminal={session.terminal} />
-      <footer className={styles.panelFooter}><KioskLogin signedIn /></footer>
-    </>}
+    {session ? <BdpClientesPanel kioskTerminal={session.terminal} /> : <KioskLogin />}
   </main>
 }

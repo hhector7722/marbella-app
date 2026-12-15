@@ -9,7 +9,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { Notice } from '@/components/ui/Notice'
 import { bdpCustomerTable, canPrepareDirectoryCustomer, parseBdpCustomerDirectory, type BdpCustomerDirectoryEntry } from '@/lib/staff/bdp-customer-directory'
 import type { BdpClientTableObservations } from '@/lib/staff/bdp-client-panel-observations'
-import { AVISADORES, nombreVisibleCliente, normalizarBusqueda } from '@/lib/staff/bdp-habituales-preview'
+import { AVISADORES, clienteVisibleEnSelector, nombreClienteEnSelector, normalizarBusqueda } from '@/lib/staff/bdp-habituales-preview'
 import styles from './BdpHabituales.module.css'
 
 const PAGE_SIZE = 12
@@ -77,8 +77,11 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
     }
   }, [active, compact, endpoint, kioskTerminal])
   const normalizedQuery = normalizarBusqueda(query)
+  const visibleCustomerCount = (directory ?? []).filter(({code}) => clienteVisibleEnSelector(code)).length
   const filtered = (directory ?? []).filter(({name,code}) =>
-    normalizarBusqueda(name).includes(normalizedQuery) || String(code).includes(query.trim()))
+    clienteVisibleEnSelector(code) && (normalizarBusqueda(name).includes(normalizedQuery) ||
+      normalizarBusqueda(nombreClienteEnSelector(name, code)).includes(normalizedQuery) ||
+      String(code).includes(query.trim())))
   useEffect(() => {
     const space = directorySpace.current
     const grid = directoryGrid.current
@@ -93,13 +96,13 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
       const columns = Number(getComputedStyle(grid).getPropertyValue('--customer-columns'))
       const capacity = (reserved: number) => Math.max(1, Math.floor((space.clientHeight - padding - reserved + gap) / (row + gap))) * columns
       const withoutControls = capacity(0)
-      setPageSize(directory.length <= withoutControls ? withoutControls : capacity(controls))
+      setPageSize(visibleCustomerCount <= withoutControls ? withoutControls : capacity(controls))
     }
     const observer = new ResizeObserver(resize)
     observer.observe(space)
     resize()
     return () => observer.disconnect()
-  }, [active, directory, picked])
+  }, [active, directory, picked, visibleCustomerCount])
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const pageIndex = Math.min(page, pages - 1)
   const visible = normalizedQuery ? filtered : filtered.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)
@@ -177,7 +180,8 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
 
   function choosePager(pager: number) {
     if (!picked || locked) return
-    const other = directory?.find(entry => entry.code !== picked.code && observation(entry)?.pager === pager)?.name
+    const otherEntry = directory?.find(entry => entry.code !== picked.code && observation(entry)?.pager === pager)
+    const other = otherEntry ? nombreClienteEnSelector(otherEntry.name, otherEntry.code) : undefined
     if (other || pickedPager) setConfirm({pager,other,current:pickedPager ?? undefined})
     else void prepare(pager)
   }
@@ -217,13 +221,14 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
             const usable = canPrepareDirectoryCustomer(entry)
             const detail = entry.inactive ? 'inactivo en BDP' : !usable ? 'sin mesa fija' :
               info?.open ? 'cuenta abierta' : tables ? 'sin cuenta abierta' : ''
-            const label = [entry.name, detail, info?.pager ? 'avisador ' + info.pager + ' anotado en BDP' : ''].filter(Boolean).join(', ')
+            const displayName = nombreClienteEnSelector(entry.name, entry.code)
+            const label = [displayName, detail, info?.pager ? 'avisador ' + info.pager + ' anotado en BDP' : ''].filter(Boolean).join(', ')
             return <li key={entry.code} className="min-w-0">
               <button type="button" className={styles.customer} data-open={info?.open || undefined} data-pager={info?.pager != null || undefined}
                 data-design-exception="native-business-button:tarjeta-del-panel-clientes-con-miniatura"
                 aria-label={label} disabled={!usable || locked} title={label}
                 onClick={() => { if (onOpenOrder) { onOpenOrder(entry); return }; setPicked(entry); setMessage('') }}>
-                <span className={styles.customerName}>{nombreVisibleCliente(entry.name, entry.code)}</span>
+                <span className={styles.customerName}>{displayName}</span>
                 {info?.pager != null && <Avisador number={info.pager} mini />}
               </button>
             </li>
@@ -242,7 +247,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
     </> : <section aria-label="Elegir un avisador">
       <div className={styles.bar}>
         <div className={styles.heading}>
-          <h2 title={picked.name}>{nombreVisibleCliente(picked.name, picked.code)}</h2>
+          <h2>{nombreClienteEnSelector(picked.name, picked.code)}</h2>
           <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={locked || cannotPrepare}
             onClick={() => void prepare(null)}>{pickedPager ? 'Liberar ' + pickedPager : 'Sin avisador'}</Button>
         </div>
@@ -262,8 +267,8 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
     </section>}
     <ConfirmModal open={active && !!confirm} onClose={() => setConfirm(null)} instance="bdp-clientes-confirmar-avisador"
       scheme="dark" confirmVariant="primary" confirmLabel="Confirmar"
-      title={confirm?.other ? 'Avisador ' + confirm.pager + ' anotado en ' + nombreVisibleCliente(confirm.other) + '.' :
-        picked ? nombreVisibleCliente(picked.name, picked.code) + ' tiene el avisador ' + confirm?.current + ' anotado.' : 'Confirmar avisador'}
+      title={confirm?.other ? 'Avisador ' + confirm.pager + ' anotado en ' + confirm.other + '.' :
+        picked ? nombreClienteEnSelector(picked.name, picked.code) + ' tiene el avisador ' + confirm?.current + ' anotado.' : 'Confirmar avisador'}
       onConfirm={() => { const pager = confirm?.pager; setConfirm(null); if (pager) void prepare(pager) }}>
       <p>{confirm?.other ? 'Confirma que tienes el avisador físicamente antes de asignarlo.' :
         'Confirma para asignarle el avisador ' + confirm?.pager + '.'}</p>
