@@ -23,6 +23,7 @@ import {
   formatRoundedTipMoney,
   type StaffTipHistoryEntry,
 } from '@/lib/tip-distribution-display';
+import { TipPaidStamp } from '@/components/tips/TipPaidStamp';
 import { StaffTipRepartoPanel } from '@/components/tips/StaffTipRepartoPanel';
 import { StaffTipDistributionDetailModal } from '@/components/tips/StaffTipDistributionDetailModal';
 import { TipPoolCashModal, type TipPoolType } from '@/components/tips/TipPoolCashModal';
@@ -328,6 +329,7 @@ export default function StaffPropinasView({
                         <span className="text-base font-black tabular-nums text-white">
                           {formatRoundedTipMoney(entry.totalAmount)}
                         </span>
+                        {entry.isFullyPaid && <TipPaidStamp />}
                         <ChevronRight size={18} className="opacity-50" strokeWidth={2.5} />
                       </div>
                     </button>

@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { TipPaidStamp } from '@/components/tips/TipPaidStamp';
 import {
   formatLocalIsoDateLabel,
   formatTipDistributionNumber,
@@ -118,9 +119,10 @@ export function StaffTipRepartoPanel({
           {formatTipDistributionNumber(entry.distributionNumber)}
         </p>
       )}
-      <p className="mt-0.5 text-center text-sm font-black leading-snug text-zinc-900">
-        {periodLabel}
-      </p>
+      <div className="mt-0.5 flex items-center justify-center gap-2">
+        <p className="text-center text-sm font-black leading-snug text-zinc-900">{periodLabel}</p>
+        {entry.isFullyPaid && <TipPaidStamp />}
+      </div>
 
       {entry.isSanctioned ? (
         <div

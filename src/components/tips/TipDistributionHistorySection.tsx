@@ -10,6 +10,7 @@ import {
   formatTipDistributionNumber,
   type TipDistributionHistoryRow,
 } from '@/lib/tip-distribution-display';
+import { TipPaidStamp } from '@/components/tips/TipPaidStamp';
 import { TipDistributionMatrix, type TipPreviewStaffRow } from '@/components/tips/TipDistributionMatrix';
 
 type DistributionLine = {
@@ -58,7 +59,7 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
     try {
       const { data, error } = await supabase
         .from('tip_distribution_history')
-        .select('id, distribution_number, period_start, period_end, weekday_total, weekend_total, confirmed_at, notes')
+        .select('id, distribution_number, period_start, period_end, weekday_total, weekend_total, confirmed_at, notes, tip_distribution_fully_paid')
         .order('confirmed_at', { ascending: false })
         .limit(40);
 
@@ -211,6 +212,10 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
             {histories.map((h) => {
               const isExpanded = expandedId === h.id;
               const lines = linesByDistribution[h.id] ?? [];
+              const payable = lines.filter(l => Number(l.total_amount) > 0);
+              const fullyPaid = linesByDistribution[h.id] !== undefined
+                ? payable.length > 0 && payable.every(l => l.paid_amount != null && Number(l.paid_amount) === Number(l.total_amount))
+                : h.tip_distribution_fully_paid === true;
               return (
                 <li key={h.id} className="rounded-xl border border-zinc-100 overflow-hidden">
                   <button
@@ -230,6 +235,7 @@ export function TipDistributionHistorySection({ refreshToken = 0, onEdit }: Prop
                     <span className="shrink-0 text-right text-[10px] font-medium tabular-nums text-zinc-400">
                       {formatTipDistributionNumber(h.distribution_number)}
                     </span>
+                    {fullyPaid && <TipPaidStamp />}
                     <ChevronDown
                       className={cn(
                         'w-4 h-4 text-zinc-400 shrink-0 mt-1 transition-transform',

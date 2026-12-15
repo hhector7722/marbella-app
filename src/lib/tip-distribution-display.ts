@@ -58,6 +58,7 @@ export function formatTipDistributionNumber(value: number | null | undefined): s
 export type TipDistributionHistoryRow = {
   id: string;
   distribution_number: number;
+  tip_distribution_fully_paid?: boolean;
   period_start: string;
   period_end: string;
   weekday_total: number;
@@ -70,6 +71,7 @@ export type StaffTipHistoryEntry = {
   lineId: string;
   distributionId: string;
   distributionNumber: number;
+  isFullyPaid?: boolean;
   totalAmount: number;
   weekdayAmount: number;
   weekendAmount: number;
