@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -34,8 +35,9 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
   const [directoryStatus, setDirectoryStatus] = useState<'loading'|'ready'|'unavailable'>('loading')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
-  const [modalPageSize, setModalPageSize] = useState(PAGE_SIZE)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const directorySpace = useRef<HTMLDivElement>(null)
+  const directoryGrid = useRef<HTMLUListElement>(null)
   const compact = !!onOpenOrder
   const [tables, setTables] = useState<BdpClientTableObservations | null>(null)
   const [confirm, setConfirm] = useState<{pager:number; other?: string; current?: number} | null>(null)
@@ -71,7 +73,8 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
     normalizarBusqueda(name).includes(normalizedQuery) || String(code).includes(query.trim()))
   useEffect(() => {
     const space = directorySpace.current
-    if (!compact || !active || !space || !directory) return
+    const grid = directoryGrid.current
+    if (!active || !space || !grid || !directory) return
     const resize = () => {
       if (!space.clientHeight) return
       const style = getComputedStyle(space)
@@ -79,16 +82,16 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
       const gap = parseFloat(style.getPropertyValue('--customer-row-gap'))
       const padding = parseFloat(style.getPropertyValue('--customer-grid-padding')) * 2
       const controls = parseFloat(style.getPropertyValue('--customer-pagination-height'))
-      const capacity = (reserved: number) => Math.max(1, Math.floor((space.clientHeight - padding - reserved + gap) / (row + gap))) * 3
+      const columns = Number(getComputedStyle(grid).getPropertyValue('--customer-columns'))
+      const capacity = (reserved: number) => Math.max(1, Math.floor((space.clientHeight - padding - reserved + gap) / (row + gap))) * columns
       const withoutControls = capacity(0)
-      setModalPageSize(directory.length <= withoutControls ? withoutControls : capacity(controls))
+      setPageSize(directory.length <= withoutControls ? withoutControls : capacity(controls))
     }
     const observer = new ResizeObserver(resize)
     observer.observe(space)
     resize()
     return () => observer.disconnect()
-  }, [active, compact, directory, picked])
-  const pageSize = compact ? modalPageSize : PAGE_SIZE
+  }, [active, directory, picked])
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const pageIndex = Math.min(page, pages - 1)
   const visible = normalizedQuery ? filtered : filtered.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)
@@ -152,7 +155,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
     else void prepare(pager)
   }
 
-  return <section className={compact ? `${styles.panel} ${styles.compactModal}` : styles.panel} aria-label="Panel de clientes de BDP">
+  return <section className={`${styles.panel}${!picked ? ` ${styles.directoryPanel}` : ''}${compact ? ` ${styles.compactModal}` : ''}`} aria-label="Panel de clientes de BDP">
     {message && <p className={styles.status} role="status">{message}</p>}
     {pendingKey && !busy && <Button variant="secondary" instance="bdp-clientes-consultar" onClick={async () => {
       setBusy(true)
@@ -167,8 +170,8 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
         <input type="search" className={styles.search} aria-label="Buscar" placeholder="Buscar..." autoComplete="off"
           value={query} onChange={event => { setQuery(event.target.value); setPage(0) }} />
         {visible.length === 0 && <p className={styles.status}>No hay clientes con ese nombre o código.</p>}
-        <div ref={compact ? directorySpace : undefined} className={compact ? styles.directorySpace : undefined}>
-        <ul className={styles.customers} aria-label="Clientes">
+        <div ref={directorySpace} className={styles.directorySpace}>
+        <ul ref={directoryGrid} className={styles.customers} aria-label="Clientes">
           {visible.map(entry => {
             const info = observation(entry)
             const usable = canPrepareDirectoryCustomer(entry)
@@ -187,11 +190,11 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
           })}
         </ul>
         {!normalizedQuery && pages > 1 && <nav aria-label="Páginas de clientes" className={styles.pagination}>
-          <Button variant="secondary" instance="bdp-clientes-anterior" disabled={pageIndex === 0 || locked}
-            onClick={() => setPage(pageIndex - 1)}>Anterior</Button>
+          <Button variant="secondary" instance="bdp-clientes-anterior" aria-label="Página anterior" disabled={pageIndex === 0 || locked}
+            onClick={() => setPage(pageIndex - 1)}><ChevronLeft size={18} aria-hidden="true" /></Button>
           <span className="tabular-nums">{pageIndex + 1} / {pages}</span>
-          <Button variant="secondary" instance="bdp-clientes-siguiente" disabled={pageIndex + 1 >= pages || locked}
-            onClick={() => setPage(pageIndex + 1)}>Siguiente</Button>
+          <Button variant="secondary" instance="bdp-clientes-siguiente" aria-label="Página siguiente" disabled={pageIndex + 1 >= pages || locked}
+            onClick={() => setPage(pageIndex + 1)}><ChevronRight size={18} aria-hidden="true" /></Button>
         </nav>}
         </div>
       </>}
@@ -228,8 +231,8 @@ export function BdpClientesPanel({ active = true, onOpenOrder }: { active?: bool
 }
 
 export function BdpHabitualesPantalla({ piloto = false }: { piloto?: boolean }) {
-  return <main className={`${styles.page} min-h-[100dvh] p-[var(--espacio-4)] text-white`}>
-    <header className="mx-auto mb-[var(--espacio-4)] flex w-full max-w-[1000px] flex-wrap items-center justify-between gap-2">
+  return <main className={`${styles.page} p-[var(--espacio-4)] text-white`}>
+    <header className="mx-auto mb-[var(--espacio-4)] flex w-full max-w-[1000px] shrink-0 flex-wrap items-center justify-between gap-2">
       <div><h1 className="text-xl font-semibold">Clientes</h1>{piloto && <p className="text-sm text-white/75">Apertura en TPV1</p>}</div>
       <Link href="/staff/mesas" className="inline-flex min-h-12 items-center underline underline-offset-4">Volver al plano</Link>
     </header>

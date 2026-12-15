@@ -11,6 +11,10 @@
   margin-inline: auto;
 }
 .page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow-y: auto;
   background: var(--ventas-home-main);
 }
 .bar, .heading, .pagination {
@@ -23,23 +27,32 @@
 .heading { min-width: 0; }
 .heading h2 { font-size: 1.5rem; line-height: 1.15; overflow-wrap: anywhere; }
 .search {
-  width: 100%;
-  min-height: 48px;
-  padding-inline: 17px;
+  width: min(100%, 24rem);
+  align-self: center;
+  flex-shrink: 0;
+  height: 36px;
+  padding-inline: 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #ffffff12;
+  background: #ffffff0a;
   color: inherit;
-  font-size: 1.18rem;
+  font-size: 1rem;
 }
 .search::placeholder, .status { color: var(--muted); }
 .status { margin-block: 0 12px; }
 .customers {
+  --customer-columns: 4;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  padding-block: 12px 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  grid-template-columns: repeat(var(--customer-columns), minmax(0, 1fr));
+  grid-auto-rows: var(--customer-row-height);
+  gap: var(--customer-row-gap);
+  padding: var(--customer-grid-padding) 4px;
+  align-content: start;
 }
+.compactModal .customers { --customer-columns: 3; }
 .customer {
   --rim: #98c2e34a;
   display: flex;
@@ -130,41 +143,31 @@
 
 @container (max-width: 740px) { .pagers { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @container (max-width: 570px) {
-  .customers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .customers { --customer-columns: 2; }
   .pagers { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .pagerArt:not(.mini) { width: min(97%, 64px); }
 }
 
 
-/* Only the comandero modal adapts pagination to the available height. */
-.compactModal {
+.directoryPanel {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.compactModal .search { flex-shrink: 0; }
 .directorySpace {
   --customer-row-gap: 8px;
   --customer-grid-padding: 9px;
-  --customer-pagination-height: 46px;
+  --customer-pagination-height: 54px;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.compactModal .customers {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: var(--customer-row-height);
-  gap: var(--customer-row-gap);
-  padding: var(--customer-grid-padding) 4px;
-  align-content: start;
-}
-.compactModal .pagination {
+.directorySpace .pagination {
+  box-sizing: border-box;
   height: var(--customer-pagination-height);
+  padding: 0 4px 10px;
   flex-shrink: 0;
   flex-wrap: nowrap;
 }
@@ -184,6 +187,13 @@
 }
 .panel :is([data-instance='bdp-clientes-anterior'],[data-instance='bdp-clientes-siguiente'],[data-instance='bdp-clientes-volver'],[data-instance='bdp-clientes-sin-avisador']):hover:not(:disabled) {
   background: #ffffff27;
+}
+
+.panel .pagination :is([data-instance='bdp-clientes-anterior'],[data-instance='bdp-clientes-siguiente']) {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
 }
 
 /* Never overlap the preceding table row in a short floorplan card. */
