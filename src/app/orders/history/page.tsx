@@ -7,6 +7,7 @@ import { createClient } from '@/utils/supabase/client';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { SavedSantaTeresaDispatch } from '@/components/orders/SavedSantaTeresaDispatch';
 import { Modal } from '@/components/ui/modal';
 import { SearchField } from '@/components/ui/SearchField';
 import { getSupplierLogo } from '@/lib/supplier-logos';
@@ -439,6 +440,11 @@ export default function OrdersHistoryPage() {
                             </div>
                         )}
 
+                        {process.env.NEXT_PUBLIC_SANTATERESA_DIRECT_ENABLED==='1' &&
+                        selected.id===process.env.NEXT_PUBLIC_SANTATERESA_PILOT_ORDER_ID &&
+                        !selected.dispatched_at && !detailLoading && !detailError && items.length>0 && (
+                            <SavedSantaTeresaDispatch key={selected.id} orderId={selected.id} />
+                        )}
                         {pdfUrl ? (
                             <Button
                                 type="button"
