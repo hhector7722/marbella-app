@@ -1,5 +1,6 @@
 'use client';
 
+import { WhatsAppOrderSelfTest } from '@/components/orders/WhatsAppOrderSelfTest';
 import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
@@ -18,9 +19,10 @@ interface OrderSummaryModalProps {
     items: (Ingredient & { quantity: number })[];
     onConfirm: () => void;
     isProcessing: boolean;
+    selfTestSupplier?: string;
 }
 
-export function OrderSummaryModal({ isOpen, onClose, items, onConfirm, isProcessing }: OrderSummaryModalProps) {
+export function OrderSummaryModal({ isOpen, onClose, items, onConfirm, isProcessing, selfTestSupplier }: OrderSummaryModalProps) {
     return (
         <>
             <Modal
@@ -34,7 +36,8 @@ export function OrderSummaryModal({ isOpen, onClose, items, onConfirm, isProcess
                 usageLabel="Resumen de pedido"
                 scrollContent
                 footer={
-                    <div className="flex w-full items-center justify-end">
+                    <div className="flex w-full items-center justify-end gap-2">
+                        {isOpen && selfTestSupplier && <WhatsAppOrderSelfTest supplier={selfTestSupplier} />}
                         <Button
                             type="button"
                             variant="primary"

@@ -539,6 +539,10 @@ export default function NewOrderPage() {
                 items={selectedItems}
                 onConfirm={handleFinalize}
                 isProcessing={isProcessing}
+                selfTestSupplier={process.env.NEXT_PUBLIC_WHATSAPP_ORDER_SELF_TEST==='1' &&
+                    supplierId && String(supplierId)!=='7' && selectedSupplier &&
+                    dbSuppliers.some(s=>s.id===supplierId && s.phone) ? selectedSupplier : undefined}
+
             />
 
             <OrderSuccessModal
