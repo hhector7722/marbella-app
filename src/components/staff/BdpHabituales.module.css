@@ -53,7 +53,10 @@
   align-content: start;
 }
 .compactModal .customers { --customer-columns: 3; }
-.directoryPanel:not(.compactModal) .directorySpace { --customer-row-gap: 12px; }
+.directoryPanel:not(.compactModal) .directorySpace {
+  --customer-row-gap: 12px;
+  --customer-grid-padding: 17px;
+}
 .directoryPanel:not(.compactModal) .customers { align-content: space-between; }
 .customer {
   --rim: #98c2e34a;
@@ -269,8 +272,12 @@
 .panelToolbar .search {
   width: auto;
   min-width: 0;
-  max-width: 24rem;
-  flex: 1 1 24rem;
+  max-width: 18rem;
+  flex: 1 1 18rem;
+  height: 28px;
+  padding-inline: 9px;
+  border-radius: 9px;
+  font-size: .8125rem;
 }
 .panelConnection {
   display: inline-flex;
@@ -297,4 +304,50 @@
   display: flex;
   flex: 0 0 auto;
   justify-content: flex-end;
+}
+
+/* Auxiliary selector only: actions above 1–20, selected customer below. */
+.standalonePanel .pagers {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  margin-block-end: 8px;
+}
+@container (max-width: 740px) {
+  .standalonePanel .pagers { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .standalonePanel .pagers { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+}
+.pagerActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 2cqw, 16px);
+}
+.pagerCustomerRow {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  padding-block-end: max(10px, env(safe-area-inset-bottom, 0px));
+}
+.pagerCustomerRow .pagerCustomer {
+  width: min(72%, 18rem);
+  pointer-events: none;
+}
+.pagerRecover {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+.panel .pagerActions > button {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.panel .pagerActions:not([data-has-pager]) [data-instance='bdp-clientes-sin-avisador'] {
+  border-color: #55b992;
+  background: #197c51;
+  color: #fff;
+}
+.panel .pagerActions:not([data-has-pager]) [data-instance='bdp-clientes-sin-avisador']:hover:not(:disabled) {
+  background: #21865a;
 }

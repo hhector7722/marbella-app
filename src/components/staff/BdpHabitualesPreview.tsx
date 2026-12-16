@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -13,6 +13,7 @@ import { AVISADORES, clienteVisibleEnSelector, nombreClienteEnSelector, normaliz
 import styles from './BdpHabituales.module.css'
 
 const PAGE_SIZE = 12
+const PANEL_PAGERS = AVISADORES.slice(0, 20)
 function directoryPage(count: number, columns: number, capacity: number, requestedPage: number, balance: boolean) {
   const pages = Math.max(1, Math.ceil(count / capacity))
   const index = Math.min(requestedPage, pages - 1)
@@ -127,7 +128,10 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
     return table === null ? undefined : tables?.[table]
   }
   const statusTime = Date.now()
-  const pickedPager = picked ? observation(picked)?.pager : null
+  const pickedInfo = picked ? observation(picked) : undefined
+  const pickedPager = pickedInfo?.pager ?? null
+  const pickedBorder = bdpClientProductBorder(pickedInfo, statusTime)
+  const pickedQuantity = pickedInfo && pickedBorder ? productQuantity.format(pickedInfo.productCount) : null
   const locked = busy || !!pendingKey
   const destination = 'TPV' + (kioskTerminal ?? 1)
   // TPV2 readiness is checked by the server on this tap, not by the minute-old directory snapshot.
@@ -205,16 +209,22 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
 
   const search = <input type="search" className={styles.search} aria-label="Buscar" placeholder="Buscar..." autoComplete="off"
     value={query} disabled={!directory} onChange={event => { setQuery(event.target.value); setPage(0) }} />
-  const operationalNotice = <>
-    {message && <p className={styles.status} role="status">{message}</p>}
-    {pendingKey && !busy && <Button variant="secondary" instance="bdp-clientes-consultar" onClick={async () => {
+  const recover = pendingKey && !busy && <Button variant="secondary" instance="bdp-clientes-consultar"
+    aria-label={!compact ? 'Consultar estado' : undefined} onClick={async () => {
       setBusy(true)
       try { await check(pendingKey) } catch { setMessage('Resultado no confirmado. Revisa ' + destination + '.') }
       finally { setBusy(false) }
-    }}>Consultar estado</Button>}
+    }}>{compact ? 'Consultar estado' : <RefreshCw size={17} aria-hidden="true" />}</Button>
+  const operationalNotice = compact && <>
+    {message && <p className={styles.status} role="status">{message}</p>}
+    {recover}
   </>
+  const dismiss = <Button variant="secondary" instance="bdp-clientes-volver" disabled={locked}
+    onClick={() => setPicked(null)}>{compact ? 'Volver' : 'Cancelar'}</Button>
+  const withoutPager = <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={locked || cannotPrepare}
+    onClick={() => void prepare(null)}>{pickedPager ? 'Liberar ' + pickedPager : 'Sin avisador'}</Button>
   return <section className={`${styles.panel}${!picked ? ` ${styles.directoryPanel}` : ''}${compact ? ` ${styles.compactModal}` : ` ${styles.standalonePanel}`}`} aria-label="Panel de clientes de BDP">
-    {compact && operationalNotice}
+    {operationalNotice}
     {!picked ? <>
       {!compact && <div className={styles.panelToolbar}>
         {search}
@@ -226,12 +236,11 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
           </span>
         </span>
       </div>}
-      {!compact && operationalNotice}
-      {directoryStatus === 'loading' && <p role="status">Cargando clientes de BDP…</p>}
-      {directoryStatus === 'unavailable' && <p role="status">No se pudo actualizar el directorio de BDP.</p>}
+      {compact && directoryStatus === 'loading' && <p role="status">Cargando clientes de BDP…</p>}
+      {compact && directoryStatus === 'unavailable' && <p role="status">No se pudo actualizar el directorio de BDP.</p>}
       {directory && <>
         {compact && search}
-        {visible.length === 0 && <p className={styles.status}>No hay clientes con ese nombre o código.</p>}
+        {compact && visible.length === 0 && <p className={styles.status}>No hay clientes con ese nombre o código.</p>}
         <div ref={directorySpace} className={styles.directorySpace}>
         <ul ref={directoryGrid} className={styles.customers} aria-label="Clientes">
           {visible.map(entry => {
@@ -246,7 +255,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
             return <li key={entry.code} className="min-w-0">
               <button type="button" className={styles.customer} data-open={info?.open || undefined} data-pager={info?.pager != null || undefined} data-products={border}
                 data-design-exception="native-business-button:tarjeta-del-panel-clientes-con-miniatura"
-                aria-label={label} disabled={!usable || locked} title={label}
+                aria-label={label} disabled={!usable || locked} title={compact ? label : undefined}
                 onClick={() => { if (onOpenOrder) { onOpenOrder(entry); return }; setPicked(entry); setMessage('') }}>
                 <span className={styles.customerName}>{displayName}</span>
                 {quantity && <span className={styles.productBadge} aria-hidden="true">{quantity}</span>}
@@ -264,18 +273,19 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
         </nav>}
         </div>
       </>}
-    </> : <section aria-label="Elegir un avisador">
-      <div className={styles.bar}>
+    </> : <section aria-label="Elegir un avisador" aria-busy={busy || undefined}>
+      {compact ? <div className={styles.bar}>
         <div className={styles.heading}>
           <h2>{displayNameFor(picked.name, picked.code)}</h2>
-          <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={locked || cannotPrepare}
-            onClick={() => void prepare(null)}>{pickedPager ? 'Liberar ' + pickedPager : 'Sin avisador'}</Button>
+          {withoutPager}
         </div>
-        <Button variant="secondary" instance="bdp-clientes-volver" disabled={locked} onClick={() => setPicked(null)}>Volver</Button>
-      </div>
-      {operationalNotice}
-      <div aria-label="Avisadores del 1 al 40" className={styles.pagers}>
-        {AVISADORES.map(numero => {
+        {dismiss}
+      </div> : <div className={styles.pagerActions} data-has-pager={pickedPager != null || undefined}>
+        {dismiss}
+        {withoutPager}
+      </div>}
+      <div aria-label={compact ? 'Avisadores del 1 al 40' : 'Avisadores del 1 al 20'} className={styles.pagers}>
+        {(compact ? AVISADORES : PANEL_PAGERS).map(numero => {
           const note = directory?.find(entry => observation(entry)?.pager === numero)
           return <button key={numero} type="button" className={styles.pager} data-annotated={!!note || undefined}
             data-design-exception="native-business-button:foto-real-del-avisador-como-superficie-tactil"
@@ -285,6 +295,15 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
           </button>
         })}
       </div>
+      {!compact && <div className={styles.pagerCustomerRow}>
+        <div className={`${styles.customer} ${styles.pagerCustomer}`} data-open={pickedInfo?.open || undefined}
+          data-pager={pickedPager != null || undefined} data-products={pickedBorder}>
+          <h2 className={styles.customerName}>{displayNameFor(picked.name, picked.code)}</h2>
+          {pickedQuantity && <span className={styles.productBadge} aria-hidden="true">{pickedQuantity}</span>}
+          {pickedPager != null && <Avisador number={pickedPager} mini />}
+        </div>
+        {recover && <div className={styles.pagerRecover}>{recover}</div>}
+      </div>}
     </section>}
     <ConfirmModal open={active && !!confirm} onClose={() => setConfirm(null)} instance="bdp-clientes-confirmar-avisador"
       scheme="dark" confirmVariant="primary" confirmLabel="Confirmar"
