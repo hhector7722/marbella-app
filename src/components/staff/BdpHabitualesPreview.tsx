@@ -223,7 +223,16 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
     onClick={() => setPicked(null)}>{compact ? 'Volver' : 'Cancelar'}</Button>
   const withoutPager = <Button variant="secondary" instance="bdp-clientes-sin-avisador" disabled={locked || cannotPrepare}
     onClick={() => void prepare(null)}>{pickedPager ? 'Liberar ' + pickedPager : 'Sin avisador'}</Button>
-  return <section className={`${styles.panel}${!picked ? ` ${styles.directoryPanel}` : ''}${compact ? ` ${styles.compactModal}` : ` ${styles.standalonePanel}`}`} aria-label="Panel de clientes de BDP">
+  const pagerButtons = picked ? (compact ? AVISADORES : PANEL_PAGERS).map(numero => {
+    const note = directory?.find(entry => observation(entry)?.pager === numero)
+    return <button key={numero} type="button" className={styles.pager} data-annotated={!!note || undefined}
+      data-design-exception="native-business-button:foto-real-del-avisador-como-superficie-tactil"
+      aria-label={'Avisador ' + numero + (note ? ', anotado en ' + displayNameFor(note.name, note.code) : '')}
+      disabled={locked || cannotPrepare || pickedPager === numero} onClick={() => choosePager(numero)}>
+      <Avisador number={numero} />
+    </button>
+  }) : null
+  return <section className={`${styles.panel}${!picked ? ` ${styles.directoryPanel}` : ''}${compact ? ` ${styles.compactModal}` : ` ${styles.standalonePanel}${picked ? ` ${styles.pagerPanel}` : ''}`}`} aria-label="Panel de clientes de BDP">
     {operationalNotice}
     {!picked ? <>
       {!compact && <div className={styles.panelToolbar}>
@@ -273,7 +282,8 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
         </nav>}
         </div>
       </>}
-    </> : <section aria-label="Elegir un avisador" aria-busy={busy || undefined}>
+    </> : <section aria-label="Elegir un avisador" aria-busy={busy || undefined}
+      className={compact ? undefined : styles.pagerSelector}>
       {compact ? <div className={styles.bar}>
         <div className={styles.heading}>
           <h2>{displayNameFor(picked.name, picked.code)}</h2>
@@ -284,17 +294,9 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
         {dismiss}
         {withoutPager}
       </div>}
-      <div aria-label={compact ? 'Avisadores del 1 al 40' : 'Avisadores del 1 al 20'} className={styles.pagers}>
-        {(compact ? AVISADORES : PANEL_PAGERS).map(numero => {
-          const note = directory?.find(entry => observation(entry)?.pager === numero)
-          return <button key={numero} type="button" className={styles.pager} data-annotated={!!note || undefined}
-            data-design-exception="native-business-button:foto-real-del-avisador-como-superficie-tactil"
-            aria-label={'Avisador ' + numero + (note ? ', anotado en ' + displayNameFor(note.name, note.code) : '')}
-            disabled={locked || cannotPrepare || pickedPager === numero} onClick={() => choosePager(numero)}>
-            <Avisador number={numero} />
-          </button>
-        })}
-      </div>
+      {compact ? <div aria-label="Avisadores del 1 al 40" className={styles.pagers}>
+        {pagerButtons}
+      </div> : pagerButtons}
       {!compact && <div className={styles.pagerCustomerRow}>
         <div className={`${styles.customer} ${styles.pagerCustomer}`} data-open={pickedInfo?.open || undefined}
           data-pager={pickedPager != null || undefined} data-products={pickedBorder}>

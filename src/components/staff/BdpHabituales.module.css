@@ -306,16 +306,34 @@
   justify-content: flex-end;
 }
 
-/* Auxiliary selector only: actions above 1–20, selected customer below. */
-.standalonePanel .pagers {
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  margin-block-end: 8px;
+/* One grid shares extra height equally across actions, pager rows, and customer. */
+.standalonePanel.pagerPanel {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.pagerSelector {
+  --pager-columns: 10;
+  --pager-rows: 2;
+  --pager-photo-height: clamp(48px, calc((100dvh - 222px) / var(--pager-rows)), 135px);
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: repeat(var(--pager-columns), minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: space-between;
+  column-gap: 4px;
+  row-gap: clamp(10px, 1.7dvh, 18px);
+}
+.pagerSelector > :is(.pagerActions, .pagerCustomerRow) { grid-column: 1 / -1; }
+.pagerSelector > .pager { min-height: 54px; }
+.pagerSelector .pagerArt:not(.mini) {
+  width: min(97%, 72px, calc(var(--pager-photo-height) * .5323));
 }
 @container (max-width: 740px) {
-  .standalonePanel .pagers { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .pagerSelector { --pager-columns: 5; --pager-rows: 4; }
 }
 @media (orientation: landscape) and (max-height: 480px) {
-  .standalonePanel .pagers { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .pagerSelector { --pager-columns: 10; --pager-rows: 2; }
 }
 .pagerActions {
   display: grid;
