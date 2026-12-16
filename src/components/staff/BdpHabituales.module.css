@@ -255,6 +255,9 @@
   user-select: none;
 }
 
+/* Keep auxiliary-phone cutouts clear without changing the order modal. */
+.standalonePanel { padding-block-start: max(16px, calc(env(safe-area-inset-top, 0px) + 8px)); }
+
 /* Standalone client panels: one compact toolbar, no page-heading row. */
 .panelToolbar {
   display: flex;

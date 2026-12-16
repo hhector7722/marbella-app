@@ -30,7 +30,9 @@ export function clienteVisibleEnSelector(codigo: number): boolean {
   return !hiddenPickerCodes.has(codigo)
 }
 
-export function nombreClienteEnSelector(nombre: string, codigo: number): string {
+export function nombreClienteEnSelector(nombre: string, codigo: number, panelAuxiliar = false): string {
+  if (panelAuxiliar && codigo === 38) return 'Superacció'
+  if (panelAuxiliar && codigo === 65) return 'Xavi'
   const [primero, segundo] = nombre.trim().split(/\s+/u)
   if (segundo && (codigo === 7 || codigo === 19 || codigo === 35)) return primero + ' ' + segundo
   if (segundo && codigo === 54) return primero + ' ' + segundo.charAt(0).toLocaleUpperCase('es')

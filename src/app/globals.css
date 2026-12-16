@@ -468,6 +468,19 @@ html[data-quick-fab='open'] main {
   padding-inline: 0;
 }
 
+/* The tip breakdown uses its first table row as the modal header. */
+[data-component='Modal'][data-instance='tip-matrix-row-detail'] {
+  --modal-body-start-gap: 0px;
+}
+[data-component='Modal'][data-instance='tip-matrix-row-detail']
+  [data-component='Table'][data-instance='tip-matrix-row-detail'] tr > :is(th, td):first-child {
+  padding-inline-start: var(--espacio-4);
+}
+[data-component='Modal'][data-instance='tip-matrix-row-detail']
+  [data-component='Table'][data-instance='tip-matrix-row-detail'] tr > :is(th, td):last-child {
+  padding-inline-end: var(--espacio-4);
+}
+
 [data-component='Modal'] [data-element='footer'] {
   display: flex;
   flex-wrap: nowrap;
@@ -1741,7 +1754,8 @@ html[data-quick-fab='open'] main {
   text-transform: uppercase;
   color: color-mix(in srgb, var(--color-texto-invertido) 72%, transparent);
 }
-[data-component='Surface'][data-instance='staff-propinas-history-entry'] {
+[data-component='Surface'][data-instance='staff-propinas-history-entry'],
+[data-component='PageScreen'][data-work='table'] [data-instance='staff-propinas-history'] [data-component='Surface'][data-instance='staff-propinas-history-entry'] {
   --home-widget-fill-secondary: rgb(255 255 255 / 0.1);
   --home-widget-ink: var(--color-texto-invertido);
   --home-widget-ink-secondary: color-mix(in srgb, var(--color-texto-invertido) 72%, transparent);
