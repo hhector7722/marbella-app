@@ -44,6 +44,13 @@ export async function readPanel(req: Request, authenticate: () => Promise<PanelA
     if (!active()) return reply({enabled:false, ready:false})
     const db = database()
     const { searchParams } = new URL(req.url)
+    if (searchParams.get('connection') === '1') {
+      if (user.kind !== 'kiosk' || user.terminal !== 2 || !tpv2Enabled()) return reply({ready:false},404)
+      const {data,error} = await db.from('bdp_tpv2_panel_state')
+        .select('enabled,ready,checked_at').eq('id',true).maybeSingle()
+      if (error) return reply({ready:false},503)
+      return reply({ready:tpv2Ready(data)})
+    }
     const key = searchParams.get('requestKey')
     if (key !== null) {
       if (!habitualRequestKey(key)) return reply({ error:'Solicitud no válida' },400)

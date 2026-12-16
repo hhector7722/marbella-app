@@ -55,6 +55,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
   const [tables, setTables] = useState<BdpClientTableObservations | null>(null)
   const [confirm, setConfirm] = useState<{pager:number; other?: string; current?: number} | null>(null)
   const [ready, setReady] = useState(false)
+  const readinessVersion = useRef(0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [pendingKey, setPendingKey] = useState<string | null>(null)
@@ -62,30 +63,51 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
   useEffect(() => {
     if (!active) return
     const signaler = new AbortController()
-    async function refresh() {
+    let reconnect: number | undefined
+    let requested = 0
+
+    async function refresh(initial = false) {
+      const current = ++requested
+      const version = ++readinessVersion.current
       try {
         const response = await fetch(endpoint,{cache:'no-store',signal:signaler.signal})
         if (!response.ok) throw Error()
         const data = await response.json()
         const list = parseBdpCustomerDirectory(data.clients)
         if (!list) throw Error()
-        if (!signaler.signal.aborted) {
-          setDirectory(list)
-          setTables(data.tables ?? null)
-          setReady(data.ready === true)
-          setDirectoryStatus('ready')
+        if (signaler.signal.aborted || current !== requested) return
+        setDirectory(list)
+        setTables(data.tables ?? null)
+        setDirectoryStatus('ready')
+        if (version !== readinessVersion.current) return
+        setReady(data.ready === true)
+        if (initial && kioskTerminal === 2 && data.enabled === true && data.ready !== true) {
+          reconnect = window.setTimeout(async () => {
+            if (signaler.signal.aborted || version !== readinessVersion.current || document.visibilityState !== 'visible') return
+            try {
+              const check = await fetch(endpoint + '?connection=1',{cache:'no-store',signal:signaler.signal})
+              if (!check.ok) return
+              const state = await check.json()
+              if (!signaler.signal.aborted && version === readinessVersion.current && typeof state.ready === 'boolean') setReady(state.ready)
+            } catch { /* Leave the last known state in place. */ }
+          }, 7_000)
         }
       } catch {
-        if (!signaler.signal.aborted) { setDirectoryStatus('unavailable'); setReady(false); if (kioskTerminal) setDirectory(null) }
+        if (!signaler.signal.aborted && current === requested) {
+          setDirectoryStatus('unavailable')
+          if (version === readinessVersion.current) setReady(false)
+          if (kioskTerminal) setDirectory(null)
+        }
       }
     }
-    void refresh()
+    void refresh(true)
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
     const timer = window.setInterval(onVisible, 60_000)
     if (!compact) document.addEventListener('visibilitychange', onVisible)
     return () => {
       signaler.abort()
       window.clearInterval(timer)
+      if (reconnect !== undefined) window.clearTimeout(reconnect)
       if (!compact) document.removeEventListener('visibilitychange', onVisible)
     }
   }, [active, compact, endpoint, kioskTerminal])
@@ -170,7 +192,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
       for (let attempt = 0; ; attempt++) {
         const r = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:key,code:picked.code,pager})})
         if (r.ok) {
-          if (kioskTerminal === 2) setReady(true)
+          if (kioskTerminal === 2) { readinessVersion.current++; setReady(true) }
           break
         }
         const body = await r.json().catch(() => null)
@@ -184,7 +206,7 @@ export function BdpClientesPanel({ active = true, onOpenOrder, kioskTerminal }: 
         }
         if (r.status < 500 || body?.notQueued === true) {
           setPendingKey(null)
-          if (waitingForTpv2) setReady(false)
+          if (waitingForTpv2) { readinessVersion.current++; setReady(false) }
           setMessage(waitingForTpv2 ? 'TPV2 no está disponible. Si está en Ventas, deja libre la pantalla y vuelve a pulsar.' :
             body?.error || 'No se pudo preparar la cuenta.')
           return
