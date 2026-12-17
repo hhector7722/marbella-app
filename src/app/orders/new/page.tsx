@@ -1,9 +1,5 @@
 'use client';
 
-import { format } from 'date-fns';
-import { LegacyOrderSummaryModal } from '@/components/orders/LegacyOrderSummaryModal';
-import { OrderSuccessModal } from '@/components/orders/OrderSuccessModal';
-import { generateOrderPDF } from '@/utils/orders/pdf-generator';
 import { WhatsappSupplierIds } from '@/lib/orders/whatsapp-supplier-ids';
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -67,25 +63,15 @@ export default function NewOrderPage() {
     const [confirmation, setConfirmation] = useState<{ orderId: string; review: WhatsappSupplierReview } | null>(null);
     const [sending, setSending] = useState(false);
     const [sendComplete, setSendComplete] = useState(false);
-    const [isSummaryOpen, setIsSummaryOpen] = useState(false);
-    const [isSuccessOpen, setIsSuccessOpen] = useState(false);
-    const [isUploading, setIsUploading] = useState(false);
-    const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-    const [generatedBlob, setGeneratedBlob] = useState<Blob | null>(null);
-    const [isGenerating, setIsGenerating] = useState(false);
-    const [supplierPhoneForSuccess, setSupplierPhoneForSuccess] = useState<string | null>(null);
     const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
     const [lastDispatchThisWeek, setLastDispatchThisWeek] = useState<DispatchedWeekRow & { supplierId: string | null }>({ ...EMPTY_DISPATCHED_WEEK_ROW, supplierId: null });
     const outputRef = useRef<OrderOutput | null>(null);
     const actionLocked = useRef(false);
 
-    const currentOrderIdRef = useRef<string | null>(null);
-    const pendingDispatchRef = useRef(false);
-
     // supplierId for drafts (drafts are shared per supplier)
     const supplierId = selectedSupplier ? dbSuppliers.find(s => s.name === selectedSupplier)?.id ?? null : null;
 
-    const automatic = WhatsappSupplierIds.has(String(supplierId));
+    const canSend = supplierId !== null && WhatsappSupplierIds.has(String(supplierId));
 
     useEffect(() => {
         const init = async () => {
@@ -230,157 +216,14 @@ export default function NewOrderPage() {
 
     const openSummary = () => {
         const supplier = dbSuppliers.find(row => row.id === supplierId);
-        if (!supplier || !userId || !selectedItems.length) return;
+        if (!supplier || !userId || !selectedItems.length || actionLocked.current) return;
         // Freeze what the user sees, even if another employee edits the shared draft.
-        if (!automatic) { setIsSummaryOpen(true); return; }
         setSummary({
             supplier: { id: supplier.id, name: supplier.name },
             items: selectedItems.map(({ id, name, quantity, unit, image_url }) => ({ id, name, quantity, unit, image_url })),
         });
         setSummaryMessage(null);
         setConfirmation(null);
-    };
-
-    const persistDispatch = async (orderId: string) => {
-        const { data, error } = await supabase.rpc('mark_purchase_order_dispatched', {
-            p_order_id: orderId,
-        });
-        if (error || data !== true) {
-            toast.error('No se ha podido registrar el pedido como tramitado');
-            return;
-        }
-        const fallback: DispatchedWeekRow = {
-            dispatched: true,
-            firstName: null,
-            dispatchedAt: new Date().toISOString(),
-        };
-        if (!supplierId) {
-            setLastDispatchThisWeek({ ...fallback, supplierId });
-            return;
-        }
-        const { data: weekly, error: weeklyError } = await supabase.rpc('supplier_last_dispatched_order_this_week', {
-            p_supplier_id: String(supplierId),
-        });
-        if (weeklyError) {
-            setLastDispatchThisWeek({ ...fallback, supplierId });
-            return;
-        }
-        const row = readDispatchedWeekRow(weekly);
-        setLastDispatchThisWeek({ ...(row.dispatched ? row : fallback), supplierId });
-    };
-
-    const handleDispatched = () => {
-        const orderId = currentOrderIdRef.current;
-        if (!orderId) {
-            pendingDispatchRef.current = true;
-            return;
-        }
-        void persistDispatch(orderId);
-    };
-
-    const handleFinalize = async () => {
-        if (selectedItems.length === 0) {
-            toast.error('No hay productos seleccionados');
-            return;
-        }
-
-        if (!selectedSupplier) {
-            toast.error('Debes seleccionar un proveedor');
-            return;
-        }
-
-        const targetSupplier = dbSuppliers.find(s => s.name.toLowerCase() === selectedSupplier.toLowerCase());
-        if (!targetSupplier) {
-            toast.error('Proveedor no registrado');
-            return;
-        }
-
-        currentOrderIdRef.current = null;
-        pendingDispatchRef.current = false;
-        setIsProcessing(true);
-        try {
-            const orderNum = `ORD-${Date.now().toString().slice(-6)}`;
-            const blob = await generateOrderPDF({
-                supplierName: selectedSupplier,
-                items: selectedItems.map(i => ({
-                    name: i.name,
-                    quantity: i.quantity,
-                    unit: i.unit,
-                    price: 0,
-                    image: i.image_url
-                })),
-                orderNumber: orderNum
-            });
-            setGeneratedBlob(blob);
-
-            setIsSummaryOpen(false);
-            setIsSuccessOpen(true);
-            setIsGenerating(true);
-            setIsUploading(true);
-            setSupplierPhoneForSuccess(targetSupplier.phone ?? null);
-
-            const { data: order, error: orderError } = await supabase.from('purchase_orders').insert({
-                order_number: orderNum,
-                created_by: userId,
-                supplier_id: targetSupplier.id,
-                supplier_name: selectedSupplier,
-                total_items: selectedItems.length,
-                status: 'SENT'
-            }).select().single();
-
-            if (orderError) throw orderError;
-
-            currentOrderIdRef.current = order.id;
-            if (pendingDispatchRef.current) {
-                pendingDispatchRef.current = false;
-                void persistDispatch(order.id);
-            }
-
-            const orderItems = selectedItems.map(i => ({
-                purchase_order_id: order.id,
-                ingredient_id: i.id,
-                ingredient_name: i.name,
-                quantity: i.quantity,
-                unit: i.unit,
-                unit_price: 0
-            }));
-            await supabase.from('purchase_order_items').insert(orderItems);
-
-            const fileName = `${orderNum}.pdf`;
-            const { error: uploadError } = await supabase.storage.from('orders').upload(fileName, blob);
-            if (uploadError) throw uploadError;
-
-            const { data: { publicUrl } } = supabase.storage.from('orders').getPublicUrl(fileName);
-            await supabase.from('purchase_orders').update({ pdf_url: publicUrl }).eq('id', order.id);
-            setPdfUrl(publicUrl);
-
-            // PERSISTENCE: We NO LONGER clear drafts here.
-            setIsGenerating(false);
-            toast.success('Pedido registrado (cantidades conservadas)');
-
-        } catch (error: any) {
-            console.error('Error finalizing order:', error);
-            toast.error('Error: ' + error.message);
-        } finally {
-            setIsProcessing(false);
-            setIsUploading(false);
-            setIsGenerating(false);
-        }
-    };
-
-    const handleDownload = () => {
-        if (!generatedBlob) return;
-        const url = URL.createObjectURL(generatedBlob);
-        const a = document.createElement('a');
-        a.style.display = 'none';
-        a.href = url;
-        a.download = `Pedido_${format(new Date(), 'yyyyMMdd_HHmm')}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
-        }, 100);
     };
 
     function showSendStatus(status:string) {
@@ -399,7 +242,7 @@ export default function NewOrderPage() {
     }
 
     async function confirmWhatsapp() {
-        if (!confirmation || actionLocked.current) return;
+        if (!confirmation || !canSend || summary?.supplier.id !== supplierId || actionLocked.current) return;
         actionLocked.current=true;
         const { orderId, review }=confirmation;
         setConfirmation(null);
@@ -426,6 +269,7 @@ export default function NewOrderPage() {
 
     const handleSummaryAction = async (action: OrderSummaryAction) => {
         if (!summary || summary.supplier.id !== supplierId || !userId || actionLocked.current) return;
+        if (action === 'send' && !canSend) return;
         actionLocked.current = true;
         setActiveAction(action);
         setSummaryMessage(null);
@@ -467,11 +311,6 @@ export default function NewOrderPage() {
                     throw error;
                 }
             } else {
-                // Santa Teresa continues to use its separately gated portal pilot.
-                if (String(summary.supplier.id)==='7') {
-                    showSendStatus('unavailable');
-                    return;
-                }
                 const review=await whatsappSupplierStatus(result.orderId);
                 if (isWhatsappSupplierReview(review)) setConfirmation({orderId:result.orderId,review});
                 else showSendStatus(review.status);
@@ -664,35 +503,6 @@ export default function NewOrderPage() {
 
 
             {/* MODALS */}
-            <LegacyOrderSummaryModal
-                isOpen={!automatic && isSummaryOpen}
-                onClose={() => setIsSummaryOpen(false)}
-                items={selectedItems}
-                onConfirm={handleFinalize}
-                isProcessing={isProcessing}
-                selfTestSupplier={process.env.NEXT_PUBLIC_WHATSAPP_ORDER_SELF_TEST==='1' &&
-                    supplierId && String(supplierId)!=='7' && selectedSupplier &&
-                    dbSuppliers.some(s=>s.id===supplierId && s.phone) ? selectedSupplier : undefined}
-
-            />
-
-            <OrderSuccessModal
-                isOpen={!automatic && isSuccessOpen}
-                pdfUrl={pdfUrl}
-                generatedBlob={generatedBlob}
-                supplierPhone={supplierPhoneForSuccess}
-                isUploading={isUploading}
-                isGenerating={isGenerating}
-                onDownload={handleDownload}
-                onDispatched={handleDispatched}
-                onClose={() => {
-                    setIsSuccessOpen(false);
-                    setSupplierPhoneForSuccess(null);
-                    // Persistent quantities: no router.refresh() or reset needed
-                }}
-            />
-
-
             <OrderSummaryModal
                 isOpen={summary !== null && summary.supplier.id === supplierId}
                 onClose={() => {
@@ -704,14 +514,12 @@ export default function NewOrderPage() {
                 items={summary?.items ?? []}
                 onAction={action => void handleSummaryAction(action)}
                 activeAction={activeAction}
+                canSend={canSend}
                 message={summaryMessage}
                 confirmation={confirmation?.review}
                 sending={sending}
                 onCancelSend={() => setConfirmation(null)}
                 onConfirmSend={() => void confirmWhatsapp()}
-                selfTestSupplier={process.env.NEXT_PUBLIC_WHATSAPP_ORDER_SELF_TEST==='1' &&
-                    summary && String(summary.supplier.id)!=='7' &&
-                    dbSuppliers.some(s=>s.id===summary.supplier.id && s.phone) ? summary.supplier.name : undefined}
             />
 
             {sending && <OrderSendingProgress open complete={sendComplete} instance="whatsapp-supplier-progress" />}

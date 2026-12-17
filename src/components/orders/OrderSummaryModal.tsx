@@ -1,7 +1,6 @@
 'use client';
 
 import './order-summary-sales.css';
-import { WhatsAppOrderSelfTest } from '@/components/orders/WhatsAppOrderSelfTest';
 import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
@@ -16,12 +15,12 @@ interface OrderSummaryModalProps {
     items: { id: string; name: string; image_url: string | null; unit: string; quantity: number }[];
     onAction: (action: OrderSummaryAction) => void;
     activeAction: OrderSummaryAction | null;
+    canSend: boolean;
     message?: string | null;
     confirmation?: WhatsappSupplierReview;
     sending?: boolean;
     onCancelSend: () => void;
     onConfirmSend: () => void;
-    selfTestSupplier?: string;
 }
 
 const ACTIONS = [
@@ -30,8 +29,8 @@ const ACTIONS = [
     { id: 'send', label: 'Enviar' },
 ] as const;
 
-export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeAction, message, confirmation, sending, onCancelSend, onConfirmSend, selfTestSupplier }: OrderSummaryModalProps) {
-    const displayedItems = confirmation
+export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeAction, canSend, message, confirmation, sending, onCancelSend, onConfirmSend }: OrderSummaryModalProps) {
+    const displayedItems = confirmation && canSend
         ? confirmation.items.map((row, i) => ({
             ...row,
             id: `review-${i}`,
@@ -48,12 +47,14 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                 variant="amplify"
                 layer="base"
                 instance="order-summary"
+                scheme="dark"
+                containerClassName="order-summary-sales-modal"
                 usageId="order-summary"
                 usageLabel="Resumen de pedido"
                 scrollContent
                 hideCloseButton={locked}
                 closeOnBackdrop={!locked}
-                footer={confirmation ? [
+                footer={confirmation && canSend ? [
                     <Button key="cancel" type="button" variant="secondary" layout="hug" instance="order-summary-cancel-send" onClick={onCancelSend}>Cancelar</Button>,
                     <Button key="confirm" type="button" variant="primary" layout="hug" instance="order-summary-confirm-send" onClick={onConfirmSend}>Confirmar envío</Button>,
                 ] : ACTIONS.map(({ id, label }) => (
@@ -63,7 +64,7 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                         variant={id === 'send' ? 'primary' : 'secondary'}
                         instance={`order-summary-${id}`}
                         layout="hug"
-                        disabled={locked || items.length === 0}
+                        disabled={locked || items.length === 0 || (id === 'send' && !canSend)}
                         loading={activeAction === id}
                         onClick={() => onAction(id)}
                     >
@@ -93,19 +94,16 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                                             </div>
                                         </td>
                                         <td className="px-1 text-center text-sm font-bold tabular-nums">{item.quantity}</td>
-                                        <td className="break-words px-3 text-right text-xs text-white/85">{item.unit}</td>
+                                        <td className="break-words px-3 text-right text-xs">{item.unit}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                     </div>
-                    {confirmation && <p className="mt-3 text-sm text-ds-texto-fuerte">
+                    {confirmation && canSend && <p className="mt-3 text-sm text-ds-texto-invertido">
                         Se enviarán estas cantidades a {confirmation.supplier} por WhatsApp (número terminado en {confirmation.lastDigits}).
                     </p>}
-                    {message && <p className="mt-3 text-sm text-ds-texto-fuerte" role="status">{message}</p>}
-                    {isOpen && selfTestSupplier && !confirmation && !sending && (
-                        <WhatsAppOrderSelfTest supplier={selfTestSupplier} disabled={!!activeAction} />
-                    )}
+                    {message && <p className="mt-3 text-sm text-ds-texto-invertido" role="status">{message}</p>}
                 </div>
             </Modal>
             <QuickCashTools calculator />
