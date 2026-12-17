@@ -18,7 +18,7 @@ type Request={requestKey:string;tableNumber:number;operation:Operation;fingerpri
 type Job={status:'queued'|'executing'|'confirmed'|'rejected'|'expired'|'uncertain';table_number:number;result?:{detail?:string;inspection?:BdpAccountInspection}}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 
-export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshToken,refreshPending,draftRows,expandedLine,setExpandedLine,draftCount,draftTotal,draftStatus,draftNote,draftActions,onClearDraft,draftAllowed,onCancellationChange,sendAction,disabled,inspectReady,ready,cancelLinePilotReady,extendedReady,cancelProductReady,agentBusy,products,onInspection,onBusyChange}:{tableNumber:number;storageScope:string|null;open:boolean;onClose:()=>void;refreshToken:number;refreshPending:boolean;draftRows:ReactNode;expandedLine:string|null;setExpandedLine:Dispatch<SetStateAction<string|null>>;draftCount:number;draftTotal:number;draftStatus:ReactNode;draftNote:string;draftActions:ReactNode;onClearDraft:()=>void;draftAllowed:boolean;onCancellationChange:(value:boolean)=>void;sendAction:ReactNode;disabled:boolean;inspectReady:boolean;ready:boolean;cancelLinePilotReady:boolean;extendedReady:boolean;cancelProductReady:boolean;agentBusy:boolean;products:ReadonlyMap<number,MobileCatalogProduct>;onInspection:(value:BdpAccountInspection|null)=>void;onBusyChange:(value:boolean)=>void}){
+export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshToken,refreshPending,draftRows,expandedLine,setExpandedLine,draftCount,draftTotal,draftStatus,draftNote,draftActions,onClearDraft,draftAllowed,onCancellationChange,sendAction,disabled,inspectReady,ready,cancelLinePilotReady,extendedReady,cancelProductReady,agentBusy,products,onInspection,onBusyChange,onLoadingChange}:{tableNumber:number;storageScope:string|null;open:boolean;onClose:()=>void;refreshToken:number;refreshPending:boolean;draftRows:ReactNode;expandedLine:string|null;setExpandedLine:Dispatch<SetStateAction<string|null>>;draftCount:number;draftTotal:number;draftStatus:ReactNode;draftNote:string;draftActions:ReactNode;onClearDraft:()=>void;draftAllowed:boolean;onCancellationChange:(value:boolean)=>void;sendAction:ReactNode;disabled:boolean;inspectReady:boolean;ready:boolean;cancelLinePilotReady:boolean;extendedReady:boolean;cancelProductReady:boolean;agentBusy:boolean;products:ReadonlyMap<number,MobileCatalogProduct>;onInspection:(value:BdpAccountInspection|null)=>void;onBusyChange:(value:boolean)=>void;onLoadingChange:(value:boolean)=>void}){
  const storageKey='marbella-bdp-management-'+(storageScope?storageScope+'-':'')+tableNumber
  const [view,setView]=useState<BdpAccountInspection|null>(null)
  const [pending,setPending]=useState<Request|null>(null)
@@ -152,6 +152,10 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
  const productGroups=groupBdpAccountLines(view?.lines??[])
  const closeLine=()=>{setTransferLine(null);setDestinationView(null);setDestination('')}
  const working=!!pending||sending
+ // Keep unresolved mutations locked without presenting a terminal error as a continuing load.
+ const loadingAccount=pending?.operation==='inspect'&&pending.tableNumber===tableNumber
+   &&!error&&(sending||!job||job.status==='queued'||job.status==='executing')
+ useEffect(()=>onLoadingChange(loadingAccount),[loadingAccount,onLoadingChange])
  useEffect(()=>onCancellationChange(pending?.operation==='cancel-all'),[pending,onCancellationChange])
  const canDeleteAccount=!working&&!disabled&&!agentBusy&&(view?.lines.length?ready:draftAllowed&&draftCount>0)
  const deleteAccount=()=>{

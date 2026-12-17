@@ -321,6 +321,32 @@
   position: relative;
   isolation: isolate;
 }
+/* Transient connection/queue text must not resize the measured catalog viewport. */
+.orderStatusOverlay {
+  position: absolute;
+  inset: 100% 0 auto;
+  border-radius: var(--radio-superficie);
+  background: var(--buscador-global-fondo);
+  color: white;
+  text-align: center;
+  font-size: .75rem;
+  padding: var(--espacio-1) var(--espacio-2);
+  pointer-events: none;
+}
+.productViewport { scrollbar-gutter: stable; }
+.orderPanel[data-expanded='false'] {
+  /* 3 summary rows + both gaps, padding and borders; never tracks the content. */
+  box-sizing: border-box;
+  block-size: 59px;
+}
+.orderLoading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: var(--color-marca);
+}
 .orderPanel {
   position: relative;
   flex: 0 0 auto;

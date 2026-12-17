@@ -93,6 +93,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   const orderPreviewCount=3
   const [account,setAccount]=useState<BdpAccountInspection|null>(null)
   const [accountBusy,setAccountBusy]=useState(false)
+  const [accountLoading,setAccountLoading]=useState(false)
   const [accountCancelPending,setAccountCancelPending]=useState(false)
   const registered=groupBdpAccountLines(account?.lines??[]).map(group=>({...group.line,quantity:group.quantity,total:group.total}))
   const lineCount=items.length+registered.length
@@ -509,15 +510,15 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
               {status?.ready?<Check size={11} strokeWidth={3} aria-hidden/>:<X size={11} strokeWidth={3} aria-hidden/>}
             </span>
           </div>
+          {(status?.operationAllowed===false||error||current?.result?.detail||(!current&&status?.active))&&(
+            <div className={styles.orderStatusOverlay} role="status">
+              {status?.operationAllowed===false&&<p>Modo consulta · {status.operationMessage}</p>}
+              {!current&&status?.active&&<p>Otra comanda ocupa el ejecutor.</p>}
+              {current?.result?.detail&&<p>{current.result.detail}</p>}
+              {error&&<p className="text-rose-200" role="alert">{error}</p>}
+            </div>
+          )}
         </header>
-        {status?.operationAllowed===false&&<p role="status" className="shrink-0 text-center text-xs text-white/75">Modo consulta · {status.operationMessage}</p>}
-        {(error||current?.result?.detail||(!current&&status?.active))&&(
-          <div className="shrink-0 text-center text-xs text-white/75" role="status">
-            {!current&&status?.active&&<p>Otra comanda ocupa el ejecutor.</p>}
-            {current?.result?.detail&&<p>{current.result.detail}</p>}
-            {error&&<p className="text-rose-200" role="alert">{error}</p>}
-          </div>
-        )}
         {catalog&&<nav aria-label="Categorías" className={`${styles.categoryNav} custom-scrollbar`}>
           {tabs.map(tab=><button key={tab.id} type="button" aria-pressed={active===tab.id&&!term} onClick={()=>{setCategory(tab.id);setChild(null);setSearch('')}} className={styles.categoryItem}>
             {categoryIcon(tab)}
@@ -529,7 +530,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
             {children.map(tab=><CartaSubcategoryPickerButton key={tab.id} variant="label" label={tab.name.replace(/^Bocadillos\s*[-–—]\s*(Calientes|Fríos|Especiales)\s*$/i, '$1').replace(/^Bebidas\s*[-–—]\s*/i, '')} isActive={activeChild===tab.id} onClick={()=>{setChild(tab.id)}}/>)}
           </div>
         </nav>}
-        <div ref={productViewport} aria-busy={catalogLoading} className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain custom-scrollbar">
+        <div ref={productViewport} aria-busy={catalogLoading} className={`${styles.productViewport} mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain custom-scrollbar`}>
           {!catalog&&catalogLoading?<div className="flex h-full items-center justify-center text-white" role="status" aria-label="Cargando productos"><LoadingSpinner size="lg"/></div>:!catalog?<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-white/80" role="alert"><p className="text-sm">{catalogError||'No se pudo cargar el catálogo'}</p><Button type="button" variant="secondary" instance="bdp-catalog-retry" onClick={onRetryCatalog}>Reintentar</Button></div>:
           <div className={styles.productGridContent}>
               <div className={styles.grid} style={gridStyle} data-design-exception="product-grid:densidad adaptativa del comandero según productos y viewport">
@@ -574,6 +575,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           </div>}
         </div>
         <footer className={styles.orderPanel} data-expanded={false} data-expandable={tableNumber>0} aria-label="Abrir cuenta de la mesa" aria-haspopup="dialog" tabIndex={0} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setAccountOpen(true)}}} onClick={onOrderClick}>
+          {lineCount===0&&accountLoading&&<div className={styles.orderLoading} role="status" aria-label="Consultando BDP"><LoadingSpinner size="sm"/></div>}
           <ul className={styles.orderLines} aria-label="Productos de la comanda">
             {items.slice(0,orderPreviewCount).map(line=>{
               const {price,name,portion,components}=draftDescription(line)
@@ -591,7 +593,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
                 <span className={styles.orderLinePrice}>{money(line.total)}</span>
               </li>
             ))}
-            {lineCount===0&&<li className={styles.orderEmpty}>{accountBusy||accountRefreshing?'Consultando BDP…':account?'Sin productos':'—'}</li>}
+            {lineCount===0&&!accountLoading&&<li className={styles.orderEmpty}>{account?'Sin productos':'—'}</li>}
           </ul>
           <div className={styles.orderSummary}>
             {lineCount>0&&<>
@@ -605,7 +607,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           </div>
         </footer>
       </div>
-      <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} open={accountOpen} onClose={()=>setAccountOpen(false)} refreshToken={accountRefresh} refreshPending={accountRefreshing} disabled={busy||!!requestKey} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={operationAllowed&&!requestKey&&!busy&&!accountRefreshing&&!!status?.manageReady} cancelLinePilotReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelLinePilotReady && tableNumber===11} extendedReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.tableOpsReady} cancelProductReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelProductReady} agentBusy={!!status?.active} products={byId} onInspection={setAccount} onBusyChange={setAccountBusy} draftRows={pendingRows} expandedLine={expandedLine} setExpandedLine={setExpandedLine} draftCount={items.length} draftTotal={total} draftStatus={<>{error&&<p role="alert" className={styles.manageError}>{error}</p>}{current?.result?.detail&&<p role="status">{current.result.detail}</p>}</>} draftNote={generalNote} onClearDraft={clearDraft} draftAllowed={operationAllowed&&!locked} onCancellationChange={setAccountCancelPending} draftActions={<button type="button" disabled={locked} className={styles.headerComment} data-design-exception="native-business-button:mismo estilo que comentario de fila BDP" title="Comentario general" aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><span>Comentario</span></button>} sendAction={sendAction('bdp-account-send')}/>
+      <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} open={accountOpen} onClose={()=>setAccountOpen(false)} refreshToken={accountRefresh} refreshPending={accountRefreshing} disabled={busy||!!requestKey} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={operationAllowed&&!requestKey&&!busy&&!accountRefreshing&&!!status?.manageReady} cancelLinePilotReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelLinePilotReady && tableNumber===11} extendedReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.tableOpsReady} cancelProductReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelProductReady} agentBusy={!!status?.active} products={byId} onInspection={setAccount} onBusyChange={setAccountBusy} onLoadingChange={setAccountLoading} draftRows={pendingRows} expandedLine={expandedLine} setExpandedLine={setExpandedLine} draftCount={items.length} draftTotal={total} draftStatus={<>{error&&<p role="alert" className={styles.manageError}>{error}</p>}{current?.result?.detail&&<p role="status">{current.result.detail}</p>}</>} draftNote={generalNote} onClearDraft={clearDraft} draftAllowed={operationAllowed&&!locked} onCancellationChange={setAccountCancelPending} draftActions={<button type="button" disabled={locked} className={styles.headerComment} data-design-exception="native-business-button:mismo estilo que comentario de fila BDP" title="Comentario general" aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><span>Comentario</span></button>} sendAction={sendAction('bdp-account-send')}/>
       <Modal open={editGeneral} onClose={()=>setEditGeneral(false)} title="Comentario general" variant="compact" scheme="dark" hideHeaderDivider dismissScope="self" instance="bdp-general-note" parentInstance="bdp-table-management" footer={<Button type="button" variant="primary" instance="bdp-save-general-note" disabled={locked} onClick={()=>{const note=normalizeHandyText(noteDraft.replace(/\r?\n/g,' / '));try{parseNativeDraft([],note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}if(note!==noteDraft.trim())toast.message('Comentario adaptado a Handy');setGeneralNote(note);setEditGeneral(false)}}>Guardar</Button>}>
         <div className={styles.quickModifierEditor}><div className={styles.commentChips}>{catalog?.generalCommentOptions?.map(note=><button type="button" key={note} aria-pressed={noteDraft.split('\n').includes(note)} onClick={()=>setNoteDraft(old=>toggleComment(old,note,500))}>{note}</button>)}</div>
         <textarea className={styles.modifierInput} rows={4} maxLength={120} placeholder="Texto libre..." value={noteDraft} onChange={event=>setNoteDraft(event.target.value)}/>
