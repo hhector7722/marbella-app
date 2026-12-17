@@ -1,33 +1,49 @@
 'use client';
 
+import './order-summary-sales.css';
 import { WhatsAppOrderSelfTest } from '@/components/orders/WhatsAppOrderSelfTest';
 import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { TABLE_COMPONENT_ID } from '@/lib/design-system';
+import type { WhatsappSupplierReview } from '@/lib/orders/whatsapp-supplier-client';
 
-interface Ingredient {
-    id: string;
-    name: string;
-    image_url: string | null;
-    unit: string;
-}
+export type OrderSummaryAction = 'download' | 'share' | 'send';
 
 interface OrderSummaryModalProps {
     isOpen: boolean;
     onClose: () => void;
-    items: (Ingredient & { quantity: number })[];
-    onConfirm: () => void;
-    isProcessing: boolean;
+    items: { id: string; name: string; image_url: string | null; unit: string; quantity: number }[];
+    onAction: (action: OrderSummaryAction) => void;
+    activeAction: OrderSummaryAction | null;
+    message?: string | null;
+    confirmation?: WhatsappSupplierReview;
+    sending?: boolean;
+    onCancelSend: () => void;
+    onConfirmSend: () => void;
     selfTestSupplier?: string;
 }
 
-export function OrderSummaryModal({ isOpen, onClose, items, onConfirm, isProcessing, selfTestSupplier }: OrderSummaryModalProps) {
+const ACTIONS = [
+    { id: 'download', label: 'Descargar' },
+    { id: 'share', label: 'Compartir' },
+    { id: 'send', label: 'Enviar' },
+] as const;
+
+export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeAction, message, confirmation, sending, onCancelSend, onConfirmSend, selfTestSupplier }: OrderSummaryModalProps) {
+    const displayedItems = confirmation
+        ? confirmation.items.map((row, i) => ({
+            ...row,
+            id: `review-${i}`,
+            image_url: items.find(item => item.name === row.name)?.image_url ?? null,
+        }))
+        : items;
+    const locked=!!activeAction || !!sending;
     return (
         <>
             <Modal
                 open={isOpen}
-                onClose={onClose}
+                onClose={() => { if (!locked) onClose(); }}
                 title="Pedido"
                 variant="amplify"
                 layer="base"
@@ -35,58 +51,62 @@ export function OrderSummaryModal({ isOpen, onClose, items, onConfirm, isProcess
                 usageId="order-summary"
                 usageLabel="Resumen de pedido"
                 scrollContent
-                footer={
-                    <div className="flex w-full items-center justify-end gap-2">
-                        {isOpen && selfTestSupplier && <WhatsAppOrderSelfTest supplier={selfTestSupplier} />}
-                        <Button
-                            type="button"
-                            variant="primary"
-                            instance="order-summary-continue"
-                            disabled={isProcessing}
-                            loading={isProcessing}
-                            loadingLabel="Procesando..."
-                            onClick={onConfirm}
-                        >
-                            Continuar
-                        </Button>
-                    </div>
-                }
+                hideCloseButton={locked}
+                closeOnBackdrop={!locked}
+                footer={confirmation ? [
+                    <Button key="cancel" type="button" variant="secondary" layout="hug" instance="order-summary-cancel-send" onClick={onCancelSend}>Cancelar</Button>,
+                    <Button key="confirm" type="button" variant="primary" layout="hug" instance="order-summary-confirm-send" onClick={onConfirmSend}>Confirmar envío</Button>,
+                ] : ACTIONS.map(({ id, label }) => (
+                    <Button
+                        key={id}
+                        type="button"
+                        variant={id === 'send' ? 'primary' : 'secondary'}
+                        instance={`order-summary-${id}`}
+                        layout="hug"
+                        disabled={locked || items.length === 0}
+                        loading={activeAction === id}
+                        onClick={() => onAction(id)}
+                    >
+                        {label}
+                    </Button>
+                ))}
             >
-                <table data-component={TABLE_COMPONENT_ID} data-instance="order-summary-lines" className="w-full text-left table-fixed">
-                    <thead>
-                        <tr>
-                            <th className="w-[55%]">Producto</th>
-                            <th className="text-center w-[20%]">Cant.</th>
-                            <th className="text-right w-[25%]">U.</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {items.map((item) => (
-                            <tr key={item.id} className="border-b border-zinc-50 group hover:bg-zinc-50/50 transition-colors">
-                                <td className="px-2 sm:px-4 py-1 sm:py-4">
-                                    <div className="flex items-center gap-2 sm:gap-4 overflow-hidden">
-                                        <div className="w-8 h-8 sm:w-14 sm:h-14 bg-white rounded-lg sm:rounded-xl flex items-center justify-center overflow-hidden border border-zinc-100 shrink-0">
-                                            {item.image_url ? (
-                                                <img src={item.image_url} className="w-full h-full object-contain p-0.5 sm:p-1" alt={item.name} />
-                                            ) : (
-                                                <div className="w-4 h-4 sm:w-6 sm:h-6 bg-zinc-100 rounded-full" />
-                                            )}
-                                        </div>
-                                        <span className="font-bold text-gray-700 text-[10px] sm:text-base truncate">{item.name}</span>
-                                    </div>
-                                </td>
-                                <td className="px-2 sm:px-4 py-1 sm:py-4 text-center">
-                                    <span className="font-black text-[#36606F] text-sm sm:text-xl">{item.quantity}</span>
-                                </td>
-                                <td className="px-2 sm:px-4 py-1 sm:py-4 text-right">
-                                    <span className="text-[7px] sm:text-xs text-gray-400 font-bold uppercase py-0.5 sm:py-1 px-1.5 sm:px-3 bg-zinc-100 rounded-full tracking-wider whitespace-nowrap">
-                                        {item.unit}
-                                    </span>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                <div className="px-3 pb-3 pt-1 sm:px-5">
+                    <div className="order-summary-sales-table">
+                        <table data-component={TABLE_COMPONENT_ID} data-instance="order-summary-lines" className="w-full text-left table-fixed">
+                            <thead>
+                                <tr>
+                                    <th scope="col" className="w-[58%] px-3 py-2">Producto</th>
+                                    <th scope="col" className="w-[17%] px-1 py-2 text-center">Cant.</th>
+                                    <th scope="col" className="w-[25%] px-3 py-2 text-right">Unidad</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {displayedItems.map((item) => (
+                                    <tr key={item.id}>
+                                        <td className="px-3 py-1.5 sm:py-2">
+                                            <div className="flex items-center gap-2 sm:gap-3">
+                                                {item.image_url ? (
+                                                    <img src={item.image_url} className="size-8 shrink-0 object-contain sm:size-11" alt="" />
+                                                ) : <span aria-hidden className="size-8 shrink-0 sm:size-11" />}
+                                                <span className="min-w-0 break-words text-xs font-semibold sm:text-sm">{item.name}</span>
+                                            </div>
+                                        </td>
+                                        <td className="px-1 text-center text-sm font-bold tabular-nums">{item.quantity}</td>
+                                        <td className="break-words px-3 text-right text-xs text-white/85">{item.unit}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    {confirmation && <p className="mt-3 text-sm text-ds-texto-fuerte">
+                        Se enviarán estas cantidades a {confirmation.supplier} por WhatsApp (número terminado en {confirmation.lastDigits}).
+                    </p>}
+                    {message && <p className="mt-3 text-sm text-ds-texto-fuerte" role="status">{message}</p>}
+                    {isOpen && selfTestSupplier && !confirmation && !sending && (
+                        <WhatsAppOrderSelfTest supplier={selfTestSupplier} disabled={!!activeAction} />
+                    )}
+                </div>
             </Modal>
             <QuickCashTools calculator />
         </>

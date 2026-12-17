@@ -1,0 +1,23 @@
+[data-component='Modal'][data-instance='order-summary'] .order-summary-sales-table {
+  overflow: hidden;
+  border-radius: var(--radio-superficie);
+  background: var(--ventas-home-main);
+  border: 1px solid var(--ventas-premium-edge);
+  box-shadow: var(--ventas-premium-shadow-main);
+  color: #fff;
+}
+[data-component='Modal'][data-instance='order-summary']
+  [data-instance='order-summary-lines'] :is(th, td) {
+  background: transparent;
+  border-bottom: 1px solid rgb(255 255 255 / 0.13);
+}
+[data-component='Modal'][data-instance='order-summary']
+  [data-instance='order-summary-lines'] thead th {
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+[data-component='Modal'][data-instance='order-summary']
+  [data-instance='order-summary-lines'] tbody tr:last-child td {
+  border-bottom: 0;
+}

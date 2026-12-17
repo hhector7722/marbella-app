@@ -1,8 +1,12 @@
 'use client';
 
+import { format } from 'date-fns';
+import { LegacyOrderSummaryModal } from '@/components/orders/LegacyOrderSummaryModal';
+import { OrderSuccessModal } from '@/components/orders/OrderSuccessModal';
+import { generateOrderPDF } from '@/utils/orders/pdf-generator';
+import { WhatsappSupplierIds } from '@/lib/orders/whatsapp-supplier-ids';
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { format } from 'date-fns';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Button } from '@/components/ui/button';
 import { SearchField } from '@/components/ui/SearchField';
@@ -38,9 +42,10 @@ interface DraftItem {
     unit: string;
 }
 
-import { OrderSummaryModal } from "@/components/orders/OrderSummaryModal";
-import { OrderSuccessModal } from "@/components/orders/OrderSuccessModal";
-import { generateOrderPDF } from "@/utils/orders/pdf-generator";
+import { OrderSummaryModal, type OrderSummaryAction } from '@/components/orders/OrderSummaryModal';
+import { createOrderOutput, type OrderOutput, type OrderOutputLine } from '@/lib/orders/create-order-output';
+import { isWhatsappSupplierReview, whatsappSupplierSend, whatsappSupplierStatus, type WhatsappSupplierReview } from '@/lib/orders/whatsapp-supplier-client';
+import { OrderSendingProgress, finishOrderProgress } from '@/components/orders/OrderSendingProgress';
 
 export default function NewOrderPage() {
     const supabase = createClient();
@@ -55,10 +60,15 @@ export default function NewOrderPage() {
     const selectedSupplier = searchParams.get('supplier');
     const [dbSuppliers, setDbSuppliers] = useState<{ id: string, name: string, phone: string | null, image_url: string | null }[]>([]);
 
-    // UI Modals
+    const [summary, setSummary] = useState<{ supplier: { id: string; name: string }; items: OrderOutputLine[] } | null>(null);
+    const [isProcessing, setIsProcessing] = useState(false);
+    const [activeAction, setActiveAction] = useState<OrderSummaryAction | null>(null);
+    const [summaryMessage, setSummaryMessage] = useState<string | null>(null);
+    const [confirmation, setConfirmation] = useState<{ orderId: string; review: WhatsappSupplierReview } | null>(null);
+    const [sending, setSending] = useState(false);
+    const [sendComplete, setSendComplete] = useState(false);
     const [isSummaryOpen, setIsSummaryOpen] = useState(false);
     const [isSuccessOpen, setIsSuccessOpen] = useState(false);
-    const [isProcessing, setIsProcessing] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [pdfUrl, setPdfUrl] = useState<string | null>(null);
     const [generatedBlob, setGeneratedBlob] = useState<Blob | null>(null);
@@ -66,11 +76,16 @@ export default function NewOrderPage() {
     const [supplierPhoneForSuccess, setSupplierPhoneForSuccess] = useState<string | null>(null);
     const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
     const [lastDispatchThisWeek, setLastDispatchThisWeek] = useState<DispatchedWeekRow & { supplierId: string | null }>({ ...EMPTY_DISPATCHED_WEEK_ROW, supplierId: null });
+    const outputRef = useRef<OrderOutput | null>(null);
+    const actionLocked = useRef(false);
+
     const currentOrderIdRef = useRef<string | null>(null);
     const pendingDispatchRef = useRef(false);
 
     // supplierId for drafts (drafts are shared per supplier)
     const supplierId = selectedSupplier ? dbSuppliers.find(s => s.name === selectedSupplier)?.id ?? null : null;
+
+    const automatic = WhatsappSupplierIds.has(String(supplierId));
 
     useEffect(() => {
         const init = async () => {
@@ -203,6 +218,7 @@ export default function NewOrderPage() {
                 });
                 return next;
             });
+            outputRef.current = null;
             toast.success('Borrador de este proveedor reiniciado');
         } catch (error) {
             console.error('Error clearing supplier draft:', error);
@@ -210,6 +226,19 @@ export default function NewOrderPage() {
         } finally {
             setIsProcessing(false);
         }
+    };
+
+    const openSummary = () => {
+        const supplier = dbSuppliers.find(row => row.id === supplierId);
+        if (!supplier || !userId || !selectedItems.length) return;
+        // Freeze what the user sees, even if another employee edits the shared draft.
+        if (!automatic) { setIsSummaryOpen(true); return; }
+        setSummary({
+            supplier: { id: supplier.id, name: supplier.name },
+            items: selectedItems.map(({ id, name, quantity, unit, image_url }) => ({ id, name, quantity, unit, image_url })),
+        });
+        setSummaryMessage(null);
+        setConfirmation(null);
     };
 
     const persistDispatch = async (orderId: string) => {
@@ -354,6 +383,108 @@ export default function NewOrderPage() {
         }, 100);
     };
 
+    function showSendStatus(status:string) {
+        const messages: Record<string,string> = {
+            sent:'Pedido enviado al proveedor por WhatsApp.',
+            queued:'El envío está en espera. Pulsa «Enviar» para consultar el estado sin reenviarlo.',
+            claimed:'Se está comprobando el envío. Pulsa «Enviar» para consultar el estado sin reenviarlo.',
+            unknown:'No se pudo confirmar el envío. Comprueba el estado antes de enviarlo por otro medio.',
+            uncertain:'No se ha podido confirmar la entrega. No se reenviará automáticamente.',
+            expired:'La solicitud caducó sin enviarse.',
+            failed:'El envío no se inició. No se reenviará automáticamente.',
+            changed:'El pedido cambió. Vuelve a pulsar «Enviar» para revisar las cantidades.',
+            unavailable:'Pedido generado. El envío automático no está habilitado para este proveedor. No se ha enviado nada.',
+        };
+        setSummaryMessage(messages[status] ?? messages.unknown);
+    }
+
+    async function confirmWhatsapp() {
+        if (!confirmation || actionLocked.current) return;
+        actionLocked.current=true;
+        const { orderId, review }=confirmation;
+        setConfirmation(null);
+        setSummaryMessage(null);
+        setSendComplete(false);
+        setSending(true);
+        try {
+            const result=await whatsappSupplierSend(orderId,review.review);
+            if(result.status==='sent'){
+                setSendComplete(true);
+                await finishOrderProgress();
+                if (supplierId) {
+                    const dispatchedSupplier=supplierId;
+                    void (async () => {
+                        const { data:weekly }=await supabase.rpc('supplier_last_dispatched_order_this_week',{p_supplier_id:String(dispatchedSupplier)});
+                        setLastDispatchThisWeek({...readDispatchedWeekRow(weekly),supplierId:dispatchedSupplier});
+                    })().catch(() => { /* The provider acknowledgement remains authoritative. */ });
+                }
+            }
+            showSendStatus(result.status);
+        } catch {showSendStatus('unknown');}
+        finally {setSending(false);actionLocked.current=false;}
+    }
+
+    const handleSummaryAction = async (action: OrderSummaryAction) => {
+        if (!summary || summary.supplier.id !== supplierId || !userId || actionLocked.current) return;
+        actionLocked.current = true;
+        setActiveAction(action);
+        setSummaryMessage(null);
+        setConfirmation(null);
+        try {
+            // The same reviewed lines reuse the same order and document across actions.
+            const key = JSON.stringify([userId, summary.supplier, summary.items]);
+            if (outputRef.current?.key !== key) {
+                outputRef.current = createOrderOutput(key, userId, summary.supplier, summary.items);
+            }
+            const result = outputRef.current.ready ?? await outputRef.current.generate(supabase);
+            if (action === 'download') {
+                const url = URL.createObjectURL(result.blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `${result.orderNumber}.pdf`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+            } else if (action === 'share') {
+                const file = new File([result.blob], `${result.orderNumber}.pdf`, { type: 'application/pdf' });
+                if (!navigator.share || !navigator.canShare?.({ files: [file] })) {
+                    setSummaryMessage('Este navegador no permite compartir el PDF desde aquí. Puedes descargarlo.');
+                    return;
+                }
+                if (navigator.userActivation && !navigator.userActivation.isActive) {
+                    setSummaryMessage('El pedido ya está generado. Pulsa «Compartir» para abrir las opciones de tu teléfono.');
+                    return;
+                }
+                try {
+                    await navigator.share({ files: [file], title: 'Pedido Bar La Marbella' });
+                } catch (error) {
+                    if (error instanceof DOMException && error.name === 'AbortError') return;
+                    if (error instanceof DOMException && error.name === 'NotAllowedError') {
+                        setSummaryMessage('El pedido ya está generado. Pulsa «Compartir» otra vez.');
+                        return;
+                    }
+                    throw error;
+                }
+            } else {
+                // Santa Teresa continues to use its separately gated portal pilot.
+                if (String(summary.supplier.id)==='7') {
+                    showSendStatus('unavailable');
+                    return;
+                }
+                const review=await whatsappSupplierStatus(result.orderId);
+                if (isWhatsappSupplierReview(review)) setConfirmation({orderId:result.orderId,review});
+                else showSendStatus(review.status);
+            }
+        } catch (error) {
+            console.error('Error al generar o gestionar el pedido:', error);
+            setSummaryMessage('No se pudo completar la acción. No se ha enviado nada al proveedor.');
+        } finally {
+            setActiveAction(null);
+            actionLocked.current = false;
+        }
+    };
+
     const totalSelected = selectedItems.length;
     const selectedSupplierRow = selectedSupplier
         ? dbSuppliers.find((s) => s.name === selectedSupplier)
@@ -406,7 +537,7 @@ export default function NewOrderPage() {
                 variant="primary"
                 instance="order-new-tramitar"
                 disabled={selectedItems.length === 0 || !selectedSupplier}
-                onClick={() => setIsSummaryOpen(true)}
+                onClick={openSummary}
             >
                 {totalSelected > 0 ? `Tramitar (${totalSelected})` : 'Tramitar'}
             </Button>
@@ -480,7 +611,7 @@ export default function NewOrderPage() {
                     variant="primary"
                     instance="order-new-tramitar-desktop"
                     disabled={selectedItems.length === 0 || !selectedSupplier}
-                    onClick={() => setIsSummaryOpen(true)}
+                    onClick={openSummary}
                 >
                     {totalSelected > 0 ? `Tramitar (${totalSelected})` : 'Tramitar'}
                 </Button>
@@ -533,8 +664,8 @@ export default function NewOrderPage() {
 
 
             {/* MODALS */}
-            <OrderSummaryModal
-                isOpen={isSummaryOpen}
+            <LegacyOrderSummaryModal
+                isOpen={!automatic && isSummaryOpen}
                 onClose={() => setIsSummaryOpen(false)}
                 items={selectedItems}
                 onConfirm={handleFinalize}
@@ -546,7 +677,7 @@ export default function NewOrderPage() {
             />
 
             <OrderSuccessModal
-                isOpen={isSuccessOpen}
+                isOpen={!automatic && isSuccessOpen}
                 pdfUrl={pdfUrl}
                 generatedBlob={generatedBlob}
                 supplierPhone={supplierPhoneForSuccess}
@@ -560,6 +691,30 @@ export default function NewOrderPage() {
                     // Persistent quantities: no router.refresh() or reset needed
                 }}
             />
+
+
+            <OrderSummaryModal
+                isOpen={summary !== null && summary.supplier.id === supplierId}
+                onClose={() => {
+                    if (!actionLocked.current) {
+                        setConfirmation(null);
+                        setSummary(null);
+                    }
+                }}
+                items={summary?.items ?? []}
+                onAction={action => void handleSummaryAction(action)}
+                activeAction={activeAction}
+                message={summaryMessage}
+                confirmation={confirmation?.review}
+                sending={sending}
+                onCancelSend={() => setConfirmation(null)}
+                onConfirmSend={() => void confirmWhatsapp()}
+                selfTestSupplier={process.env.NEXT_PUBLIC_WHATSAPP_ORDER_SELF_TEST==='1' &&
+                    summary && String(summary.supplier.id)!=='7' &&
+                    dbSuppliers.some(s=>s.id===summary.supplier.id && s.phone) ? summary.supplier.name : undefined}
+            />
+
+            {sending && <OrderSendingProgress open complete={sendComplete} instance="whatsapp-supplier-progress" />}
 
             <ConfirmModal
                 open={resetConfirmOpen}

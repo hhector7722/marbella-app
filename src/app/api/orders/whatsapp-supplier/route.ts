@@ -1,0 +1,76 @@
+import { createClient } from '@/utils/supabase/server'
+import { queueDb,response,UUID } from '@/lib/orders/santateresa-preview-server'
+import { whatsappSupplierConfig,wakeWhatsappSupplierAgent } from '@/lib/orders/whatsapp-supplier-config'
+
+export const runtime='nodejs'
+export const dynamic='force-dynamic'
+const REVIEW=/^[a-f0-9]{64}$/
+
+async function ownOrder(id:string) {
+    const session=await createClient();
+    const {data:{user},error:authError}=await session.auth.getUser();
+    if (!user || authError) return null;
+    const {data,error}=await session.from('purchase_orders').select('id,created_by')
+        .eq('id',id).eq('created_by',user.id).maybeSingle();
+    if (error || !data) return null;
+    return user.id;
+}
+
+async function currentReview(orderId:string,user:string) {
+    const {data,error}=await queueDb().rpc('review_whatsapp_supplier_dispatch',{p_order:orderId,p_user:user});
+    if (error) throw error;
+    if (!data || !REVIEW.test(String(data.review)) || !Array.isArray(data.items)) return null;
+    return data as {review:string;supplier_id:string;supplier_name:string;recipient:string;items:{name:string;quantity:number;unit:string}[]};
+}
+
+export async function GET(req:Request) {
+    const config=whatsappSupplierConfig();
+    if(!config)return response({status:'unavailable'},404);
+    const id=new URL(req.url).searchParams.get('orderId')??'';
+    if(!UUID.test(id))return response({status:'unavailable'},400);
+    try {
+        const user=await ownOrder(id);
+        if(!user)return response({status:'unavailable'},404);
+        const {data,error}=await queueDb().from('whatsapp_supplier_dispatch_jobs').select('state,expires_at,claimed_at')
+            .eq('order_id',id).eq('requested_by',user).maybeSingle();
+        if(error)throw error;
+        if(data){
+            const status=data.state==='queued' && Date.parse(data.expires_at)<=Date.now() ? 'expired'
+                : data.state==='claimed' && Date.parse(data.claimed_at)+120000<Date.now() ? 'uncertain'
+                : data.state;
+            return response({status});
+        }
+        const review=await currentReview(id,user);
+        if(!review || config.recipients.get(review.supplier_id)!==review.recipient)return response({status:'unavailable'},404);
+        // Return only a masked destination, never expose the agent's approved directory.
+        return response({status:'ready',review:review.review,supplier:review.supplier_name,lastDigits:review.recipient.slice(-4),items:review.items});
+    } catch {return response({status:'unknown'},503);}
+}
+
+export async function POST(req:Request) {
+    const config=whatsappSupplierConfig();
+    if(!config)return response({status:'unavailable'},404);
+    if(req.headers.get('origin')!==new URL(req.url).origin)return response({status:'unavailable'},403);
+    try {
+        const raw=await req.text();
+        if(raw.length>256)return response({status:'unavailable'},400);
+        const {orderId,review}=JSON.parse(raw);
+        if(typeof orderId!=='string'||!UUID.test(orderId)||typeof review!=='string'||!REVIEW.test(review))
+            return response({status:'unavailable'},400);
+        const user=await ownOrder(orderId);
+        if(!user)return response({status:'unavailable'},404);
+        const prepared=await currentReview(orderId,user);
+        if(!prepared || config.recipients.get(prepared.supplier_id)!==prepared.recipient)return response({status:'unavailable'},404);
+        if(prepared.review!==review)return response({status:'changed'},409);
+        const {data:status,error}=await queueDb().rpc('enqueue_whatsapp_supplier_dispatch',{
+            p_order:orderId,p_user:user,p_supplier:prepared.supplier_id,p_recipient:prepared.recipient,p_review:review,
+        });
+        if(error)throw error;
+        if(status==='queued'){
+            // Waking is not sending. At most one claim for the UUID even after a timeout.
+            const awake=await wakeWhatsappSupplierAgent(config);
+            return response({status:'queued',wakeAccepted:awake},202);
+        }
+        return response({status},status==='changed' ? 409 : 200);
+    } catch {return response({status:'unknown'},503);}
+}

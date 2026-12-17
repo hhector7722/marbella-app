@@ -1,6 +1,5 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {Modal} from '@/components/ui/modal';
 import {toast} from 'sonner';
 import {OrderSendingProgress,finishOrderProgress} from './OrderSendingProgress';
 import {Button} from '@/components/ui/button';
@@ -9,9 +8,10 @@ import {pdfFirstPageToPngBlob} from '@/utils/orders/pdf-to-image';
 
 const route='/api/orders/whatsapp-self-test';
 const testItems=[{name:'Producto de prueba A',quantity:2,unit:'cajas',price:0,image:null},{name:'Producto de prueba B',quantity:3,unit:'unidades',price:0,image:null}];
-export function WhatsAppOrderSelfTest({supplier}:{supplier:string}){
+export function WhatsAppOrderSelfTest({supplier,disabled=false}:{supplier:string;disabled?:boolean}){
  const [enabled,setEnabled]=useState(false);
  const [confirm,setConfirm]=useState(false);
+ const [checking,setChecking]=useState(false);
  const [sending,setSending]=useState(false);
  const [complete,setComplete]=useState(false);
  const used=useRef(false);
@@ -21,8 +21,9 @@ export function WhatsAppOrderSelfTest({supplier}:{supplier:string}){
   return()=>{alive=false};
  },[]);
  async function send(){
-  if(used.current)return;
+  if(used.current||disabled)return;
   used.current=true;
+  setChecking(true);
   setConfirm(false);
   try{
    const status=await fetch(route,{cache:'no-store',signal:AbortSignal.timeout(6000)});
@@ -51,18 +52,20 @@ export function WhatsAppOrderSelfTest({supplier}:{supplier:string}){
    }
    throw Error('Envío sin confirmar. Revisa tu chat antes de volver a probar.');
   }catch (error){toast.error(error instanceof Error ? error.message : 'Envío sin confirmar. Revisa tu chat antes de volver a probar.');}
-  finally{setSending(false);}
+  finally{setSending(false);setChecking(false);}
  }
  if(!enabled)return null;
  return <>
-  <Button type="button" variant="secondary" instance="order-self-test-open" disabled={used.current} onClick={()=>setConfirm(true)}>Probar en mi WhatsApp</Button>
-  <Modal open={confirm} onClose={()=>setConfirm(false)} title="¿Enviar una prueba a tu WhatsApp?" layer="derived" dismissScope="self">
-   <p className="p-3">Recibirás una imagen con el formato de pedido y dos productos ficticios. El proveedor no recibirá nada y no se guardará ningún pedido.</p>
-   <div className="flex justify-end gap-2 p-3">
-    <Button type="button" variant="secondary" instance="order-self-test-cancel" onClick={()=>setConfirm(false)}>Cancelar</Button>
-    <Button type="button" variant="primary" instance="order-self-test-confirm" onClick={()=>void send()}>Confirmar prueba</Button>
-   </div>
-  </Modal>
+  <div className="mt-3">
+   {!confirm ? <Button type="button" variant="secondary" instance="order-self-test-open" disabled={disabled||checking||used.current} onClick={()=>setConfirm(true)}>Probar en mi WhatsApp</Button> :
+    <div role="group" aria-label="Confirmar prueba privada" className="flex flex-col gap-2">
+     <p className="text-sm">La imagen de prueba irá solo a tu WhatsApp. No se guardará ningún pedido ni se avisará al proveedor.</p>
+     <div className="flex flex-wrap gap-2">
+      <Button type="button" variant="secondary" instance="order-self-test-cancel" onClick={()=>setConfirm(false)}>Cancelar</Button>
+      <Button type="button" variant="primary" instance="order-self-test-confirm" disabled={disabled} onClick={()=>void send()}>Confirmar prueba</Button>
+     </div>
+    </div>}
+  </div>
   {sending&&<OrderSendingProgress open complete={complete} instance="order-self-test-progress" />}
  </>;
 }

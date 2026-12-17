@@ -1,0 +1,94 @@
+'use client';
+
+import { WhatsAppOrderSelfTest } from '@/components/orders/WhatsAppOrderSelfTest';
+import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
+import { Modal } from '@/components/ui/modal';
+import { Button } from '@/components/ui/button';
+import { TABLE_COMPONENT_ID } from '@/lib/design-system';
+
+interface Ingredient {
+    id: string;
+    name: string;
+    image_url: string | null;
+    unit: string;
+}
+
+interface LegacyOrderSummaryModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    items: (Ingredient & { quantity: number })[];
+    onConfirm: () => void;
+    isProcessing: boolean;
+    selfTestSupplier?: string;
+}
+
+export function LegacyOrderSummaryModal({ isOpen, onClose, items, onConfirm, isProcessing, selfTestSupplier }: LegacyOrderSummaryModalProps) {
+    return (
+        <>
+            <Modal
+                open={isOpen}
+                onClose={onClose}
+                title="Pedido"
+                variant="amplify"
+                layer="base"
+                instance="order-summary"
+                usageId="order-summary"
+                usageLabel="Resumen de pedido"
+                scrollContent
+                footer={
+                    <div className="flex w-full items-center justify-end gap-2">
+                        {isOpen && selfTestSupplier && <WhatsAppOrderSelfTest supplier={selfTestSupplier} />}
+                        <Button
+                            type="button"
+                            variant="primary"
+                            instance="order-summary-continue"
+                            disabled={isProcessing}
+                            loading={isProcessing}
+                            loadingLabel="Procesando..."
+                            onClick={onConfirm}
+                        >
+                            Continuar
+                        </Button>
+                    </div>
+                }
+            >
+                <table data-component={TABLE_COMPONENT_ID} data-instance="order-summary-lines" className="w-full text-left table-fixed">
+                    <thead>
+                        <tr>
+                            <th className="w-[55%]">Producto</th>
+                            <th className="text-center w-[20%]">Cant.</th>
+                            <th className="text-right w-[25%]">U.</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {items.map((item) => (
+                            <tr key={item.id} className="border-b border-zinc-50 group hover:bg-zinc-50/50 transition-colors">
+                                <td className="px-2 sm:px-4 py-1 sm:py-4">
+                                    <div className="flex items-center gap-2 sm:gap-4 overflow-hidden">
+                                        <div className="w-8 h-8 sm:w-14 sm:h-14 bg-white rounded-lg sm:rounded-xl flex items-center justify-center overflow-hidden border border-zinc-100 shrink-0">
+                                            {item.image_url ? (
+                                                <img src={item.image_url} className="w-full h-full object-contain p-0.5 sm:p-1" alt={item.name} />
+                                            ) : (
+                                                <div className="w-4 h-4 sm:w-6 sm:h-6 bg-zinc-100 rounded-full" />
+                                            )}
+                                        </div>
+                                        <span className="font-bold text-gray-700 text-[10px] sm:text-base truncate">{item.name}</span>
+                                    </div>
+                                </td>
+                                <td className="px-2 sm:px-4 py-1 sm:py-4 text-center">
+                                    <span className="font-black text-[#36606F] text-sm sm:text-xl">{item.quantity}</span>
+                                </td>
+                                <td className="px-2 sm:px-4 py-1 sm:py-4 text-right">
+                                    <span className="text-[7px] sm:text-xs text-gray-400 font-bold uppercase py-0.5 sm:py-1 px-1.5 sm:px-3 bg-zinc-100 rounded-full tracking-wider whitespace-nowrap">
+                                        {item.unit}
+                                    </span>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </Modal>
+            <QuickCashTools calculator />
+        </>
+    );
+}
