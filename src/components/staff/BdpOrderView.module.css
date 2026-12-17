@@ -788,6 +788,16 @@ button.orderHeading:focus-visible {
 }
 .manageBody .manageProduct strong { font-size: 11px; }
 .manageProduct span { display:inline; font-size: 10px; color: rgb(255 255 255 / 0.75); }
+.manageLine[aria-expanded='true'] .manageProduct {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.manageLine[aria-expanded='true'] .manageProduct [data-bdp-component] {
+  display: block;
+}
+
 .managePrices { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 12px; text-align: right; }
 .manageUnitPrice, .managePrice { font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .manageUnitPrice { grid-column: 1; color: rgb(255 255 255 / 0.75); }

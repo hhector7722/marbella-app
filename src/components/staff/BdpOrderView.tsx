@@ -418,8 +418,16 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     const price=product?Number(line.portion==='medio'?product.medio_price:product.precio_base)+extraUnitPrice(line):NaN
     const name=bdpAccountDisplayName(line.plu,product?displayName(product):`PLU ${line.plu}`,line.portion??'entero')
     const sandwich=isBdpAccountSandwich(line.plu)
-    const portion=line.choices?' · '+BDP_MARBELLA_SLOTS.flatMap(slot=>{const selected=line.choices![slot];return (Array.isArray(selected)?selected:[selected]).map(id=>{const option=byId.get(id);return option?displayName(option):'PLU '+id})}).join(' / '):!sandwich&&(Number(product?.medio_price)>0||line.portion==='medio')?(' · '+bdpPortionLabel(line.plu,line.portion??'entero')):''
-    return {product,price,name,portion}
+    const choices=line.choices
+    const components=choices?BDP_MARBELLA_SLOTS.flatMap(slot=>{
+      const selected=choices[slot]
+      return (Array.isArray(selected)?selected:selected==null?[]:[selected]).map(id=>{
+        const option=byId.get(id)
+        return option?displayName(option):'PLU '+id
+      })
+    }):[]
+    const portion=!choices&&!sandwich&&(Number(product?.medio_price)>0||line.portion==='medio')?(' · '+bdpPortionLabel(line.plu,line.portion??'entero')):''
+    return {product,price,name,portion,components}
   }
   const decreaseDraftLine=(key:string)=>{
     if(locked)return
@@ -454,16 +462,17 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     return <Button type="button" variant="primary" instance={instance} aria-label={label} disabled={!canSend} loading={busy} onClick={()=>void send()}>{compact?short:label}</Button>
   }
   const pendingRows=items.map(line=>{
-    const {product,price,name,portion}=draftDescription(line)
+    const {product,price,name,portion,components}=draftDescription(line)
     const unit=Number.isFinite(price)&&price>0?money(price):'—'
     const key='draft:'+lineKey(line)
     const expanded=expandedLine===key
     return <div key={key} className={styles.quickRow} data-expanded={expanded}>
-      <button type="button" data-bdp-row-toggle="" onClick={()=>setExpandedLine(old=>old===key?null:key)} disabled={locked} aria-expanded={expanded} aria-label={'Acciones de '+name} className={styles.manageLine} data-element="bdp-account-line" data-order-state="draft" data-multiple={line.quantity>1}>
+      <button type="button" data-bdp-row-toggle="" onClick={()=>setExpandedLine(old=>old===key?null:key)} aria-expanded={expanded} aria-label={'Detalle y acciones de '+name} className={styles.manageLine} data-element="bdp-account-line" data-order-state="draft" data-multiple={line.quantity>1}>
       <BdpAccountThumbnail product={product} quantity={line.quantity}/>
-      <span className={styles.manageProduct} title={[name+portion,line.note,...(line.extras??[]).map(extra=>'+ '+extra.quantity+'× '+(byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu))].filter(Boolean).join(' · ')}>
+      <span className={styles.manageProduct} title={[name+portion,...components,line.note,...(line.extras??[]).map(extra=>'+ '+extra.quantity+'× '+(byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu))].filter(Boolean).join(' · ')}>
         <strong>{name}</strong>
         {portion&&<span>{portion}</span>}
+        {components.map((component,index)=><span key={index} data-bdp-component="">{!expanded&&' · '}{component}</span>)}
         {line.note&&<span> · {line.note}</span>}
         {line.extras?.map(extra=><span key={extra.plu}> · + {extra.quantity}× {byId.get(extra.plu)?displayName(byId.get(extra.plu)!):'PLU '+extra.plu}</span>)}
       </span>
@@ -567,9 +576,10 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
         <footer className={styles.orderPanel} data-expanded={false} data-expandable={tableNumber>0} aria-label="Abrir cuenta de la mesa" aria-haspopup="dialog" tabIndex={0} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setAccountOpen(true)}}} onClick={onOrderClick}>
           <ul className={styles.orderLines} aria-label="Productos de la comanda">
             {items.slice(0,orderPreviewCount).map(line=>{
-              const {price,name,portion}=draftDescription(line)
+              const {price,name,portion,components}=draftDescription(line)
+              const preview=components.length?' · '+components.join(' / '):portion
               return <li key={lineKey(line)} className={styles.orderLine} data-order-state="draft">
-                <span className={styles.orderLineName} title={name+portion}><span className={styles.orderProductName}>{name}</span><span className={styles.orderPortion}>{portion}</span></span>
+                <span className={styles.orderLineName} title={name+preview}><span className={styles.orderProductName}>{name}</span><span className={styles.orderPortion}>{preview}</span></span>
                 {line.quantity>1&&<span className={styles.orderUnitPrice}>{Number.isFinite(price)&&price>0?money(price):'—'}</span>}
                 <span className={styles.orderLinePrice}>{Number.isFinite(price)&&price>0?money(price*line.quantity):'—'}</span>
               </li>

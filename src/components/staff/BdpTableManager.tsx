@@ -192,9 +192,9 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
              const canIncrease=extendedReady&&!!increaseLine
              const blocked=working||disabled||agentBusy
              return <div key={key} className={styles.quickRow} data-expanded={expanded}>
-               <button type="button" data-bdp-row-toggle="" className={styles.manageLine} onClick={()=>setExpandedLine(old=>old===key?null:key)} aria-expanded={expanded} aria-label={'Acciones de '+name} data-element="bdp-account-line" data-order-state="sent" data-multiple={quantity>1} data-design-exception="surface:contenido de cuenta flotante sin tarjeta individual">
+               <button type="button" data-bdp-row-toggle="" className={styles.manageLine} onClick={()=>setExpandedLine(old=>old===key?null:key)} aria-expanded={expanded} aria-label={'Detalle y acciones de '+name} data-element="bdp-account-line" data-order-state="sent" data-multiple={quantity>1} data-design-exception="surface:contenido de cuenta flotante sin tarjeta individual">
                <BdpAccountThumbnail product={products.get(line.plu)} quantity={quantity}/>
-               <span className={styles.manageProduct} title={[name,...line.details].join(' · ')}><strong>{name}</strong>{line.details.map((detail,index)=><span key={index}> · {detail}</span>)}</span>
+               <span className={styles.manageProduct} title={[name,...line.details].join(' · ')}><strong>{name}</strong>{line.details.map((detail,index)=><span key={index} data-bdp-component="">{!expanded&&' · '}{detail}</span>)}</span>
                <span className={styles.managePrices}>{quantity>1&&<span className={styles.manageUnitPrice} aria-label={'Precio unitario '+money(total/quantity)}>{money(total/quantity)}</span>}<span className={styles.managePrice} aria-label={'Total de línea '+money(total)}>{money(total)}</span></span>
                </button>
       {expanded&&<button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" data-action="delete" data-bdp-quick-actions="" className={styles.quickDelete} title="Eliminar fila" aria-label="Eliminar fila" disabled={blocked||!canRemove} onClick={()=>separateUnits?start('cancel-product',line,undefined,ids):start('cancel-line',line)}><Trash2 size={17}/></button>}
