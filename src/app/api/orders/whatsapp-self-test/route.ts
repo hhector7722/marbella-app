@@ -14,7 +14,11 @@ export async function GET(req:Request){
   const id=await owner()
   if(!id)return response({error:'Acceso no autorizado'},403)
   const jobId=new URL(req.url).searchParams.get('id')
-  if(!jobId)return response({enabled:true})
+  if(!jobId){
+   const {data:permit,error}=await queueDb().from('whatsapp_order_self_permits').select('valid_until').eq('owner_id',id).maybeSingle()
+   if(error)throw error
+   return response({enabled:true,windowOpen:!!permit&&Date.parse(permit.valid_until)>=Date.now()+2500})
+  }
   if(!UUID.test(jobId))return response({error:'Prueba no válida'},400)
   const {data,error}=await queueDb().from('whatsapp_order_self_tests').select('state,expires_at').eq('id',jobId).eq('owner_id',id).maybeSingle()
   if(error)throw error
