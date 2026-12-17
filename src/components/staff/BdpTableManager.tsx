@@ -11,6 +11,9 @@ import {groupBdpAccountLines,bdpAccountDisplayName,type BdpAccountLine as Line} 
 
 export type BdpAccountInspection={fingerprint:string;total:number;lines:Line[]}
 type Operation='inspect'|'cancel-line'|'cancel-all'|'cancel-product'|'change-quantity'|'transfer-line'|'print-account'
+type CancellationOperation=Extract<Operation,'cancel-all'|'cancel-line'|'cancel-product'>
+type CancellationIntent={operation:CancellationOperation;line?:Line;lineIds?:number[];fingerprint:string}
+const isCancellation=(operation:Operation):operation is CancellationOperation=>operation==='cancel-all'||operation==='cancel-line'||operation==='cancel-product'
 type Request={requestKey:string;tableNumber:number;operation:Operation;fingerprint?:string;lineId?:number;lineIds?:number[];reason?:'Error'|'Proba';delta?:1|-1;printChange?:boolean;destination?:number;destinationFingerprint?:string}
 type Job={status:'queued'|'executing'|'confirmed'|'rejected'|'expired'|'uncertain';table_number:number;result?:{detail?:string;inspection?:BdpAccountInspection}}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
@@ -23,6 +26,7 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
  const [error,setError]=useState('')
  const [sending,setSending]=useState(false)
  const [reason,setReason]=useState<'Error'|'Proba'>('Error')
+ const [cancellation,setCancellation]=useState<CancellationIntent|null>(null)
  const [printChange,setPrintChange]=useState(true)
  const [transferLine,setTransferLine]=useState<Line|null>(null)
  const [destination,setDestination]=useState('')
@@ -66,20 +70,24 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
  }
  const testLine = view?.lines.length === 1 ? view.lines[0] : null
  const pilotCanCancel = cancelLinePilotReady && testLine?.plu === 1 && testLine.quantity === 1 && testLine.printed && testLine.details.length === 0 && testLine.total === 1.6 && view?.total === 1.6
- const cancellationReason = ready ? reason : 'Proba'
  const canCancelLine = (line?:Line) => ready || (pilotCanCancel && line?.id === testLine?.id)
- const start=(operation:Operation,line?:Line,delta?:1|-1,lineIds?:number[],confirmCancellation=true)=>{
+ const start=(operation:Operation,line?:Line,delta?:1|-1,lineIds?:number[],confirmCancellation=true,selectedReason?:'Error'|'Proba')=>{
    if((operation==='inspect'?(!inspectReady||agentBusy):operation==='cancel-line'?!canCancelLine(line):!ready)||inflight.current||pendingRef.current)return
    if(operation!=='inspect'){
       if(!view||!view.lines.length)return
       if(operation==='cancel-product'&&!cancelProductReady)return
       if(['change-quantity','transfer-line','print-account'].includes(operation)&&!extendedReady)return
       if(operation==='transfer-line'&&(!destinationView||!line||destinationView.table!==Number(destination)||!view.lines.some(x=>x.id===line.id&&JSON.stringify(x)===JSON.stringify(line)))){setError('La línea ha cambiado. Selecciona de nuevo el producto.');setTransferLine(null);setDestinationView(null);return}
-      const msg=operation==='cancel-all'?'¿Eliminar toda la comanda de la mesa '+tableNumber+'? Se anularán los productos enviados en BDP por '+reason+(draftCount>0?' y se borrarán los pendientes':'')+'.':operation==='cancel-product'?'¿Eliminar todas las unidades de '+line?.name+' por '+cancellationReason+'?':operation==='cancel-line'?'¿Anular '+line?.quantity+' × '+line?.name+' por '+cancellationReason+'?':operation==='change-quantity'?'¿Cambiar '+line?.name+' a '+((line?.quantity??0)+(delta??0))+' unidades?':operation==='transfer-line'?'¿Traspasar '+line?.quantity+' × '+line?.name+' a la mesa '+destination+'?':'¿Solicitar el comprobante de la mesa '+tableNumber+' a BDP?'
-      if(operation!=='change-quantity'&&(operation!=='cancel-line'||confirmCancellation)&&!window.confirm(msg))return
+      if(isCancellation(operation)&&confirmCancellation){
+        setReason('Error')
+        setCancellation({operation,line,lineIds,fingerprint:view.fingerprint})
+        return
+      }
+      const msg=operation==='change-quantity'?'¿Cambiar '+line?.name+' a '+((line?.quantity??0)+(delta??0))+' unidades?':operation==='transfer-line'?'¿Traspasar '+line?.quantity+' × '+line?.name+' a la mesa '+destination+'?':'¿Solicitar el comprobante de la mesa '+tableNumber+' a BDP?'
+      if(!isCancellation(operation)&&operation!=='change-quantity'&&!window.confirm(msg))return
    }
    setJob(null)
-   const next:Request={requestKey:crypto.randomUUID(),tableNumber,operation,...(operation!=='inspect'?{fingerprint:view!.fingerprint}:{}),...(operation==='cancel-all'||operation==='cancel-line'||operation==='cancel-product'?{reason:cancellationReason}:{}),...(line?{lineId:line.id}:{}),...(lineIds?{lineIds}:{}),...(operation==='change-quantity'?{delta,printChange}:{}),...(operation==='transfer-line'?{destination:Number(destination),destinationFingerprint:destinationView!.view.fingerprint}:{})}
+   const next:Request={requestKey:crypto.randomUUID(),tableNumber,operation,...(operation!=='inspect'?{fingerprint:view!.fingerprint}:{}),...(isCancellation(operation)?{reason:ready?(selectedReason??'Error'):'Proba'}:{}),...(line?{lineId:line.id}:{}),...(lineIds?{lineIds}:{}),...(operation==='change-quantity'?{delta,printChange}:{}),...(operation==='transfer-line'?{destination:Number(destination),destinationFingerprint:destinationView!.view.fingerprint}:{})}
    void submit(next)
  }
  const inspectDestination=()=>{
@@ -92,12 +100,12 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
  useEffect(()=>{
    if(lastRefreshToken.current===refreshToken)return
    lastRefreshToken.current=refreshToken
-   setView(null);setTransferLine(null);setDestinationView(null);setDestination('')
+   setView(null);setTransferLine(null);setDestinationView(null);setDestination('');setCancellation(null)
    needsInitialInspection.current=true
  },[refreshToken])
  useEffect(()=>{
    if(open&&!view&&!pendingRef.current)needsInitialInspection.current=true
-   if(!open){setTransferLine(null);setDestinationView(null);setDestination('')}
+   if(!open){setTransferLine(null);setDestinationView(null);setDestination('');setCancellation(null)}
  // The opening event permits one new inspection, not a continuous retry loop.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[open])
@@ -176,7 +184,6 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
        {draftCount>0&&<div className={styles.manageLines} aria-label="Productos pendientes de enviar">{draftRows}{draftNote&&<p className={styles.manageDraftNote}>General: {draftNote}</p>}</div>}
        {!draftCount&&view&&view.lines.length===0&&<p>Sin productos</p>}
        {view&&view.lines.length>0&&<>
-         {ready&&<label className={styles.manageReason}>Motivo <select value={reason} onChange={e=>setReason(e.target.value as 'Error'|'Proba')} disabled={working}><option>Error</option><option>Proba</option></select></label>}
          {extendedReady&&<><Button type="button" variant="secondary" instance="bdp-print-account" disabled={working} onClick={()=>start('print-account')}><ReceiptText size={14}/> Comprobante</Button><label className={styles.manageReason}><input type="checkbox" checked={printChange} onChange={e=>setPrintChange(e.target.checked)} disabled={working}/> Avisar a impresoras</label></>}
          <div className={styles.manageLines} aria-label="Productos enviados a BDP">
            {productGroups.map(({line,lines,ids,quantity,total})=>{
@@ -211,6 +218,22 @@ export function BdpTableManager({tableNumber,storageScope,open,onClose,refreshTo
        </>}
        {(draftCount>0||productGroups.length>0)&&!expandedLine&&<div className={styles.quickActionReserve} aria-hidden="true"/>}
      </div>
+   </Modal>
+   <Modal open={open&&!!cancellation} onClose={()=>setCancellation(null)} title="Confirmar anulación" variant="compact" scheme="dark" dismissScope="self" instance="bdp-cancellation-confirmation" parentInstance="bdp-table-management">
+     {cancellation&&<div className={styles.quickModifierEditor}>
+       <p>{cancellation.operation==='cancel-all'
+         ?'Se anulará la comanda de la mesa '+tableNumber+(draftCount>0?' y se borrarán los productos pendientes si BDP confirma que la cuenta queda vacía.':'.')
+         :cancellation.operation==='cancel-product'
+           ?'Se anularán todas las unidades de '+cancellation.line?.name+'.'
+           :'Se anulará '+cancellation.line?.quantity+' × '+cancellation.line?.name+'.'}</p>
+       {ready?<label className={styles.manageReason}>Motivo <select value={reason} onChange={e=>setReason(e.target.value as 'Error'|'Proba')} disabled={working}><option value="Error">Error</option><option value="Proba">Proba</option></select></label>:<p>Motivo: Proba</p>}
+       <Button type="button" variant="secondary" instance="bdp-cancellation-back" onClick={()=>setCancellation(null)}>Volver</Button>
+       <Button type="button" variant="primary" instance="bdp-cancellation-submit" disabled={working||disabled||agentBusy} onClick={()=>{
+         if(view?.fingerprint!==cancellation.fingerprint){setError('La cuenta ha cambiado. Selecciona de nuevo qué quieres anular.');setCancellation(null);return}
+         start(cancellation.operation,cancellation.line,undefined,cancellation.lineIds,false,reason)
+         setCancellation(null)
+       }}>Anular</Button>
+     </div>}
    </Modal>
    <Modal open={open&&!!transferLine} onClose={closeLine} title="Traspasar producto" variant="compact" scheme="dark" dismissScope="self" instance="bdp-sent-line-editor" parentInstance="bdp-table-management">
        {transferLine&&view&&<div className={styles.quickModifierEditor}><strong>{transferLine.quantity}× {transferLine.name}</strong><label className={styles.manageReason}>Mesa destino <input className={styles.modifierInput} inputMode="numeric" value={destination} disabled={working} onChange={e=>{setDestination(e.target.value.replace(/\D/g,''));setDestinationView(null)}}/></label><Button type="button" variant="secondary" instance="bdp-transfer-check" disabled={working} onClick={inspectDestination}>Consultar destino</Button>{destinationView&&<Button type="button" variant="primary" instance="bdp-transfer-confirm" disabled={working||!extendedReady} onClick={()=>start('transfer-line',transferLine)}>Traspasar</Button>}<Button type="button" variant="secondary" instance="bdp-transfer-cancel" disabled={working} onClick={()=>setTransferLine(null)}>Cancelar</Button></div>}
