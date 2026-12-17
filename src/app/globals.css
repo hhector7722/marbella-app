@@ -10378,8 +10378,12 @@ body:has([data-component='Modal'][data-instance='albaran-invoice-image'])
 
 /* Detalle común: el origen fija el MISMO degradado que su widget.
    Un único canto en todo el perímetro, sin juntas entre cabecera y cuerpo. */
-[data-component='Modal'][data-instance='home-sales-preview'] {
+[data-component='Modal'][data-instance='home-sales-preview'],
+[data-component='Modal'].order-sending-modal {
   --sales-preview-surface: var(--ventas-home-main);
+}
+[data-component='Modal'].order-sending-modal {
+  --modal-body-start-gap: 0px;
 }
 [data-component='Modal'][data-instance='home-sales-preview']:is(
   .home-sales-preview--closing,
@@ -10387,7 +10391,8 @@ body:has([data-component='Modal'][data-instance='albaran-invoice-image'])
 ) {
   --sales-preview-surface: var(--ventas-premium-secondary);
 }
-[data-component='Modal'][data-instance='home-sales-preview'] [data-element='container'] {
+[data-component='Modal'][data-instance='home-sales-preview'] [data-element='container'],
+[data-component='Modal'].order-sending-modal [data-element='container'] {
   background: var(--sales-preview-surface);
   border: 1px solid var(--ventas-premium-edge);
   outline: none;

@@ -16,8 +16,9 @@ export function OrderSendingProgress({open,complete,instance}:{open:boolean;comp
  },[open,complete]);
  return (
   <Modal open={open} onClose={()=>{}} title="Enviando" layer="system" instance={instance}
-   dismissScope="self" hideHeader hideCloseButton closeOnBackdrop={false} fullBleedBody>
-   <div data-kpi-tone="sales" className="ventas-kpi-primary flex h-36 w-full flex-none flex-col items-center justify-center gap-5 rounded-2xl border border-white/15 px-8 text-white ring-1 ring-inset ring-white/15">
+   containerClassName="order-sending-modal" dismissScope="self"
+   hideHeader hideCloseButton closeOnBackdrop={false} fullBleedBody>
+   <div className="flex h-36 w-full flex-none flex-col items-center justify-center gap-5 px-8 text-white">
     <h2 className="text-center text-xl font-extrabold tracking-tight">Enviando</h2>
     <div className="h-2.5 w-full overflow-hidden rounded-full bg-white ring-1 ring-black/5" role="progressbar"
      aria-label="Enviando" aria-valuenow={complete?100:undefined}>

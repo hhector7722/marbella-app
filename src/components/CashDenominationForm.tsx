@@ -165,8 +165,8 @@ export const CashDenominationForm = ({
 
     const totalGiven = calculateTotal(counts);
     const totalReceived = calculateTotal(receivedCounts);
-    const netDifference = totalGiven - totalReceived;
-    const isMathCorrect = Math.abs(netDifference - (purchasePrice || 0)) < 0.01;
+    const netCents = Math.round(totalGiven * 100) - Math.round(totalReceived * 100);
+    const isMathCorrect = netCents === Math.round((purchasePrice || 0) * 100);
     const canSubmitPurchase = isMathCorrect && (purchasePrice || 0) > 0 && totalGiven >= (purchasePrice || 0);
 
     useEffect(() => {
@@ -175,6 +175,7 @@ export const CashDenominationForm = ({
 
     const handleConfirm = () => {
         if (isPurchaseMode) {
+            if (!canSubmitPurchase) return;
             const netBreakdown: Record<number, number> = {};
             DENOMINATIONS.forEach((d) => {
                 const net = (counts[d] || 0) - (receivedCounts[d] || 0);

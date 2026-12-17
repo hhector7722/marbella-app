@@ -3,9 +3,15 @@ export interface PurchaseChangeSource {
     amount: number;
 }
 
-/** El cambio solo puede volver a una caja que haya aportado dinero a esta compra. */
-export function eligiblePurchaseChangeSources<T extends PurchaseChangeSource>(sources: T[]): T[] {
-    return sources.filter(source => source.amount >= 0.005 && source.id !== 'tpv1' && source.id !== 'tpv2');
+/** Devuelve el cambio junto con la salida neta, nunca como una entrada independiente. */
+export function eligiblePurchaseChangeSources<T extends PurchaseChangeSource>(
+    sources: T[],
+    changeAmount: number,
+): T[] {
+    const changeCents = Math.round(changeAmount * 100);
+    return sources.filter(source =>
+        Math.round(source.amount * 100) > changeCents && source.id !== 'tpv1' && source.id !== 'tpv2'
+    );
 }
 
 export function resolvePurchaseChangeDestination(

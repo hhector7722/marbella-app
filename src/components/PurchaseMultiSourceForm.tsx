@@ -418,16 +418,18 @@ export function PurchaseMultiSourceForm({
 
     const totalFromSources = paymentSources.reduce((sum, src) => sum + getDisplayAmount(src), 0);
     const priceNum = price === '' ? 0 : price;
-    const changeAmount = Math.max(0, totalFromSources - priceNum);
+    const remainingChangeCents = Math.round(totalFromSources * 100) - Math.round(priceNum * 100);
+    const changeAmount = Math.max(0, remainingChangeCents) / 100;
     const changeNeeded = Number.isFinite(priceNum) && priceNum > 0 && changeAmount >= 0.01;
     const changeTotal = calculateTotal(changeBreakdown);
-    const changeOk = changeAmount < 0.01 || Math.abs(changeTotal - changeAmount) < 0.01;
+    const changeOk = changeAmount < 0.01 || Math.round(changeTotal * 100) === remainingChangeCents;
     const eligibleChangeSources = eligiblePurchaseChangeSources(
-        paymentSources.map(source => ({ ...source, amount: getDisplayAmount(source) }))
+        paymentSources.map(source => ({ ...source, amount: getDisplayAmount(source) })),
+        changeAmount,
     );
     const effectiveChangeDestinationId = resolvePurchaseChangeDestination(eligibleChangeSources, changeDestinationBoxId);
     const draftChangeDestinationId = resolvePurchaseChangeDestination(eligibleChangeSources, changeDestinationDraftId);
-    const draftChangeOk = Math.abs(calculateTotal(changeBreakdownDraft) - changeAmount) < 0.01;
+    const draftChangeOk = Math.round(calculateTotal(changeBreakdownDraft) * 100) === remainingChangeCents;
 
     const setSourceBreakdown = (sourceId: string, breakdown: Record<number, number>) => {
         setSources(prev => {
@@ -439,7 +441,7 @@ export function PurchaseMultiSourceForm({
 
     const canSubmit =
         priceNum > 0 &&
-        totalFromSources >= priceNum - 0.01 &&
+        remainingChangeCents >= 0 &&
         (changeAmount < 0.01 || (changeOk && effectiveChangeDestinationId));
 
     const openBreakdown = (sourceId: string) => {
@@ -653,7 +655,7 @@ export function PurchaseMultiSourceForm({
                             </div>
                         ) : null}
                         {eligibleChangeSources.length === 0 ? (
-                            <p className="text-sm text-ds-negativo">Para añadir el cambio, debe aportar dinero una caja disponible.</p>
+                            <p className="text-sm text-ds-negativo">El cambio debe volver a una caja que haya aportado más de lo que recibe. Ajusta el efectivo aportado o elige otra caja.</p>
                         ) : null}
                         <p className="text-sm text-ds-texto-fuerte">Desglosa {changeAmount.toFixed(2)}€ de cambio.</p>
                         <DenominationCountGrid
