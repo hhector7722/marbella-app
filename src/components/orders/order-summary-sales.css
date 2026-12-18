@@ -37,3 +37,11 @@
   [data-instance='order-summary-lines'] tbody tr:last-child td {
   border-bottom: 0;
 }
+[data-component='Modal'].order-summary-sales-modal
+  [data-instance='order-summary-lines'] tr > :is(th, td):first-child {
+  padding-inline-start: clamp(1rem, 3vw, 1.25rem);
+}
+[data-component='Modal'].order-summary-sales-modal
+  [data-instance='order-summary-lines'] tr > :is(th, td):last-child {
+  padding-inline-end: clamp(1rem, 3vw, 1.25rem);
+}
