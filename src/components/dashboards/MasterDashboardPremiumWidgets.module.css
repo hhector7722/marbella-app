@@ -82,3 +82,78 @@
   border: 0 !important;
   box-shadow: 0 2px 6px rgba(2, 18, 35, .32) !important;
 }
+
+/* Inicio Master: conservar las tres filas de productos y todas las semanas
+   en ventanas de escritorio con menos altura útil (también con zoom). */
+@media (min-width: 1024px) {
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='dashboard-ventas'] [data-element='mobile-sales-products']) {
+    align-content: safe center;
+    grid-auto-rows: minmax(clamp(16px, 2.8dvh, 24px), max-content);
+    row-gap: clamp(2px, .34dvh, 4px);
+    padding-block: clamp(4px, .52dvh, 6px);
+    overflow-y: auto;
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='dashboard-ventas'] [data-element='mobile-sales-products']
+    > div:not([data-element='desktop-sales-section-title'])) {
+    min-height: clamp(16px, 2.8dvh, 24px);
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='dashboard-ventas'] [data-element='mobile-sales-products']
+    > div > :is([data-element='mobile-sales-product-label'], [data-element='mobile-sales-amount'])) {
+    line-height: 1.15;
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='dashboard-ventas'] [data-element='mobile-sales-products']
+    > div > [data-element='mobile-sales-product-label']) {
+    font-size: clamp(11px, min(.84vw, 1.75dvh), 15px);
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='dashboard-ventas'] [data-element='mobile-sales-products']
+    > div > [data-element='mobile-sales-amount']) {
+    font-size: clamp(12px, min(1vw, 1.95dvh), 17px);
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    > [data-element='slot'][data-instance='master-horarios'][data-slot='panel']
+    > [data-element='body'] > [data-component='StaffWeekSchedule']) {
+    --staff-week-day-size: clamp(19px, 2.8dvh, 28px);
+    --staff-calendar-gap: clamp(2px, .45dvh, 5px);
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='master-horarios'] [data-element='month-scroll']) {
+    gap: clamp(4px, .8dvh, 8px);
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='master-horarios'] [data-element='month-weeks']) {
+    justify-content: flex-start;
+    gap: clamp(3px, .55dvh, 6px);
+    overflow-y: auto;
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='master-horarios'] [data-week-row] button > span) {
+    font-size: clamp(14px, min(1.05vw, 2dvh), 18px);
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='master-horarios'] [data-element='weekend-ext-value']) {
+    font-size: clamp(12px, min(.97vw, 1.85dvh), 16px);
+    line-height: 1.15;
+  }
+
+  .premiumMasterWidgets :global([data-component='HomeScreen'][data-layout='master']
+    [data-instance='master-horarios'] [data-element='month-weeks']
+    > [data-element='week-block'][data-expanded='true']) {
+    flex: 1 0 calc(var(--staff-week-day-size) + 60px);
+    height: auto;
+    min-height: 0;
+  }
+}
