@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { isMasterDashboardUser } from '@/lib/master-dashboard';
+import { canShowAuditShortcut } from '@/lib/audit/access';
 import { useMasterViewAs } from '@/components/master/MasterViewAsProvider';
 
 /** Encima de la cápsula (mobile) o del aire inferior (desktop: --shell-bottom-inset). */
@@ -407,6 +408,7 @@ export default function DashboardSwitcher({
                                 <MasterDashboardView
                                     initialUserId={resolvedUserId}
                                     canPayOvertime={!identity?.isViewingAs}
+                                    showAuditShortcut={canShowAuditShortcut(userEmail, !!identity?.isViewingAs)}
                                     initialData={{
                                         liveTickets: initialData?.liveTickets,
                                         salesChartData: initialData?.salesChartData,

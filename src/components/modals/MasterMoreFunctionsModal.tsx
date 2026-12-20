@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BotMessageSquare, Loader2, type LucideIcon } from 'lucide-react';
+import { BotMessageSquare, ClipboardList, Loader2, type LucideIcon } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import DashboardShortcut from '@/components/dashboards/DashboardShortcut';
 import { AccessShortcutGrid } from '@/components/dashboards/AccessShortcutGrid';
@@ -17,6 +17,7 @@ const WEB_URL = 'https://marbella-web.vercel.app';
 
 interface MasterMoreFunctionsModalProps {
     isOpen: boolean;
+    showAuditShortcut?: boolean;
     onClose: () => void;
     onOpenCierre: () => void;
     onOpenStock: () => void;
@@ -69,6 +70,7 @@ export const MASTER_DESKTOP_DIRECT_ITEMS = MASTER_MORE_FUNCTIONS_ITEMS.filter(
 
 export function MasterMoreFunctionsModal({
     isOpen,
+    showAuditShortcut = false,
     onClose,
     onOpenCierre,
     onOpenStock,
@@ -84,6 +86,9 @@ export function MasterMoreFunctionsModal({
     const suppressClick = useRef(false);
 
     const availableItems = MASTER_MORE_FUNCTIONS_ITEMS.filter((item) => item.instance !== 'asistente');
+    if (showAuditShortcut) {
+        availableItems.unshift({ label: 'Auditoría', instance: 'auditoria', href: '/master/auditoria', icon: ClipboardList });
+    }
     const pages: MoreFunctionsItem[][] = [];
     for (let index = 0; index < availableItems.length; index += PAGE_SIZE) {
         pages.push(availableItems.slice(index, index + PAGE_SIZE));

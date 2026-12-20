@@ -58,9 +58,10 @@ type MasterDashboardViewProps = {
     };
     initialUserId?: string | null;
     canPayOvertime: boolean;
+    showAuditShortcut?: boolean;
 };
 
-export default function MasterDashboardView({ initialData, initialUserId, canPayOvertime }: MasterDashboardViewProps) {
+export default function MasterDashboardView({ initialData, initialUserId, canPayOvertime, showAuditShortcut }: MasterDashboardViewProps) {
     const router = useRouter();
     const supabase = createClient();
     const { actualBalance, boxes, loading: treasuryLoading, refresh } = useHomeTreasury({
@@ -667,6 +668,7 @@ export default function MasterDashboardView({ initialData, initialUserId, canPay
             </Modal>
 
             <MasterMoreFunctionsModal
+                showAuditShortcut={showAuditShortcut}
                 isOpen={isMoreFunctionsModalOpen}
                 onClose={() => setIsMoreFunctionsModalOpen(false)}
                 onOpenCierre={() => {

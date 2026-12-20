@@ -21,7 +21,11 @@ async function loadIncidents<T>(params: string): Promise<T> {
   return response.json();
 }
 
-export default function CameraIncidents() {
+const madridDay = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export default function CameraIncidents({ day }: { day?: string | null } = {}) {
   const [weeks, setWeeks] = useState<string[]>([]);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -62,6 +66,9 @@ export default function CameraIncidents() {
   }
 
   const selected = openWeek ? weekData[openWeek] : undefined;
+  const visibleIncidents = selected && typeof selected === 'object'
+    ? selected.incidents.filter((incident) => !day || madridDay.format(new Date(incident.occurredAt)) === day)
+    : [];
 
   return (
     <Surface variant="block" instance="camaras-incidencias" className="mt-ds-4 p-ds-4">
@@ -80,9 +87,9 @@ export default function CameraIncidents() {
               <p role="alert">No se pudo cargar esta semana. Ciérrala y vuelve a abrirla para reintentar.</p>
             )}
             {openWeek === week && selected && typeof selected === 'object' && (
-              selected.incidents.length === 0 ? <p>Esta semana no tiene incidencias.</p> : (
+              visibleIncidents.length === 0 ? <p>{day ? 'No hay incidencias guardadas para esa fecha en esta semana.' : 'Esta semana no tiene incidencias.'}</p> : (
                 <ul className="space-y-ds-3">
-                  {selected.incidents.map((incident) => (
+                  {visibleIncidents.map((incident) => (
                     <li key={incident.id} className="space-y-ds-2">
                       <div>
                         <p className="font-medium">{incident.title}</p>
