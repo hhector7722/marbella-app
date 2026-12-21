@@ -1,12 +1,13 @@
 import Link from 'next/link';
+import './auditoria-theme.css';
 import Image from 'next/image';
 import { ArrowUpRight, CalendarDays, ClipboardList, Download, Video } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
 import { Surface } from '@/components/ui/Surface';
 import CameraIncidents from '@/app/camaras/CameraIncidents';
-import { auditTab, isAuditDay, privateAuditViewer } from '@/lib/audit/archive';
-import { archivedAuditExists, canReadAudit, listAuditArchive } from '@/lib/audit/server';
+import { auditTab, isAuditDay } from '@/lib/audit/archive';
+import { archivedAuditExists, canReadAudit, listAuditArchive, readRecordingSummary } from '@/lib/audit/server';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Auditoría · Marbella', robots: { index: false, follow: false } };
@@ -26,12 +27,12 @@ export default async function AuditoriaPage({
   const day = isAuditDay(params.dia) ? params.dia : (archive.days[0] ?? null);
   const hasReport = tab === 'diaria' && day &&
     (archive.days.includes(day) || (!archive.unavailable && await archivedAuditExists(day)));
-  const viewer = tab === 'grabaciones' ? privateAuditViewer(process.env.AUDIT_PRIVATE_VIEWER_URL, day) : null;
+  const recording = tab === 'grabaciones' && day ? await readRecordingSummary(day) : null;
   const query = day ? '&dia=' + day : '';
   const src = '/api/master/auditoria/informe?dia=' + day;
 
   return (
-    <DashboardDetailLayout title="Auditoría" backHref="/master/dashboard" template="detail">
+    <DashboardDetailLayout title="Auditoría" backHref="/master/dashboard" template="detail" className="auditoria-screen">
       <div className="space-y-ds-4">
         <nav aria-label="Secciones de auditoría" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#17375e] p-1.5 text-white">
           {([
@@ -88,22 +89,51 @@ export default async function AuditoriaPage({
             <Surface variant="block" instance="auditoria-grabaciones" className="space-y-ds-3 p-ds-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold">Revisión de grabaciones</h2>
-                {viewer ? <a href={viewer} target="_blank" rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#214775] px-4 text-sm text-white">
-                  Abrir visor privado <ArrowUpRight size={16} aria-hidden />
-                </a> : <Link href="/camaras" prefetch={false}
+                <Link href="/camaras" prefetch={false}
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#214775] px-4 text-sm text-white">
                   Abrir cámaras <ArrowUpRight size={16} aria-hidden />
-                </Link>}
+                </Link>
               </div>
-              <div className="grid gap-2 sm:grid-cols-3">
-                {['Apertura', 'Servicio', 'Cierre'].map((name) => (
-                  <div key={name} className="rounded-xl border border-current/20 px-3 py-2">
-                    <h3 className="font-medium">{name}</h3>
-                    <p className="text-sm opacity-75">Detección en pruebas</p>
-                  </div>
-                ))}
-              </div>
+              {recording ? (
+                <div className="space-y-2" aria-label="Estado de revisión de grabaciones">
+                  <p className="font-medium">{recording.analyzed} de {recording.indexed} fragmentos analizados</p>
+                  <p className="text-sm opacity-75">
+                    {recording.analyzed < recording.indexed
+                      ? 'Revisión parcial. Los fragmentos pendientes no permiten sacar conclusiones.'
+                      : recording.indexed > 0
+                        ? 'Este recuento no equivale a incidentes ni a clips confirmados.'
+                        : 'No hay fragmentos indexados para esta fecha.'}
+                  </p>
+                  {recording.scan && (
+                    <div className="space-y-2 border-t border-current/20 pt-3">
+                      <h3 className="font-semibold">Tramos sin movimiento visible</h3>
+                      {recording.scan.window > 0 && (
+                        <p className="text-sm opacity-75">
+                          Cobertura de la revisión: {Math.floor(recording.scan.reviewed / 60)} de {Math.ceil(recording.scan.window / 60)} min.
+                        </p>
+                      )}
+                      {recording.scan.cuts.length > 0 ? (
+                        <ul className="space-y-2">
+                          {recording.scan.cuts.map((clip) => {
+                            const playback = '/api/master/auditoria/clip?dia=' + day + '&id=' + clip.id;
+                            return <li key={clip.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-current/20 p-3">
+                              <span>{clip.phase} · ~{clip.start.slice(0, 5)} · {Math.floor(clip.seconds / 60)} min</span>
+                              <a className="underline underline-offset-4" href={playback} target="_blank" rel="noopener noreferrer">Ver clip</a>
+                            </li>;
+                          })}
+                        </ul>
+                      ) : (
+                        <p className="text-sm opacity-75">{recording.scan.reviewed > 0
+                          ? 'No se detectaron huecos en la parte revisada.'
+                          : 'Aún no hay vídeo revisado por este detector para esta fecha.'}</p>
+                      )}
+                    </div>
+                  )}
+                  {recording.errors > 0 && <p className="text-sm">Errores registrados: {recording.errors}</p>}
+                </div>
+              ) : (
+                <p className="text-sm opacity-75">Todavía no hay una revisión publicada para esta fecha.</p>
+              )}
             </Surface>
             <CameraIncidents day={day} />
           </section>

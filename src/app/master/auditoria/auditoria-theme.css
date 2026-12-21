@@ -1,0 +1,22 @@
+.auditoria-screen[data-component='PageScreen'] [data-component='Surface'][data-variant='page'] {
+  background: var(--ventas-home-main, #0c2348);
+  border: 1px solid var(--ventas-premium-edge-soft, #385781);
+  border-radius: var(--radio-superficie);
+  box-shadow: var(--ventas-premium-shadow-secondary);
+  color: #f0f7ff;
+}
+.auditoria-screen [data-component='Surface'][data-variant='page'] > [data-element='body'] {
+  padding-top: var(--espacio-3);
+}
+.auditoria-screen[data-component='PageScreen'] [data-component='Surface'][data-variant='block'] {
+  background: var(--ventas-premium-secondary, #192e59);
+  border-color: var(--ventas-premium-edge-soft, #385781);
+  box-shadow: var(--ventas-premium-shadow-secondary);
+  color: inherit;
+}
+.auditoria-screen input[type='date'] {
+  color-scheme: dark;
+  color: #f0f7ff;
+  background: #112348;
+  border-color: var(--ventas-premium-edge-soft, #385781);
+}
