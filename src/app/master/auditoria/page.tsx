@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import './auditoria-theme.css';
-import Image from 'next/image';
+import { AuditReportImage } from './AuditReportImage';
 import { ArrowUpRight, CalendarDays, ClipboardList, Download, Video } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
@@ -70,8 +70,7 @@ export default async function AuditoriaPage({
                 )}
               </div>
               {archive.unavailable ? <p>El archivo de informes no está disponible en este momento.</p>
-              : hasReport ? <Image unoptimized src={src} width={1240} height={1754}
-                className="mx-auto h-auto max-w-full rounded-xl" alt={'Auditoría diaria del ' + label(day!)} />
+              : hasReport ? <AuditReportImage key={src} src={src} alt={'Auditoría diaria del ' + label(day!)} />
               : <p>{day ? 'No hay un informe guardado para esta fecha.' : 'Todavía no hay informes en el histórico.'}</p>}
             </Surface>
             {archive.days.length > 1 && <section aria-label="Informes anteriores" className="flex flex-wrap gap-2">
@@ -102,7 +101,7 @@ export default async function AuditoriaPage({
                       ? 'Revisión parcial. Los fragmentos pendientes no permiten sacar conclusiones.'
                       : recording.indexed > 0
                         ? 'Este recuento no equivale a incidentes ni a clips confirmados.'
-                        : 'No hay fragmentos indexados para esta fecha.'}
+                        : 'Esta revisión no tiene fragmentos indexados. No confirma que no haya vídeo en la cámara.'}
                   </p>
                   {recording.scan && (
                     <div className="space-y-2 border-t border-current/20 pt-3">
@@ -125,14 +124,14 @@ export default async function AuditoriaPage({
                       ) : (
                         <p className="text-sm opacity-75">{recording.scan.reviewed > 0
                           ? 'No se detectaron huecos en la parte revisada.'
-                          : 'Aún no hay vídeo revisado por este detector para esta fecha.'}</p>
+                          : 'El detector todavía no ha podido revisar vídeo de esta fecha.'}</p>
                       )}
                     </div>
                   )}
                   {recording.errors > 0 && <p className="text-sm">Errores registrados: {recording.errors}</p>}
                 </div>
               ) : (
-                <p className="text-sm opacity-75">Todavía no hay una revisión publicada para esta fecha.</p>
+                <p className="text-sm opacity-75">Todavía no hay una revisión publicada para esta fecha. Eso no significa que no haya grabaciones.</p>
               )}
             </Surface>
             <CameraIncidents day={day} />
