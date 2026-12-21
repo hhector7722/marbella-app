@@ -1,5 +1,6 @@
 'use client'
 
+import { bdpOrderQueueBlock } from '@/lib/staff/bdp-order-queue'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { calculateBdpGrid, calculateBdpFourRowGrid } from '@/lib/staff/bdp-product-grid'
 import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
@@ -37,7 +38,8 @@ const plateFallbackPhotos:Partial<Record<number,string>>={
   211:'/images/carta/plato-marbella/v15/principales/contramuslo.png',
 }
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
-type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;supplementsReady?:boolean;packReady?:boolean;packMixReady?:boolean;habitualOrderReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:{status:string;table_number:number;request_key:string}|null;job:Job|null}
+type ActiveJob={status:string;table_number:number}
+type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;supplementsReady?:boolean;packReady?:boolean;packMixReady?:boolean;habitualOrderReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:ActiveJob|null;tableActive?:ActiveJob|null;queueMultiple?:boolean;job:Job|null}
 type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
@@ -169,7 +171,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
       if(running)return
       running=true
       try{
-        const url=requestKey?'/api/staff/bdp?requestKey='+encodeURIComponent(requestKey):'/api/staff/bdp?status=1'
+        const url='/api/staff/bdp?status=1'+(tableNumber>0?'&mesa='+tableNumber:'')+(requestKey?'&requestKey='+encodeURIComponent(requestKey):'')
         const res=await fetch(url,{cache:'no-store'})
         const data=await res.json()
         if(!res.ok)throw Error(data.error??'No se pudo consultar BDP')
@@ -180,7 +182,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     void refresh()
     const timer=setInterval(()=>void refresh(),2000)
     return()=>{stopped=true;clearInterval(timer)}
-  },[requestKey])
+  },[requestKey,tableNumber])
 
   const units=items.reduce((sum,x)=>sum+x.quantity*(1+(x.extras??[]).reduce((n,e)=>n+e.quantity,0)),0)
   const byId=new Map(products.map(p=>[p.id,p]))
@@ -262,7 +264,8 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   useEffect(()=>{
     if(!operationAllowed){setEditGeneral(false);setEditLine(null);setExtraPicker(null);setPortionPicker(null);setPlatePicker(false)}
   },[operationAllowed])
-  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!status.active&&units>0&&units<=20&&!busy&&!current&&!nativeIssue&&(!habitualClientCode||!!status?.habitualOrderReady)&&(hasPlate?(!!status?.packReady&&(directPackDraft||mixedPackDraft&&!!status?.packMixReady)):(!needsNative||!!habitualClientCode||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady)))
+  const queueBlock=bdpOrderQueueBlock(status?.queueMultiple,status?.active,status?.tableActive)
+  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!queueBlock&&units>0&&units<=20&&!busy&&!current&&!nativeIssue&&(!habitualClientCode||!!status?.habitualOrderReady)&&(hasPlate?(!!status?.packReady&&(directPackDraft||mixedPackDraft&&!!status?.packMixReady)):(!needsNative||!!habitualClientCode||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady)))
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
@@ -392,6 +395,10 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           return
         }
         // 400 is a definitive validation rejection before the server inserts a job.
+        if(data.code==='BDP_QUEUE_NOT_ADDED'){
+          try{localStorage.removeItem(storageKey)}catch{}
+          setRequestKey(null)
+        }
         if(data.code==='BDP_PRICE_CHANGED')onRetryCatalog()
         if((res.status===400||data.code==='BDP_CLOCK_REQUIRED'||data.code==='BDP_PRICE_CHANGED')&&!requestKey){try{localStorage.removeItem(storageKey)}catch{};setRequestKey(null)}
         throw Error(data.error??'No se pudo registrar la comanda')
@@ -510,10 +517,10 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
               {status?.ready?<Check size={11} strokeWidth={3} aria-hidden/>:<X size={11} strokeWidth={3} aria-hidden/>}
             </span>
           </div>
-          {(status?.operationAllowed===false||error||current?.result?.detail||(!current&&status?.active))&&(
+          {(status?.operationAllowed===false||error||current?.result?.detail||(!current&&queueBlock))&&(
             <div className={styles.orderStatusOverlay} role="status">
               {status?.operationAllowed===false&&<p>Modo consulta · {status.operationMessage}</p>}
-              {!current&&status?.active&&<p>Otra comanda ocupa el ejecutor.</p>}
+              {!current&&queueBlock&&<p>{queueBlock==='reconciliation'?'Hay un envío pendiente de revisión en BDP.':queueBlock==='table'?'Esta mesa ya tiene una operación pendiente.':'Otra comanda ocupa el ejecutor.'}</p>}
               {current?.result?.detail&&<p>{current.result.detail}</p>}
               {error&&<p className="text-rose-200" role="alert">{error}</p>}
             </div>

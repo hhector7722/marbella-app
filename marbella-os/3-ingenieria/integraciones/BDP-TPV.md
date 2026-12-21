@@ -33,6 +33,10 @@ Los permisos de modificación se resuelven desde el fichaje real de entrada del 
 
 El modal Ventas de Bdp reutiliza la vista de ventas en modo solo ventas. Consulta las RPC canónicas a través de `/api/staff/bdp/sales`: autentica y verifica el turno en cada petición, fija la fecha de Europe/Madrid en servidor y verifica que cada ticket solicitado sea de ese día. No concede permisos directos a tablas ni abre informes históricos, costes laborales o edición de cierres. Los comentarios pendientes pueden editarse, pero su envío sigue sujeto a que el agente anuncie soporte nativo; la igualdad de permisos no habilita comandos de protocolo no verificados.
 
+### Envío desde varios dispositivos
+
+Los móviles pueden registrar comandas de mesas distintas mientras hay otra en curso. Cada solicitud conserva su identificador y muestra «En cola» hasta que el agente de TPV1 la recoge por orden de entrada. BDP sigue procesando una sola operación a la vez. No se acepta una segunda operación pendiente en la misma mesa. Una petición que vence antes de ser recogida no se ejecuta; si un resultado queda incierto, el ejecutor se detiene hasta conciliarlo. No se reenvía nada automáticamente. El indicador Conexión solo indica que el agente responde, no que la comanda haya llegado a BDP.
+
 ### Adición a cuentas existentes
 
 El ejecutor directo permite añadir productos a una cuenta que ya contiene packs sin suplementos económicos y comentarios ordinarios. Conserva íntegramente sus asociaciones y líneas modificadas, y verifica el incremento exacto de productos y total antes de confirmar. Los pagos, menús y packs con importes adicionales siguen requiriendo conciliación específica. Esta regla se aplica igual a cualquier usuario autorizado; se mantiene el requisito de fichaje vigente para el personal.

@@ -131,13 +131,17 @@ export async function GET(req:Request) {
     }
     const key=params.get('requestKey')
     if(key && !UUID.test(key))return response({error:'Petición inválida'},400)
-    const [state,active,job]=await Promise.all([
-      database.from('bdp_handy_agent_state').select('ready,checked_at,detail').eq('id',true).maybeSingle(),
-      database.from('bdp_handy_jobs').select('id,status,table_number,request_key').in('status',['queued','executing','uncertain']).maybeSingle(),
+    const tableParam=params.get('mesa')
+    if(tableParam!==null&&!/^[1-9][0-9]{0,3}$/.test(tableParam))return response({error:'Mesa inválida'},400)
+    const pending=()=>database.from('bdp_handy_jobs').select('id,status,table_number').in('status',['queued','executing','uncertain'])
+    const [state,active,job,tableActive]=await Promise.all([
+      database.from('bdp_handy_agent_state').select('*').eq('id',true).maybeSingle(),
+      pending().order('status',{ascending:false}).order('created_at').limit(1).maybeSingle(),
       key ? database.from('bdp_handy_jobs').select('id,status,table_number,result,items').eq('request_key',key).eq('created_by',user.id).maybeSingle() : Promise.resolve({data:null,error:null}),
+      tableParam!==null?pending().eq('table_number',Number(tableParam)).limit(1).maybeSingle():Promise.resolve({data:null,error:null}),
     ])
-    if(state.error||active.error||job.error)throw new Error('BDP queue unavailable')
-    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),supplementsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-supplements-v1]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),habitualOrderReady:isFresh(state.data)&&String(state.data?.detail??'').includes(HABITUAL_ORDER),packMixReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-mix-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,job:job.data}
+    if(state.error||active.error||job.error||tableActive.error)throw new Error('BDP queue unavailable')
+    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),supplementsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-supplements-v1]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),habitualOrderReady:isFresh(state.data)&&String(state.data?.detail??'').includes(HABITUAL_ORDER),packMixReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-mix-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,tableActive:tableActive.data,queueMultiple:state.data?.multi_order_queue===true,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -270,8 +274,10 @@ export async function POST(req:Request) {
     }).select('id,status,table_number,items,result').single()
     if(error?.code==='23505') {
       const retry=await database.from('bdp_handy_jobs').select('id,status,table_number,items,result').eq('request_key',input.requestKey).eq('created_by',user.id).maybeSingle()
+      if(retry.error)throw retry.error
       if(retry.data&&sameRequest(retry.data.items,retry.data.table_number))return response({job:retry.data})
-      return response({error:'Hay otra comanda pendiente o con resultado incierto. No se ha enviado una nueva.'},409)
+      if(retry.data)return response({error:'Esta petición ya está asociada a otra comanda'},409)
+      return response({error:'Ya hay una operación para esta mesa o un envío pendiente de revisión. No se registró esta comanda.',code:'BDP_QUEUE_NOT_ADDED'},409)
     }
     if(error||!data)throw error??new Error('Queue insert failed')
     return response({job:data},202)
