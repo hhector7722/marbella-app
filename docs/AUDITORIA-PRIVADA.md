@@ -15,3 +15,6 @@
    `node scripts/archive-daily-audit.ts AAAA-MM-DD /ruta/al/PNG/validado.png`.
    No guardar claves en el código ni enviarlas por chat. Si falla el archivado, no darlo por archivado; la entrega habitual del informe sigue.
 4. Verificar que la cuenta propietaria puede leer y descargar y que anónimo, otro administrador y un estado de `Ver como` no pueden cargar ni la página ni el PNG. Verificar en navegador real móvil y escritorio. No iniciar los detectores como parte del despliegue.
+
+## Mano de obra de la auditoría automática
+La lectura firmada de la jornada anterior consulta el productor oficial de coste operativo, sin exponer desglose de trabajadores, usando el mismo protocolo y clave pública del feed diario. Si el coste o la venta neta conciliada no son verificables, se conserva la ausencia de cifra; si se utiliza estimación de nómina, se identifica como tal.
