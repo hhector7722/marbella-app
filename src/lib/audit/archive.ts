@@ -37,3 +37,16 @@ export function privateAuditViewer(raw?: string, day?: string | null) {
     return null;
   }
 }
+
+/** Días civiles de lunes a hoy, sin incluir fechas futuras. Recibe hoy en Madrid. */
+export function auditWeekDays(today: string): string[] {
+  if (!isAuditDay(today)) return [];
+  const date = new Date(today + 'T12:00:00Z');
+  const offset = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - offset);
+  return Array.from({ length: offset + 1 }, (_, index) => {
+    const day = new Date(date);
+    day.setUTCDate(day.getUTCDate() + index);
+    return day.toISOString().slice(0, 10);
+  });
+}

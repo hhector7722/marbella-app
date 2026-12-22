@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { canShowAuditShortcut } from './access.ts';
-import { auditDayFromName, auditTab, isAuditDay, privateAuditViewer } from './archive.ts';
+import { auditDayFromName, auditTab, auditWeekDays, isAuditDay, privateAuditViewer } from './archive.ts';
 import { MASTER_DASHBOARD_EMAIL } from '../staff/simulation-identity.ts';
 
 test('Auditoría solo aparece al propietario fuera de Ver como', () => {
@@ -41,4 +41,13 @@ test('ruta e imagen verifican el servidor antes del archivo y no guardan caché'
   assert.match(route, /'Cache-Control': 'private, no-store'/);
   assert.match(route, /'X-Content-Type-Options': 'nosniff'/);
   assert.match(route, /'Content-Type': 'image\/png'/);
+});
+
+test('archivo semanal muestra lunes hasta hoy, incluso si cambia de mes o año', () => {
+  assert.deepEqual(auditWeekDays('2026-12-22'), ['2026-12-21', '2026-12-22']);
+  assert.deepEqual(auditWeekDays('2026-12-19'), ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19']);
+  assert.deepEqual(auditWeekDays('2026-12-21'), ['2026-12-21']);
+  assert.equal(auditWeekDays('2027-01-03').length, 7);
+  assert.equal(auditWeekDays('2027-01-03')[0], '2026-12-28');
+  assert.deepEqual(auditWeekDays('2026-02-29'), []);
 });

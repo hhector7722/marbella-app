@@ -1,13 +1,14 @@
 import Link from 'next/link';
 import './auditoria-theme.css';
 import { AuditReportImage } from './AuditReportImage';
-import { AuditWorkspace } from './AuditWorkspace';
-import { ArrowUpRight, CalendarDays, ClipboardList, Download, Video } from 'lucide-react';
+import { AuditDateSelector, AuditWorkspace } from './AuditWorkspace';
+import { ArrowUpRight, ClipboardList, Download, Video } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
 import { Surface } from '@/components/ui/Surface';
 import CameraIncidents from '@/app/camaras/CameraIncidents';
-import { auditTab, isAuditDay } from '@/lib/audit/archive';
+import { auditTab, auditWeekDays, isAuditDay } from '@/lib/audit/archive';
+import { formatYmdInMadrid } from '@/lib/madrid-date-bounds';
 import { archivedAuditExists, canReadAudit, listAuditArchive, readRecordingSummary } from '@/lib/audit/server';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,8 @@ const dateFormat = new Intl.DateTimeFormat('es-ES', {
   dateStyle: 'full', timeZone: 'Europe/Madrid',
 });
 const label = (day: string) => dateFormat.format(new Date(day + 'T12:00:00Z'));
+const weekLabel = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', timeZone: 'Europe/Madrid' });
+const shortLabel = (day: string) => weekLabel.formatToParts(new Date(day + 'T12:00:00Z')).filter(p => p.type === 'weekday' || p.type === 'day').map(p => p.value).join(' ');
 function durationLabel(seconds: number) {
   const count = Math.floor(seconds);
   const h = Math.floor(count / 3600), m = Math.floor(count / 60) % 60, s = count % 60;
@@ -30,26 +33,17 @@ export default async function AuditoriaPage({
   const params = await searchParams;
   const tab = auditTab(params.vista);
   const archive = await listAuditArchive();
-  const day = isAuditDay(params.dia) ? params.dia : (archive.days[0] ?? null);
+  const today = formatYmdInMadrid(new Date());
+  const weekDays = auditWeekDays(today);
+  const day = isAuditDay(params.dia) && params.dia <= today ? params.dia : (archive.days[0] ?? today);
   const hasReport = day &&
     (archive.days.includes(day) || (!archive.unavailable && await archivedAuditExists(day)));
   const recording = day ? await readRecordingSummary(day) : null;
   const query = day ? '&dia=' + day : '';
   const src = '/api/master/auditoria/informe?dia=' + day;
 
-  const dateForm = (location: string) => (
-    <form action={path} method="get" className={`audit-date-form flex flex-wrap items-end gap-3 ${location}`}>
-          <input type="hidden" name="vista" value={tab} />
-          <label className="grid gap-1 text-sm font-medium">
-            <span className="flex items-center gap-2"><CalendarDays size={16} aria-hidden /> Fecha de auditoría</span>
-            <input type="date" name="dia" defaultValue={day ?? undefined} required
-              className="min-h-11 rounded-xl border border-slate-400/40 bg-white px-3 text-slate-900" />
-          </label>
-          <button type="submit" className="min-h-11 rounded-xl bg-[#214775] px-4 text-sm font-medium text-white">Elegir fecha</button>
-        </form>
-  );
   return (
-    <DashboardDetailLayout title="Auditoría" backHref="/master/dashboard" template="detail" className="auditoria-screen" maxWidthClass="max-w-4xl lg:max-w-[76rem]" rightSlot={dateForm('audit-desktop-date')}>
+    <DashboardDetailLayout title="Auditoría" backHref="/master/dashboard" template="detail" className="auditoria-screen" maxWidthClass="max-w-4xl lg:max-w-[76rem]">
       <AuditWorkspace tab={tab}>
         <nav aria-label="Secciones de auditoría" className="audit-mobile-tabs grid grid-cols-2 gap-2 rounded-2xl bg-[#17375e] p-1.5 text-white">
           {([
@@ -65,37 +59,33 @@ export default async function AuditoriaPage({
           ))}
         </nav>
 
-        {dateForm('audit-mobile-date')}
-
-
         <div className="audit-workspace-panels">
-          <section aria-label="Histórico de auditorías" className="audit-panel audit-panel-report space-y-ds-4">
-            <Surface variant="block" instance="auditoria-diaria" className="audit-report-surface space-y-ds-3 p-ds-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold first-letter:uppercase">{day ? label(day) : 'Auditoría diaria'}</h2>
-                {hasReport && (
-                  <a href={src + '&descargar=1'} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#214775] px-4 text-sm text-white">
-                    <Download size={16} aria-hidden /> Descargar
-                  </a>
-                )}
-              </div>
-              <div className="audit-report-sheet">
-                {archive.unavailable ? <p>El archivo de informes no está disponible en este momento.</p>
-                : hasReport ? <AuditReportImage key={src} src={src} alt={'Auditoría diaria del ' + label(day!)} />
-                : <p>{day ? 'No hay un informe guardado para esta fecha.' : 'Todavía no hay informes en el histórico.'}</p>}
-              </div>
-            </Surface>
-            {archive.days.length > 1 && <section aria-label="Informes anteriores" className="audit-mobile-history flex flex-wrap gap-2">
-              {archive.days.slice(0, 12).map((previous) => (
-                <Link key={previous} href={path + '?vista=diaria&dia=' + previous} prefetch={false}
-                  aria-current={previous === day ? 'date' : undefined}
-                  className="inline-flex min-h-11 items-center rounded-xl border border-current/20 px-3 text-sm first-letter:uppercase">
-                  {label(previous)}
+          <section aria-label="Histórico de auditorías" className="audit-panel audit-panel-report">
+            <div className="audit-report-toolbar flex items-center justify-between gap-2">
+              <AuditDateSelector day={day} today={today} tab="diaria" />
+              {hasReport && (
+                <a href={src + '&descargar=1'} className="inline-flex min-h-ds-tactil items-center gap-2 rounded-xl bg-[#214775] px-4 text-sm text-white">
+                  <Download size={16} aria-hidden /> Descargar
+                </a>
+              )}
+            </div>
+            <nav aria-label="Días de esta semana" className="audit-week-days">
+              {weekDays.map((date) => (
+                <Link key={date} href={path + '?vista=diaria&dia=' + date} prefetch={false}
+                  aria-current={date === day ? 'date' : undefined}
+                  className={'audit-week-day first-letter:uppercase' + (date === day ? ' audit-week-day-selected' : '')}>
+                  {shortLabel(date)}
                 </Link>
               ))}
-            </section>}
+            </nav>
+            <div className="audit-report-sheet">
+              {archive.unavailable ? <p>El archivo de informes no está disponible en este momento.</p>
+              : hasReport ? <AuditReportImage key={src} src={src} alt={'Auditoría diaria del ' + label(day)} />
+              : <p>No hay un informe guardado para esta fecha.</p>}
+            </div>
           </section>
           <section aria-label="Grabaciones" className="audit-panel audit-panel-recordings space-y-ds-3" tabIndex={0}>
+            <div className="audit-recordings-date"><AuditDateSelector day={day} today={today} tab="grabaciones" /></div>
             <Surface variant="block" instance="auditoria-grabaciones" className="space-y-ds-3 p-ds-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold">Revisión de grabaciones</h2>

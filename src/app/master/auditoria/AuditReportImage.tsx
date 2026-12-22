@@ -96,7 +96,7 @@ export function AuditReportImage({ src, alt }: { src: string; alt: string }) {
       ) : <p role="status" className="text-sm opacity-75">Cargando informe…</p>}
       {slide && (
         <ImageLightbox open onClose={close} src={slide.src} alt={slide.alt}
-          variant="amplify" scheme="dark" instance="auditoria-ampliar-informe" zoomable zoomControls />
+          variant="amplify" scheme="dark" instance="auditoria-ampliar-informe" zoomable zoomControls imageOnly />
       )}
     </div>
   );
