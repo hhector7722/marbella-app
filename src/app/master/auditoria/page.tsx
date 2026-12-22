@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import './auditoria-theme.css';
 import { AuditReportImage } from './AuditReportImage';
+import { AuditWorkspace } from './AuditWorkspace';
 import { ArrowUpRight, CalendarDays, ClipboardList, Download, Video } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
@@ -16,6 +17,11 @@ const dateFormat = new Intl.DateTimeFormat('es-ES', {
   dateStyle: 'full', timeZone: 'Europe/Madrid',
 });
 const label = (day: string) => dateFormat.format(new Date(day + 'T12:00:00Z'));
+function durationLabel(seconds: number) {
+  const count = Math.floor(seconds);
+  const h = Math.floor(count / 3600), m = Math.floor(count / 60) % 60, s = count % 60;
+  return [h && `${h} h`, m && `${m} min`, (s || (!h && !m)) && `${s} s`].filter(Boolean).join(' ');
+}
 
 export default async function AuditoriaPage({
   searchParams,
@@ -25,16 +31,27 @@ export default async function AuditoriaPage({
   const tab = auditTab(params.vista);
   const archive = await listAuditArchive();
   const day = isAuditDay(params.dia) ? params.dia : (archive.days[0] ?? null);
-  const hasReport = tab === 'diaria' && day &&
+  const hasReport = day &&
     (archive.days.includes(day) || (!archive.unavailable && await archivedAuditExists(day)));
-  const recording = tab === 'grabaciones' && day ? await readRecordingSummary(day) : null;
+  const recording = day ? await readRecordingSummary(day) : null;
   const query = day ? '&dia=' + day : '';
   const src = '/api/master/auditoria/informe?dia=' + day;
 
+  const dateForm = (location: string) => (
+    <form action={path} method="get" className={`audit-date-form flex flex-wrap items-end gap-3 ${location}`}>
+          <input type="hidden" name="vista" value={tab} />
+          <label className="grid gap-1 text-sm font-medium">
+            <span className="flex items-center gap-2"><CalendarDays size={16} aria-hidden /> Fecha de auditoría</span>
+            <input type="date" name="dia" defaultValue={day ?? undefined} required
+              className="min-h-11 rounded-xl border border-slate-400/40 bg-white px-3 text-slate-900" />
+          </label>
+          <button type="submit" className="min-h-11 rounded-xl bg-[#214775] px-4 text-sm font-medium text-white">Elegir fecha</button>
+        </form>
+  );
   return (
-    <DashboardDetailLayout title="Auditoría" backHref="/master/dashboard" template="detail" className="auditoria-screen">
-      <div className="space-y-ds-4">
-        <nav aria-label="Secciones de auditoría" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#17375e] p-1.5 text-white">
+    <DashboardDetailLayout title="Auditoría" backHref="/master/dashboard" template="detail" className="auditoria-screen" maxWidthClass="max-w-4xl lg:max-w-[76rem]" rightSlot={dateForm('audit-desktop-date')}>
+      <AuditWorkspace tab={tab}>
+        <nav aria-label="Secciones de auditoría" className="audit-mobile-tabs grid grid-cols-2 gap-2 rounded-2xl bg-[#17375e] p-1.5 text-white">
           {([
             ['diaria', ClipboardList, 'Auditoría diaria'],
             ['grabaciones', Video, 'Grabaciones'],
@@ -48,19 +65,12 @@ export default async function AuditoriaPage({
           ))}
         </nav>
 
-        <form action={path} method="get" className="flex flex-wrap items-end gap-3">
-          <input type="hidden" name="vista" value={tab} />
-          <label className="grid gap-1 text-sm font-medium">
-            <span className="flex items-center gap-2"><CalendarDays size={16} aria-hidden /> Fecha de auditoría</span>
-            <input type="date" name="dia" defaultValue={day ?? undefined} required
-              className="min-h-11 rounded-xl border border-slate-400/40 bg-white px-3 text-slate-900" />
-          </label>
-          <button type="submit" className="min-h-11 rounded-xl bg-[#214775] px-4 text-sm font-medium text-white">Elegir fecha</button>
-        </form>
+        {dateForm('audit-mobile-date')}
 
-        {tab === 'diaria' ? (
-          <section aria-label="Histórico de auditorías" className="space-y-ds-4">
-            <Surface variant="block" instance="auditoria-diaria" className="space-y-ds-3 p-ds-4">
+
+        <div className="audit-workspace-panels">
+          <section aria-label="Histórico de auditorías" className="audit-panel audit-panel-report space-y-ds-4">
+            <Surface variant="block" instance="auditoria-diaria" className="audit-report-surface space-y-ds-3 p-ds-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold first-letter:uppercase">{day ? label(day) : 'Auditoría diaria'}</h2>
                 {hasReport && (
@@ -69,11 +79,13 @@ export default async function AuditoriaPage({
                   </a>
                 )}
               </div>
-              {archive.unavailable ? <p>El archivo de informes no está disponible en este momento.</p>
-              : hasReport ? <AuditReportImage key={src} src={src} alt={'Auditoría diaria del ' + label(day!)} />
-              : <p>{day ? 'No hay un informe guardado para esta fecha.' : 'Todavía no hay informes en el histórico.'}</p>}
+              <div className="audit-report-sheet">
+                {archive.unavailable ? <p>El archivo de informes no está disponible en este momento.</p>
+                : hasReport ? <AuditReportImage key={src} src={src} alt={'Auditoría diaria del ' + label(day!)} />
+                : <p>{day ? 'No hay un informe guardado para esta fecha.' : 'Todavía no hay informes en el histórico.'}</p>}
+              </div>
             </Surface>
-            {archive.days.length > 1 && <section aria-label="Informes anteriores" className="flex flex-wrap gap-2">
+            {archive.days.length > 1 && <section aria-label="Informes anteriores" className="audit-mobile-history flex flex-wrap gap-2">
               {archive.days.slice(0, 12).map((previous) => (
                 <Link key={previous} href={path + '?vista=diaria&dia=' + previous} prefetch={false}
                   aria-current={previous === day ? 'date' : undefined}
@@ -83,8 +95,7 @@ export default async function AuditoriaPage({
               ))}
             </section>}
           </section>
-        ) : (
-          <section aria-label="Grabaciones" className="space-y-ds-3">
+          <section aria-label="Grabaciones" className="audit-panel audit-panel-recordings space-y-ds-3" tabIndex={0}>
             <Surface variant="block" instance="auditoria-grabaciones" className="space-y-ds-3 p-ds-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold">Revisión de grabaciones</h2>
@@ -97,7 +108,7 @@ export default async function AuditoriaPage({
                 <div className="space-y-2" aria-label="Estado de revisión de grabaciones">
                   <p className="font-medium">{recording.analyzed} de {recording.indexed} fragmentos analizados</p>
                   <p className="text-sm opacity-75">
-                    {recording.analyzed < recording.indexed
+                    {recording.scan?.status === 'partial' || recording.analyzed < recording.indexed
                       ? 'Revisión parcial. Los fragmentos pendientes no permiten sacar conclusiones.'
                       : recording.indexed > 0
                         ? 'Este recuento no equivale a incidentes ni a clips confirmados.'
@@ -108,7 +119,7 @@ export default async function AuditoriaPage({
                       <h3 className="font-semibold">Tramos sin movimiento visible</h3>
                       {recording.scan.window > 0 && (
                         <p className="text-sm opacity-75">
-                          Cobertura de la revisión: {Math.floor(recording.scan.reviewed / 60)} de {Math.ceil(recording.scan.window / 60)} min.
+                          Cobertura: {durationLabel(recording.scan.reviewed)} revisados de {durationLabel(recording.scan.window)} en el periodo previsto.
                         </p>
                       )}
                       {recording.scan.cuts.length > 0 ? (
@@ -123,12 +134,12 @@ export default async function AuditoriaPage({
                         </ul>
                       ) : (
                         <p className="text-sm opacity-75">{recording.scan.reviewed > 0
-                          ? 'No se detectaron huecos en la parte revisada.'
+                          ? 'No se detectaron huecos en la parte revisada; no se ha evaluado el resto.'
                           : 'El detector todavía no ha podido revisar vídeo de esta fecha.'}</p>
                       )}
                     </div>
                   )}
-                  {recording.errors > 0 && <p className="text-sm">Errores registrados: {recording.errors}</p>}
+                  {recording.errors > 0 && <p className="text-sm opacity-75">{recording.errors === 1 ? '1 tramo no analizado' : `${recording.errors} tramos no analizados`}. Estos tramos quedan fuera de la cobertura.</p>}
                 </div>
               ) : (
                 <p className="text-sm opacity-75">Todavía no hay una revisión publicada para esta fecha. Eso no significa que no haya grabaciones.</p>
@@ -136,8 +147,8 @@ export default async function AuditoriaPage({
             </Surface>
             <CameraIncidents day={day} />
           </section>
-        )}
-      </div>
+        </div>
+      </AuditWorkspace>
     </DashboardDetailLayout>
   );
 }

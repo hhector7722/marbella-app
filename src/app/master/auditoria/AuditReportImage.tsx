@@ -15,8 +15,22 @@ export function AuditReportImage({ src, alt }: { src: string; alt: string }) {
   const [report, setReport] = useState<LoadedReport | null>(null);
   const [slide, setSlide] = useState<Slide | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const region = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    const node = region.current;
+    if (!node) return;
+    if (!('IntersectionObserver' in window)) { setVisible(true); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setVisible(true); observer.disconnect(); }
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
     const controller = new AbortController();
     let blobUrl: string | null = null;
     async function load() {
@@ -39,7 +53,7 @@ export function AuditReportImage({ src, alt }: { src: string; alt: string }) {
       controller.abort();
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
-  }, [src]);
+  }, [src, visible]);
 
   function open(event: React.MouseEvent<HTMLButtonElement>, chosen: Slide) {
     trigger.current = event.currentTarget;
@@ -52,9 +66,9 @@ export function AuditReportImage({ src, alt }: { src: string; alt: string }) {
   }
 
   return (
-    <>
+    <div ref={region} className="w-full">
       {report ? (
-        <div className="relative mx-auto w-fit max-w-full">
+        <div className="audit-report-artwork relative mx-auto w-fit max-w-full">
           <button
             type="button"
             aria-haspopup="dialog"
@@ -84,6 +98,6 @@ export function AuditReportImage({ src, alt }: { src: string; alt: string }) {
         <ImageLightbox open onClose={close} src={slide.src} alt={slide.alt}
           variant="amplify" scheme="dark" instance="auditoria-ampliar-informe" zoomable zoomControls />
       )}
-    </>
+    </div>
   );
 }

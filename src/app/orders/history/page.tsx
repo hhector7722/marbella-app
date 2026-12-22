@@ -243,6 +243,19 @@ export default function OrdersHistoryPage() {
         setSelected(order);
     };
 
+    // Open only an order already allowed by this signed-in user's existing RLS query.
+    useEffect(() => {
+        if (loading || !orders.length) return;
+        const id = new URLSearchParams(window.location.search).get('orderId');
+        if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return;
+        const target = orders.find(order => order.id === id);
+        if (!target) return;
+        setItems([]);
+        setDetailError(null);
+        setDetailLoading(true);
+        setSelected(target);
+    }, [loading, orders]);
+
     const handleSearchChange = (value: string) => {
         setSearch(value);
         setExpandedMonths({});
