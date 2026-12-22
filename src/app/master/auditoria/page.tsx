@@ -2,10 +2,9 @@ import Link from 'next/link';
 import './auditoria-theme.css';
 import { AuditReportImage } from './AuditReportImage';
 import { AuditDateSelector, AuditWorkspace } from './AuditWorkspace';
-import { ArrowUpRight, ClipboardList, Download, Video } from 'lucide-react';
+import { ArrowUpRight, Download } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
-import { Surface } from '@/components/ui/Surface';
 import CameraIncidents from '@/app/camaras/CameraIncidents';
 import { auditTab, auditWeekDays, isAuditDay } from '@/lib/audit/archive';
 import { formatYmdInMadrid } from '@/lib/madrid-date-bounds';
@@ -45,16 +44,15 @@ export default async function AuditoriaPage({
   return (
     <DashboardDetailLayout title="Auditoría" backHref="/master/dashboard" template="detail" className="auditoria-screen" maxWidthClass="max-w-4xl lg:max-w-[76rem]">
       <AuditWorkspace tab={tab}>
-        <nav aria-label="Secciones de auditoría" className="audit-mobile-tabs grid grid-cols-2 gap-2 rounded-2xl bg-[#17375e] p-1.5 text-white">
+        <nav aria-label="Secciones de auditoría" className="audit-mobile-tabs grid grid-cols-2 text-white">
           {([
-            ['diaria', ClipboardList, 'Auditoría diaria'],
-            ['grabaciones', Video, 'Grabaciones'],
-          ] as const).map(([id, Icon, text]) => (
+            ['diaria', 'Auditoría'],
+            ['grabaciones', 'Grabaciones'],
+          ] as const).map(([id, text]) => (
             <Link key={id} href={path + '?vista=' + id + query} prefetch={false}
               aria-current={tab === id ? 'page' : undefined}
-              className={'flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-sm sm:text-base ' +
-                (tab === id ? 'bg-[#2b5080] font-semibold' : 'text-white/75 hover:bg-white/10')}>
-              <Icon size={16} aria-hidden />{text}
+              className="audit-mobile-tab flex min-h-ds-tactil items-center justify-center px-2 text-center font-black uppercase tracking-wide">
+              {text}
             </Link>
           ))}
         </nav>
@@ -86,7 +84,7 @@ export default async function AuditoriaPage({
           </section>
           <section aria-label="Grabaciones" className="audit-panel audit-panel-recordings space-y-ds-3" tabIndex={0}>
             <div className="audit-recordings-date"><AuditDateSelector day={day} today={today} tab="grabaciones" /></div>
-            <Surface variant="block" instance="auditoria-grabaciones" className="space-y-ds-3 p-ds-4">
+            <div className="space-y-ds-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold">Revisión de grabaciones</h2>
                 <Link href="/camaras" prefetch={false}
@@ -116,7 +114,7 @@ export default async function AuditoriaPage({
                         <ul className="space-y-2">
                           {recording.scan.cuts.map((clip) => {
                             const playback = '/api/master/auditoria/clip?dia=' + day + '&id=' + clip.id;
-                            return <li key={clip.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-current/20 p-3">
+                            return <li key={clip.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                               <span>{clip.phase} · ~{clip.start.slice(0, 5)} · {Math.floor(clip.seconds / 60)} min</span>
                               <a className="underline underline-offset-4" href={playback} target="_blank" rel="noopener noreferrer">Ver clip</a>
                             </li>;
@@ -134,7 +132,7 @@ export default async function AuditoriaPage({
               ) : (
                 <p className="text-sm opacity-75">Todavía no hay una revisión publicada para esta fecha. Eso no significa que no haya grabaciones.</p>
               )}
-            </Surface>
+            </div>
             <CameraIncidents day={day} />
           </section>
         </div>

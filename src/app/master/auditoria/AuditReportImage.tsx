@@ -21,7 +21,10 @@ export function AuditReportImage({ src, alt }: { src: string; alt: string }) {
   useEffect(() => {
     const node = region.current;
     if (!node) return;
-    if (!('IntersectionObserver' in window)) { setVisible(true); return; }
+    if (!('IntersectionObserver' in window)) {
+      const frame = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(frame);
+    }
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) { setVisible(true); observer.disconnect(); }
     });

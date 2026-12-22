@@ -3,7 +3,7 @@
 - Master → Otros → Auditoría. El icono solo se ofrece al propietario en su cuenta real.
 - La página y la descarga validan sesión y propietario en servidor, con el control de `Ver como` de `canReadCameraIncidents`.
 - Auditoría diaria: archivo privado de PNG, una versión por jornada de Europe/Madrid. Estados separados para archivo no operativo y ausencia de informe.
-- Archivo semanal visible en ambos formatos: lunes hasta hoy (Madrid), selector de fecha directo junto a Descargar, sin listado inferior. La imagen se muestra sin tarjeta adicional y se amplía con ImageLightbox en modo imagen sin marco. El calendario permite consultar fechas anteriores.
+- Archivo semanal visible en ambos formatos: lunes hasta hoy (Madrid), selector de fecha directo junto a Descargar, sin listado inferior. El fondo es continuo, sin tarjetas contenedoras en ninguna sección. El título del PNG contiene únicamente la fecha civil completa. La imagen se muestra sin tarjeta adicional y se amplía con ImageLightbox en modo imagen sin marco. El calendario permite consultar fechas anteriores.
 - Grabaciones: tres bloques del piloto en pruebas, visor privado configurable y archivo de incidencias previo bajo sus mismos controles. No sube imágenes ni clips de la Reolink. No activa detección ni envía alertas.
 - La integración no realiza llamadas adicionales al cargar el dashboard. Solo hace lecturas al abrir la página.
 

@@ -1,6 +1,8 @@
 import json,io,math,urllib.request,textwrap
 from PIL import Image,ImageDraw,ImageFont,PngImagePlugin
 import sys
+from datetime import date
+import re
 D=json.load(open(sys.argv[1]))
 out=sys.argv[2]
 I=Image.new('RGB',(1240,1754));g=ImageDraw.Draw(I)
@@ -29,7 +31,19 @@ def product_thumbnail(source,x,y,size=48):
  tile.alpha_composite(p,((size-p.width)//2,(size-p.height)//2))
  I.paste(tile,(x,y),tile)
  return True
-T(44,55,D['title'],46,True)
+# Accept the legacy title as well as an explicit ISO day, but render only the civil date.
+def report_title(data):
+ raw=data.get('day') or data['title']
+ match=re.search(r'\d{4}-\d{2}-\d{2}',raw)
+ if match:
+  d=date.fromisoformat(match.group())
+  weekdays=('Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo')
+  months=('enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre')
+  return f'{weekdays[d.weekday()]} {d.day} de {months[d.month-1]} de {d.year}'
+ raw=re.sub(r'^auditor[ií]a(?:\s+operativa)?\s*[·•:–—-]?\s*','',raw,flags=re.I)
+ raw=re.sub(r'^(lunes|martes|miércoles|jueves|viernes|sábado|domingo),\s*',r'\1 ',raw,flags=re.I)
+ return raw[:1].upper()+raw[1:]
+T(44,55,report_title(D),46,True)
 if D.get('weather'):T(46,125,D['weather'],21,c=M)
 pic('https://marbella-app.vercel.app/icons/logo-white.png',(1097,42,96))
 for j,(h,v,s) in enumerate(D['cards']):
