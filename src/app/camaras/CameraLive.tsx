@@ -2,8 +2,7 @@
 
 import Image from 'next/image';
 import { attachCameraMedia } from './camera-media';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
 const RECONNECT_DELAY_MS = 2500;
@@ -12,17 +11,6 @@ const STARTUP_WATCHDOG_MS = 24000;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 4;
 const WHEEL_ZOOM_FACTOR = 0.0015;
-
-type IOSVideoElement = HTMLVideoElement & {
-  webkitEnterFullscreen?: () => void;
-};
-
-type LandscapeLock = 'landscape' | 'landscape-primary' | 'landscape-secondary';
-
-type ScreenOrientationWithLock = ScreenOrientation & {
-  lock?: (orientation: LandscapeLock) => Promise<void>;
-  unlock?: () => void;
-};
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -41,44 +29,18 @@ function touchMidpoint(a: Touch, b: Touch) {
   };
 }
 
-async function tryLockLandscape() {
-  const orientation = screen.orientation as ScreenOrientationWithLock | undefined;
-  if (!orientation?.lock) return;
-
-  try {
-    await orientation.lock('landscape');
-  } catch {
-    try {
-      await orientation.lock('landscape-primary');
-    } catch {
-      // El SO o el navegador pueden rechazar el bloqueo (p. ej. antirotación).
-    }
-  }
-}
-
-function unlockOrientation() {
-  const orientation = screen.orientation as ScreenOrientationWithLock | undefined;
-  try {
-    orientation?.unlock?.();
-  } catch {
-    // Sin unlock disponible o fuera de fullscreen.
-  }
-}
-
 export default function CameraLive({
   name,
   streamBase,
   aspectRatio = '1536 / 432',
   fit = 'cover',
-  recordsButton = null,
-  children,
+  rotate = false,
 }: {
   name: string;
   streamBase: string;
   aspectRatio?: string;
   fit?: 'cover' | 'contain';
-  recordsButton?: ReactNode;
-  children?: ReactNode;
+  rotate?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -102,8 +64,8 @@ export default function CameraLive({
 
   const [streamVersion, setStreamVersion] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [scale, setScale] = useState(ZOOM_MIN);
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const streamUrl = useMemo(
     () => `${streamBase}${streamBase.includes('?') ? '&' : '?'}reload=${streamVersion}`,
@@ -207,7 +169,8 @@ export default function CameraLive({
     reconnectingRef.current = false;
     markUnavailable();
     hasPlayedRef.current = false;
-    const cleanup = attachCameraMedia(video, streamUrl, () => scheduleReconnect());
+    setFailed(false);
+    const cleanup = attachCameraMedia(video, streamUrl, () => { setFailed(true); scheduleReconnect(); });
     void ensurePlaying();
 
     const watchdog = setTimeout(() => {
@@ -260,17 +223,6 @@ export default function CameraLive({
       clearReconnectTimer();
     };
   }, [clearReconnectTimer, ensurePlaying, markUnavailable, refreshStream]);
-
-  useEffect(() => {
-    const onFullscreenChange = () => {
-      const active = document.fullscreenElement === frameRef.current;
-      setIsFullscreen(active);
-      if (!document.fullscreenElement) unlockOrientation();
-    };
-
-    document.addEventListener('fullscreenchange', onFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
-  }, []);
 
   useEffect(() => {
     const scroll = scrollRef.current;
@@ -415,6 +367,7 @@ export default function CameraLive({
   const handlePlaying = () => {
     if (reconnectingRef.current || unmountingRef.current) return;
     hasPlayedRef.current = true;
+    setFailed(false);
     clearReconnectTimer();
     setIsPlaying(true);
   };
@@ -445,6 +398,7 @@ export default function CameraLive({
   const handleError = () => {
     if (reconnectingRef.current || unmountingRef.current) return;
     markUnavailable();
+    setFailed(true);
     scheduleReconnect(1000);
   };
 
@@ -454,35 +408,12 @@ export default function CameraLive({
     scheduleReconnect(500);
   };
 
-  const handleFullscreen = async () => {
-    const frame = frameRef.current;
-    const video = videoRef.current;
-    if (!video) return;
-
-    await ensurePlaying();
-
-    try {
-      if (frame?.requestFullscreen) {
-        await frame.requestFullscreen();
-        await tryLockLandscape();
-        return;
-      }
-
-      const iosVideo = video as IOSVideoElement;
-      iosVideo.webkitEnterFullscreen?.();
-    } catch {
-      const iosVideo = video as IOSVideoElement;
-      iosVideo.webkitEnterFullscreen?.();
-    }
-  };
-
   const isZoomed = scale > ZOOM_MIN + 0.001;
 
   return (
     <div>
       <div className="mx-auto flex w-full max-w-none flex-col items-center">
         <section className="w-full" aria-label={name}>
-          <h2 className="mb-ds-2 text-sm font-semibold">{name}</h2>
           <div
             ref={scrollRef}
             className="relative w-full overflow-auto touch-none"
@@ -490,20 +421,14 @@ export default function CameraLive({
           >
             <div
               ref={frameRef}
-              className="relative bg-black rounded-xl border-[0.5px] border-white/90 [:fullscreen]:rounded-none [:fullscreen]:border-0"
-              style={
-                isFullscreen
-                  ? { width: '100%', height: '100%' }
-                  : {
-                      width: `${scale * 100}%`,
-                      aspectRatio,
-                    }
-              }
+              className="relative bg-black"
+              style={{ width: `${scale * 100}%`, aspectRatio }}
             >
               <video
                 ref={videoRef}
                 key={streamVersion}
                 className={"absolute inset-0 h-full w-full rounded-[inherit] [:fullscreen_&]:object-contain " + (fit === "contain" ? "object-contain" : "object-cover")}
+                style={rotate ? { transform: 'rotate(180deg)' } : undefined}
                 autoPlay
                 muted
                 playsInline
@@ -535,7 +460,8 @@ export default function CameraLive({
               ) : (
                 <div
                   className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-black/35"
-                  aria-label="Cargando vídeo"
+                  role="status"
+                  aria-label={`${failed ? 'Reconectando el vídeo' : 'Cargando vídeo'} de ${name}`}
                 >
                   <LoadingSpinner size="lg" className="text-white" />
                 </div>
@@ -543,27 +469,7 @@ export default function CameraLive({
             </div>
           </div>
 
-          <div className="mt-ds-3 flex flex-wrap items-center justify-center gap-ds-2">
-            {recordsButton}
-            <Button
-              variant="secondary"
-              instance="camaras-actualizar"
-              type="button"
-              onClick={refreshStream}
-            >
-              Actualizar
-            </Button>
-            <Button
-              variant="primary"
-              instance="camaras-pantalla-completa"
-              type="button"
-              onClick={() => void handleFullscreen()}
-            >
-              Pantalla completa
-            </Button>
-          </div>
         </section>
-        {children && <div className="w-full">{children}</div>}
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import { canAccessCameras, canAccessEyeToyLive } from '@/lib/cameras/access';
 import { isMasterDashboardUser } from '@/lib/master-dashboard';
 import { canReadCameraIncidents, isCameraIncidentOwner } from '@/lib/cameras/incidents';
 import CameraIncidents from './CameraIncidents';
-import CameraLive from './CameraLive';
+import CameraWall from './CameraWall';
 import CameraRecordsButton from './CameraRecordsButton';
 import CameraViewerPresence from './CameraViewerPresence';
 
@@ -29,8 +29,7 @@ export default async function CamerasPage() {
     <div className="relative min-h-screen px-2 pb-4 pt-header-safe md:px-3">
       <CameraViewerPresence />
       <main aria-label="Cámaras en directo" className="space-y-ds-4">
-        {process.env.VERCEL_ENV === 'production' && process.env.CAMERA_PRIVATE_LIVE_ENABLED !== 'false' ? <CameraLive name="Reolink" streamBase="/api/cameras/live?camera=reolink" recordsButton={canSeeRecords ? <CameraRecordsButton /> : null} /> : <p>Directo no disponible.</p>}
-        {showEyeToy && <CameraLive name="EyeToy" streamBase="/api/cameras/live?camera=eyetoy" aspectRatio="4 / 3" fit="contain" />}
+        {process.env.VERCEL_ENV === 'production' && process.env.CAMERA_PRIVATE_LIVE_ENABLED !== 'false' ? <CameraWall showEyeToy={showEyeToy} recordsButton={canSeeRecords ? <CameraRecordsButton /> : null} /> : <p>Directo no disponible.</p>}
         {canSeeIncidents && <CameraIncidents />}
       </main>
     </div>
