@@ -224,7 +224,6 @@ export default function CameraLive({
       unmountingRef.current = true;
       reconnectingRef.current = true;
       clearReconnectTimer();
-      releaseVideo();
     };
   }, [clearReconnectTimer]);
 
