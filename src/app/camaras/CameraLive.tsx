@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
-const CAMERA_MP4_URL = 'https://video.barlamarbella.com/api/stream.mp4?src=reolink';
 const RECONNECT_DELAY_MS = 2500;
 const WAITING_RECONNECT_DELAY_MS = 5000;
 const STARTUP_WATCHDOG_MS = 8000;
@@ -66,9 +65,17 @@ function unlockOrientation() {
 }
 
 export default function CameraLive({
+  name,
+  streamBase,
+  aspectRatio = '1536 / 432',
+  fit = 'cover',
   recordsButton = null,
   children,
 }: {
+  name: string;
+  streamBase: string;
+  aspectRatio?: string;
+  fit?: 'cover' | 'contain';
   recordsButton?: ReactNode;
   children?: ReactNode;
 }) {
@@ -97,8 +104,8 @@ export default function CameraLive({
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const streamUrl = useMemo(
-    () => `${CAMERA_MP4_URL}&reload=${streamVersion}`,
-    [streamVersion],
+    () => `${streamBase}${streamBase.includes('?') ? '&' : '?'}reload=${streamVersion}`,
+    [streamBase, streamVersion],
   );
 
   const applyScaleAtClientPoint = useCallback((nextScale: number, clientX: number, clientY: number) => {
@@ -479,9 +486,10 @@ export default function CameraLive({
   const isZoomed = scale > ZOOM_MIN + 0.001;
 
   return (
-    <main className="min-h-screen px-2 pb-4 pt-header-safe md:px-3">
+    <div>
       <div className="mx-auto flex w-full max-w-none flex-col items-center">
-        <section className="w-full">
+        <section className="w-full" aria-label={name}>
+          <h2 className="mb-ds-2 text-sm font-semibold">{name}</h2>
           <div
             ref={scrollRef}
             className="relative w-full overflow-auto touch-none"
@@ -495,14 +503,14 @@ export default function CameraLive({
                   ? { width: '100%', height: '100%' }
                   : {
                       width: `${scale * 100}%`,
-                      aspectRatio: '1536 / 432',
+                      aspectRatio,
                     }
               }
             >
               <video
                 ref={videoRef}
                 key={streamVersion}
-                className="absolute inset-0 h-full w-full rounded-[inherit] object-cover [:fullscreen_&]:object-contain"
+                className={"absolute inset-0 h-full w-full rounded-[inherit] [:fullscreen_&]:object-contain " + (fit === "contain" ? "object-contain" : "object-cover")}
                 src={streamUrl}
                 autoPlay
                 muted
@@ -510,7 +518,7 @@ export default function CameraLive({
                 controls={false}
                 preload="auto"
                 disablePictureInPicture
-                aria-label="Cámara sala en directo"
+                aria-label={name + " en directo"}
                 onLoadStart={markUnavailable}
                 onCanPlay={() => void ensurePlaying()}
                 onPlaying={handlePlaying}
@@ -564,6 +572,6 @@ export default function CameraLive({
         </section>
         {children && <div className="w-full">{children}</div>}
       </div>
-    </main>
+    </div>
   );
 }

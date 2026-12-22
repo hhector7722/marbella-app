@@ -2,10 +2,9 @@ import Link from 'next/link';
 import './auditoria-theme.css';
 import { AuditReportImage } from './AuditReportImage';
 import { AuditDateSelector, AuditWorkspace } from './AuditWorkspace';
-import { ArrowUpRight, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
-import CameraIncidents from '@/app/camaras/CameraIncidents';
 import { auditTab, auditWeekDays, isAuditDay } from '@/lib/audit/archive';
 import { formatYmdInMadrid } from '@/lib/madrid-date-bounds';
 import { archivedAuditExists, canReadAudit, listAuditArchive, readRecordingSummary } from '@/lib/audit/server';
@@ -85,55 +84,30 @@ export default async function AuditoriaPage({
           <section aria-label="Grabaciones" className="audit-panel audit-panel-recordings space-y-ds-3" tabIndex={0}>
             <div className="audit-recordings-date"><AuditDateSelector day={day} today={today} tab="grabaciones" /></div>
             <div className="space-y-ds-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold">Revisión de grabaciones</h2>
-                <Link href="/camaras" prefetch={false}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#214775] px-4 text-sm text-white">
-                  Abrir cámaras <ArrowUpRight size={16} aria-hidden />
-                </Link>
-              </div>
-              {recording ? (
-                <div className="space-y-2" aria-label="Estado de revisión de grabaciones">
-                  <p className="font-medium">{recording.analyzed} de {recording.indexed} fragmentos analizados</p>
-                  <p className="text-sm opacity-75">
-                    {recording.scan?.status === 'partial' || recording.analyzed < recording.indexed
-                      ? 'Revisión parcial. Los fragmentos pendientes no permiten sacar conclusiones.'
-                      : recording.indexed > 0
-                        ? 'Este recuento no equivale a incidentes ni a clips confirmados.'
-                        : 'Esta revisión no tiene fragmentos indexados. No confirma que no haya vídeo en la cámara.'}
-                  </p>
-                  {recording.scan && (
-                    <div className="space-y-2 border-t border-current/20 pt-3">
-                      <h3 className="font-semibold">Tramos sin movimiento visible</h3>
-                      {recording.scan.window > 0 && (
-                        <p className="text-sm opacity-75">
-                          Cobertura: {durationLabel(recording.scan.reviewed)} revisados de {durationLabel(recording.scan.window)} en el periodo previsto.
-                        </p>
-                      )}
-                      {recording.scan.cuts.length > 0 ? (
-                        <ul className="space-y-2">
-                          {recording.scan.cuts.map((clip) => {
-                            const playback = '/api/master/auditoria/clip?dia=' + day + '&id=' + clip.id;
-                            return <li key={clip.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                              <span>{clip.phase} · ~{clip.start.slice(0, 5)} · {Math.floor(clip.seconds / 60)} min</span>
-                              <a className="underline underline-offset-4" href={playback} target="_blank" rel="noopener noreferrer">Ver clip</a>
-                            </li>;
-                          })}
-                        </ul>
-                      ) : (
-                        <p className="text-sm opacity-75">{recording.scan.reviewed > 0
-                          ? 'No se detectaron huecos en la parte revisada; no se ha evaluado el resto.'
-                          : 'El detector todavía no ha podido revisar vídeo de esta fecha.'}</p>
-                      )}
-                    </div>
-                  )}
-                  {recording.errors > 0 && <p className="text-sm opacity-75">{recording.errors === 1 ? '1 tramo no analizado' : `${recording.errors} tramos no analizados`}. Estos tramos quedan fuera de la cobertura.</p>}
-                </div>
-              ) : (
-                <p className="text-sm opacity-75">Todavía no hay una revisión publicada para esta fecha. Eso no significa que no haya grabaciones.</p>
-              )}
+              <h2 className="text-lg font-semibold">Grabaciones</h2>
+              {recording?.scan?.cuts.length ? (
+                <>
+                  {recording.scan.window > 0 && <p className="text-sm opacity-75">
+                    {durationLabel(recording.scan.reviewed)} revisados de {durationLabel(recording.scan.window)}
+                  </p>}
+                  <ul className="space-y-2">
+                    {recording.scan.cuts.map((clip) => (
+                      <li key={clip.id} className="space-y-2 py-2">
+                        <p>{clip.phase} · {clip.start.slice(0, 5)} · {Math.floor(clip.seconds / 60)} min</p>
+                        <video controls playsInline preload="metadata"
+                          src={'/api/master/auditoria/clip?dia=' + day + '&id=' + clip.id}
+                          aria-label={`Clip de ${clip.phase} a las ${clip.start.slice(0, 5)}`}
+                          className="aspect-video max-h-72 w-full rounded-lg bg-black" />
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : <p className="text-sm opacity-75">
+                {!recording?.scan?.reviewed ? 'Revisión pendiente'
+                  : recording.scan.status === 'partial' || recording.analyzed < recording.indexed
+                    ? 'Sin clips en la revisión parcial' : 'Sin clips encontrados'}
+              </p>}
             </div>
-            <CameraIncidents day={day} />
           </section>
         </div>
       </AuditWorkspace>
