@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { attachCameraMedia } from './camera-media';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -206,6 +207,7 @@ export default function CameraLive({
     reconnectingRef.current = false;
     markUnavailable();
     hasPlayedRef.current = false;
+    const cleanup = attachCameraMedia(video, streamUrl, () => scheduleReconnect());
     void ensurePlaying();
 
     const watchdog = setTimeout(() => {
@@ -214,8 +216,8 @@ export default function CameraLive({
       }
     }, STARTUP_WATCHDOG_MS);
 
-    return () => clearTimeout(watchdog);
-  }, [ensurePlaying, markUnavailable, refreshStream, streamVersion]);
+    return () => { clearTimeout(watchdog); cleanup(); };
+  }, [ensurePlaying, markUnavailable, refreshStream, scheduleReconnect, streamUrl]);
 
   useEffect(() => {
     unmountingRef.current = false;
@@ -502,12 +504,12 @@ export default function CameraLive({
                 ref={videoRef}
                 key={streamVersion}
                 className={"absolute inset-0 h-full w-full rounded-[inherit] [:fullscreen_&]:object-contain " + (fit === "contain" ? "object-contain" : "object-cover")}
-                src={streamUrl}
                 autoPlay
                 muted
                 playsInline
                 controls={false}
                 preload="auto"
+                disableRemotePlayback
                 disablePictureInPicture
                 aria-label={name + " en directo"}
                 onLoadStart={markUnavailable}

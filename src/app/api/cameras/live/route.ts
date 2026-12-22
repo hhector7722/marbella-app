@@ -44,6 +44,9 @@ export async function GET(request: Request) {
         url.searchParams.get('camera') !== camera || !lease || !/^[A-Za-z0-9_-]{20,256}$/.test(lease) ||
         [...url.searchParams.keys()].length !== 2 ||
         url.searchParams.getAll('camera').length !== 1 || url.searchParams.getAll('lease').length !== 1) return denied(502);
+    if (new URL(request.url).searchParams.get('format') === 'lease') {
+      return Response.json({ url: url.href }, { headers });
+    }
     return new Response(null, { status: 307, headers: { ...headers, Location: url.href } });
   } catch {
     return denied(502);
