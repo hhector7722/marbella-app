@@ -71,7 +71,7 @@ export function AuditReportImage({ src, alt }: { src: string; alt: string }) {
   return (
     <div ref={region} className="w-full">
       {report ? (
-        <div className="audit-report-artwork relative mx-auto w-fit max-w-full">
+        <div className="audit-report-artwork relative w-fit max-w-full">
           <button
             type="button"
             aria-haspopup="dialog"

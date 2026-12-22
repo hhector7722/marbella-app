@@ -7,16 +7,19 @@ import { isAuditDay } from '@/lib/audit/archive';
 export function AuditDateSelector({ day, today, tab }: { day: string; today: string; tab: 'diaria' | 'grabaciones' }) {
   const router = useRouter();
   return (
-    <input type="date" aria-label="Fecha de auditoría" value={day} max={today}
-      className="audit-date-input min-h-ds-tactil min-w-0 rounded-xl border px-3 text-sm"
-      onClick={(event) => {
-        try { event.currentTarget.showPicker?.(); } catch { /* Native picker fallback. */ }
-      }}
-      onChange={(event) => {
-        const next = event.target.value;
-        if (isAuditDay(next) && next <= today) router.push('/master/auditoria?vista=' + tab + '&dia=' + next, { scroll: false });
-      }}
-    />
+    <label className="audit-date-control">
+      <span aria-hidden="true">{day.split('-').reverse().join('/')}</span>
+      <input type="date" aria-label="Fecha de auditoría" value={day} max={today}
+        className="audit-date-input"
+        onClick={(event) => {
+          try { event.currentTarget.showPicker?.(); } catch { /* Native picker fallback. */ }
+        }}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (isAuditDay(next) && next <= today) router.push('/master/auditoria?vista=' + tab + '&dia=' + next, { scroll: false });
+        }}
+      />
+    </label>
   );
 }
 
@@ -33,7 +36,7 @@ export function AuditWorkspace({ tab, children }: { tab: 'diaria' | 'grabaciones
       frame = requestAnimationFrame(() => {
         const { top } = panels.getBoundingClientRect();
         // Measure the real chrome/date area instead of assuming a fixed dashboard header height.
-        const remaining = Math.floor(window.innerHeight - Math.max(0, top + window.scrollY) - 24);
+        const remaining = Math.floor(window.innerHeight - Math.max(0, top + window.scrollY) - 32);
         node.style.setProperty('--audit-panels-height', `${Math.max(260, remaining)}px`);
       });
     };
@@ -43,6 +46,8 @@ export function AuditWorkspace({ tab, children }: { tab: 'diaria' | 'grabaciones
     if (chrome) observer.observe(chrome);
     const toolbar = node.querySelector('.audit-report-toolbar');
     if (toolbar) observer.observe(toolbar);
+    const tabs = node.querySelector('.audit-mobile-tabs');
+    if (tabs) observer.observe(tabs);
     measure();
     window.addEventListener('resize', measure);
     return () => {
@@ -52,5 +57,5 @@ export function AuditWorkspace({ tab, children }: { tab: 'diaria' | 'grabaciones
     };
   }, []);
 
-  return <div ref={host} className="audit-workspace space-y-ds-4" data-audit-tab={tab}>{children}</div>;
+  return <div ref={host} className="audit-workspace" data-audit-tab={tab}>{children}</div>;
 }

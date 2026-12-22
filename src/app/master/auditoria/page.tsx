@@ -17,7 +17,7 @@ const dateFormat = new Intl.DateTimeFormat('es-ES', {
 });
 const label = (day: string) => dateFormat.format(new Date(day + 'T12:00:00Z'));
 const weekLabel = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', timeZone: 'Europe/Madrid' });
-const shortLabel = (day: string) => weekLabel.formatToParts(new Date(day + 'T12:00:00Z')).filter(p => p.type === 'weekday' || p.type === 'day').map(p => p.value).join(' ');
+const shortLabel = (day: string) => weekLabel.formatToParts(new Date(day + 'T12:00:00Z')).filter(p => p.type === 'weekday' || p.type === 'day').map(p => p.value).join(' ').replace(/^./, c => c.toLocaleUpperCase('es-ES'));
 function durationLabel(seconds: number) {
   const count = Math.floor(seconds);
   const h = Math.floor(count / 3600), m = Math.floor(count / 60) % 60, s = count % 60;
@@ -41,7 +41,7 @@ export default async function AuditoriaPage({
   const src = '/api/master/auditoria/informe?dia=' + day;
 
   return (
-    <DashboardDetailLayout title="Auditoría" backHref="/master/dashboard" template="detail" className="auditoria-screen" maxWidthClass="max-w-4xl lg:max-w-[76rem]">
+    <DashboardDetailLayout title="Auditoría" backHref="/master/dashboard" showBackButton={false} template="detail" className="auditoria-screen" maxWidthClass="max-w-none">
       <AuditWorkspace tab={tab}>
         <nav aria-label="Secciones de auditoría" className="audit-mobile-tabs grid grid-cols-2 text-white">
           {([
@@ -56,33 +56,33 @@ export default async function AuditoriaPage({
           ))}
         </nav>
 
+        <div className="audit-report-toolbar">
+          <AuditDateSelector day={day} today={today} tab={tab} />
+          <nav aria-label="Días de esta semana" className="audit-week-days">
+            {weekDays.map((date) => (
+              <Link key={date} href={path + '?vista=' + tab + '&dia=' + date} prefetch={false}
+                aria-current={date === day ? 'date' : undefined}
+                className={'audit-week-day first-letter:uppercase' + (date === day ? ' audit-week-day-selected' : '')}>
+                {shortLabel(date)}
+              </Link>
+            ))}
+          </nav>
+          {hasReport && (
+            <a href={src + '&descargar=1'} className="audit-download" aria-label="Descargar auditoría" title="Descargar auditoría">
+              <Download size={18} aria-hidden />
+            </a>
+          )}
+        </div>
+
         <div className="audit-workspace-panels">
           <section aria-label="Histórico de auditorías" className="audit-panel audit-panel-report">
-            <div className="audit-report-toolbar flex items-center justify-between gap-2">
-              <AuditDateSelector day={day} today={today} tab="diaria" />
-              {hasReport && (
-                <a href={src + '&descargar=1'} className="inline-flex min-h-ds-tactil items-center gap-2 rounded-xl bg-[#214775] px-4 text-sm text-white">
-                  <Download size={16} aria-hidden /> Descargar
-                </a>
-              )}
-            </div>
-            <nav aria-label="Días de esta semana" className="audit-week-days">
-              {weekDays.map((date) => (
-                <Link key={date} href={path + '?vista=diaria&dia=' + date} prefetch={false}
-                  aria-current={date === day ? 'date' : undefined}
-                  className={'audit-week-day first-letter:uppercase' + (date === day ? ' audit-week-day-selected' : '')}>
-                  {shortLabel(date)}
-                </Link>
-              ))}
-            </nav>
             <div className="audit-report-sheet">
               {archive.unavailable ? <p>El archivo de informes no está disponible en este momento.</p>
               : hasReport ? <AuditReportImage key={src} src={src} alt={'Auditoría diaria del ' + label(day)} />
               : <p>No hay un informe guardado para esta fecha.</p>}
             </div>
           </section>
-          <section aria-label="Grabaciones" className="audit-panel audit-panel-recordings space-y-ds-3" tabIndex={0}>
-            <div className="audit-recordings-date"><AuditDateSelector day={day} today={today} tab="grabaciones" /></div>
+          <section aria-label="Grabaciones" className="audit-panel audit-panel-recordings space-y-ds-3" data-has-clips={Boolean(recording?.scan?.cuts.length)} tabIndex={0}>
             <div className="space-y-ds-3">
               <h2 className="text-lg font-semibold">Grabaciones</h2>
               {recording?.scan?.cuts.length ? (
