@@ -27,7 +27,7 @@ def product_thumbnail(source,x,y,size=48):
   p.thumbnail((size-8,size-8), Image.Resampling.LANCZOS)
  except Exception: return
  tile=Image.new('RGBA',(size,size))
- ImageDraw.Draw(tile).rounded_rectangle((0,0,size-1,size-1),radius=8,fill='#1d456e')
+ ImageDraw.Draw(tile).rounded_rectangle((0,0,size-1,size-1),radius=8,fill='#ffffff')
  tile.alpha_composite(p,((size-p.width)//2,(size-p.height)//2))
  I.paste(tile,(x,y),tile)
  return True

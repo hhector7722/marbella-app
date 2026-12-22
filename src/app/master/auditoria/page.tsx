@@ -62,8 +62,11 @@ export default async function AuditoriaPage({
             {weekDays.map((date) => (
               <Link key={date} href={path + '?vista=' + tab + '&dia=' + date} prefetch={false}
                 aria-current={date === day ? 'date' : undefined}
+                aria-label={shortLabel(date)}
                 className={'audit-week-day first-letter:uppercase' + (date === day ? ' audit-week-day-selected' : '')}>
-                {shortLabel(date)}
+                <span className="audit-day-label audit-day-label-full" aria-hidden="true">{shortLabel(date)}</span>
+                <span className="audit-day-label audit-day-label-short" aria-hidden="true">{shortLabel(date).replace(/^(\S+)/, word => word.slice(0, 3))}</span>
+                <span className="audit-day-label audit-day-label-initial" aria-hidden="true">{shortLabel(date).replace(/^(\S+)/, word => word === 'Miércoles' ? 'X' : word[0])}</span>
               </Link>
             ))}
           </nav>

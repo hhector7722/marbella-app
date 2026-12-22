@@ -2,13 +2,14 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { CalendarDays } from 'lucide-react';
 import { isAuditDay } from '@/lib/audit/archive';
 
 export function AuditDateSelector({ day, today, tab }: { day: string; today: string; tab: 'diaria' | 'grabaciones' }) {
   const router = useRouter();
   return (
-    <label className="audit-date-control">
-      <span aria-hidden="true">{day.split('-').reverse().join('/')}</span>
+    <label className="audit-date-control" title="Buscar por fecha">
+      <CalendarDays size={22} aria-hidden="true" />
       <input type="date" aria-label="Fecha de auditoría" value={day} max={today}
         className="audit-date-input"
         onClick={(event) => {
