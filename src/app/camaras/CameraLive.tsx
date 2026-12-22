@@ -7,7 +7,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
 const RECONNECT_DELAY_MS = 2500;
 const WAITING_RECONNECT_DELAY_MS = 5000;
-const STARTUP_WATCHDOG_MS = 8000;
+const STARTUP_WATCHDOG_MS = 24000;
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 4;
 const WHEEL_ZOOM_FACTOR = 0.0015;
@@ -84,6 +84,7 @@ export default function CameraLive({
   const frameRef = useRef<HTMLDivElement>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectingRef = useRef(false);
+  const hasPlayedRef = useRef(false);
   const unmountingRef = useRef(false);
   const scaleRef = useRef(ZOOM_MIN);
   const pinchRef = useRef<{
@@ -163,15 +164,6 @@ export default function CameraLive({
     setIsPlaying(false);
   }, []);
 
-  const releaseVideo = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
-  }, []);
-
   const refreshStream = useCallback(() => {
     if (reconnectingRef.current || unmountingRef.current) return;
 
@@ -179,9 +171,8 @@ export default function CameraLive({
     clearReconnectTimer();
     markUnavailable();
     resetZoom();
-    releaseVideo();
     setStreamVersion((version) => version + 1);
-  }, [clearReconnectTimer, markUnavailable, releaseVideo, resetZoom]);
+  }, [clearReconnectTimer, markUnavailable, resetZoom]);
 
   const ensurePlaying = useCallback(async () => {
     const video = videoRef.current;
@@ -192,7 +183,7 @@ export default function CameraLive({
       await video.play();
       return true;
     } catch {
-      markUnavailable();
+      if (video === videoRef.current && !unmountingRef.current && !reconnectingRef.current) markUnavailable();
       return false;
     }
   }, [markUnavailable]);
@@ -214,11 +205,11 @@ export default function CameraLive({
 
     reconnectingRef.current = false;
     markUnavailable();
-    video.load();
+    hasPlayedRef.current = false;
     void ensurePlaying();
 
     const watchdog = setTimeout(() => {
-      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.paused) {
+      if (!hasPlayedRef.current && (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.paused)) {
         refreshStream();
       }
     }, STARTUP_WATCHDOG_MS);
@@ -235,7 +226,7 @@ export default function CameraLive({
       clearReconnectTimer();
       releaseVideo();
     };
-  }, [clearReconnectTimer, releaseVideo]);
+  }, [clearReconnectTimer]);
 
   useEffect(() => {
     const resume = () => {
@@ -250,7 +241,7 @@ export default function CameraLive({
 
       if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
         void ensurePlaying();
-      } else {
+      } else if (video.error || video.ended) {
         refreshStream();
       }
     };
@@ -422,6 +413,7 @@ export default function CameraLive({
 
   const handlePlaying = () => {
     if (reconnectingRef.current || unmountingRef.current) return;
+    hasPlayedRef.current = true;
     clearReconnectTimer();
     setIsPlaying(true);
   };
@@ -429,13 +421,13 @@ export default function CameraLive({
   const handleWaiting = () => {
     if (reconnectingRef.current || unmountingRef.current) return;
     markUnavailable();
-    scheduleReconnect(WAITING_RECONNECT_DELAY_MS);
+    if (hasPlayedRef.current) scheduleReconnect(WAITING_RECONNECT_DELAY_MS);
   };
 
   const handleStalled = () => {
     if (reconnectingRef.current || unmountingRef.current) return;
     markUnavailable();
-    scheduleReconnect();
+    if (hasPlayedRef.current) scheduleReconnect(WAITING_RECONNECT_DELAY_MS);
   };
 
   const handlePause = () => {
@@ -445,7 +437,7 @@ export default function CameraLive({
 
     void (async () => {
       const resumed = await ensurePlaying();
-      if (!resumed) scheduleReconnect();
+      if (!resumed && hasPlayedRef.current && !reconnectingRef.current && !unmountingRef.current) scheduleReconnect();
     })();
   };
 
