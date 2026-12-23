@@ -7,6 +7,7 @@ import { createClient } from '@/utils/supabase/client';
 import { Modal } from '@/components/ui/modal';
 import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { CashBreakdownModal } from '@/components/cash/CashBreakdownModal';
+import { ClosingAmountInput } from '@/components/cash-closing/ClosingAmountInput';
 
 type Closing = {
     id: string; closed_at: string; closing_date: string; tpv_sales: number;
@@ -142,10 +143,10 @@ export default function VentasClosingEditor({ closingId, onClose, onSaved }: {
                                 {numbers.map(({ key, label }) => (
                                     <label key={key} className="grid grid-cols-[1fr_115px] items-center gap-3 text-xs">
                                         <span>{label}</span>
-                                        <input type="number" inputMode="decimal" step="0.01" min="0"
+                                        <ClosingAmountInput ariaLabel={label}
                                             className="w-full rounded-lg border border-white/20 bg-white/10 px-2 py-2 text-right text-sm tabular-nums"
                                             value={Number(current[key] ?? 0)}
-                                            onChange={event => setNumber(key, Number(event.target.value))}/>
+                                            onChange={value => setNumber(key, value)}/>
                                     </label>
                                 ))}
                             </div>

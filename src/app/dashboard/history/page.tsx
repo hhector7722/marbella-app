@@ -48,6 +48,7 @@ import {
     formatCurrencySpanish,
 } from '@/lib/cash-closing-metrics';
 import { CashBreakdownModal } from '@/components/cash/CashBreakdownModal';
+import { ClosingAmountInput } from '@/components/cash-closing/ClosingAmountInput';
 // Delegado a CashBreakdownModal: DenominationCountGrid, CashCountFooter
 import type { DenominationCountGrid } from '@/components/cash/DenominationCountGrid';
 import type { CashCountFooter } from '@/components/cash/CashCountFooter';
@@ -2039,7 +2040,7 @@ export default function HistoryPage() {
                                 const getValue = (key: keyof CashClosing) => Number(current?.[key] ?? 0);
                                 const collectionsValue = Number(current?.collections ?? current?.debt_recovered ?? 0);
  
-                                const RowItem = ({
+                                const renderRowItem = ({
                                     label,
                                     value,
                                     fieldKey,
@@ -2095,12 +2096,11 @@ export default function HistoryPage() {
                                                     </div>
                                                 ) : isEditing && editable && fieldKey ? (
                                                     <div className="w-[8.75rem] sm:w-[9.5rem] h-7 border border-[#36606F]/80 rounded-lg bg-white flex items-center justify-center relative shadow-sm">
-                                                        <input
-                                                            type="number"
-                                                            step="0.01"
+                                                        <ClosingAmountInput
+                                                            ariaLabel={label}
                                                             className="h-full w-full bg-transparent px-2 text-center text-xs font-black tabular-nums text-zinc-800 outline-none border-none focus:ring-0"
-                                                            value={value || ''}
-                                                            onChange={e => handleFieldUpdate(fieldKey, parseFloat(e.target.value) || 0)}
+                                                            value={value}
+                                                            onChange={amount => handleFieldUpdate(fieldKey, amount)}
                                                         />
                                                         {hasValue && (
                                                             <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black text-zinc-500">
@@ -2173,57 +2173,25 @@ export default function HistoryPage() {
                                         </div>
 
                                         <div className="h-7 sm:h-7.5 flex items-center">
-                                            <RowItem
-                                                label="Ventas"
-                                                value={getValue('tpv_sales')}
-                                                fieldKey="tpv_sales"
-                                                editable={true}
-                                            />
+                                            {renderRowItem({ label: "Ventas", value: getValue('tpv_sales'), fieldKey: "tpv_sales", editable: true })}
                                         </div>
                                         <div className="h-7 sm:h-7.5 flex items-center">
-                                            <RowItem
-                                                label="Venta Neta"
-                                                value={getValue('net_sales')}
-                                            />
+                                            {renderRowItem({ label: "Venta Neta", value: getValue('net_sales') })}
                                         </div>
                                         <div className="h-7 sm:h-7.5 flex items-center">
-                                            <RowItem
-                                                label="Tarjeta"
-                                                value={getValue('sales_card')}
-                                                fieldKey="sales_card"
-                                                editable={true}
-                                            />
+                                            {renderRowItem({ label: "Tarjeta", value: getValue('sales_card'), fieldKey: "sales_card", editable: true })}
                                         </div>
                                         <div className="h-7 sm:h-7.5 flex items-center">
-                                            <RowItem
-                                                label="Efectivo"
-                                                value={getValue('cash_counted')}
-                                                onClick={() => setShowCashDetails(true)}
-                                                openEditor={() => setShowCashDetails(true)}
-                                            />
+                                            {renderRowItem({ label: "Efectivo", value: getValue('cash_counted'), onClick: () => setShowCashDetails(true), openEditor: () => setShowCashDetails(true) })}
                                         </div>
                                         <div className="h-7 sm:h-7.5 flex items-center">
-                                            <RowItem
-                                                label="Pendiente Pago"
-                                                value={getValue('sales_pending')}
-                                                fieldKey="sales_pending"
-                                                editable={true}
-                                            />
+                                            {renderRowItem({ label: "Pendiente Pago", value: getValue('sales_pending'), fieldKey: "sales_pending", editable: true })}
                                         </div>
                                         <div className="h-7 sm:h-7.5 flex items-center">
-                                            <RowItem
-                                                label="Cobros Pendientes"
-                                                value={collectionsValue}
-                                                fieldKey="debt_recovered"
-                                                editable={true}
-                                            />
+                                            {renderRowItem({ label: "Cobros Pendientes", value: (isEditing ? getValue('debt_recovered') : collectionsValue), fieldKey: "debt_recovered", editable: true })}
                                         </div>
                                         <div className="h-7 sm:h-7.5 flex items-center">
-                                            <RowItem
-                                                label="Diferencia"
-                                                value={getValue('difference')}
-                                                isDiff={true}
-                                            />
+                                            {renderRowItem({ label: "Diferencia", value: getValue('difference'), isDiff: true })}
                                         </div>
                                         {!isEditing && (() => {
                                             const targetDate = parseLocalSafe(selectedClosing.closing_date);

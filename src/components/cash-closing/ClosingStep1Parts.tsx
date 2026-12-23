@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button';
 import { QuantityStepper } from '@/components/ui/QuantityStepper';
+import { ClosingAmountInput } from './ClosingAmountInput';
 import {
   CLOSING_WEATHER_OPTIONS,
   type ClosingWeatherId,
@@ -130,14 +131,12 @@ export function ClosingReadonlyValue({
 export function ClosingPetrolInput({
   value,
   onChange,
-  step,
   showEuro = false,
   className,
   inputClassName,
 }: {
   value: number;
   onChange: (next: number) => void;
-  step?: string;
   /** Muestra «€» a la derecha del valor cuando hay cantidad (ventas, tarjeta, cobros, pendiente) */
   showEuro?: boolean;
   className?: string;
@@ -154,15 +153,13 @@ export function ClosingPetrolInput({
         className,
       )}
     >
-      <input
-        type="number"
-        step={step ?? '0.01'}
+      <ClosingAmountInput
         className={cn(
           'h-full w-full bg-transparent px-2 text-center text-sm font-black tabular-nums text-zinc-800 outline-none',
           inputClassName,
         )}
-        value={value || ''}
-        onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+        value={value}
+        onChange={onChange}
       />
       {showEuro && hasValue ? (
         <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm font-black text-zinc-600">
