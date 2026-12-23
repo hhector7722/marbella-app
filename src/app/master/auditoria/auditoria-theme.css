@@ -101,22 +101,60 @@
 .audit-day-label-short, .audit-day-label-initial { display: none; }
 @media (max-width: 1023px) {
   .audit-report-toolbar { gap: 4px; padding-inline: 0; }
-  .audit-date-control, .audit-download { width: 32px; }
-  .audit-week-days { flex: 1 1 0; gap: 3px; overflow: visible; }
+  .audit-date-control, .audit-report-toolbar .audit-download { width: 32px; height: 36px; }
+  .audit-week-days { flex: 1 1 0; gap: 3px; container-type: inline-size; }
   .audit-week-day {
-    flex: 1 1 0;
+    flex: 0 0 auto;
     min-width: 0;
-    padding-inline: 1px;
-    container-type: inline-size;
+    padding-inline: 6px;
   }
-  .audit-day-label { white-space: nowrap; }
-  @container (max-width: 76px) {
-    .audit-day-label-full { display: none; }
-    .audit-day-label-short { display: inline; }
+  /* Prefer the full name, then the abbreviation, then the initial when
+     the number of dates cannot fit in the available toolbar width. */
+  @container (max-width: 590px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(7)) .audit-day-label-full { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(7)) .audit-day-label-short { display: inline; }
   }
-  @container (max-width: 43px) {
-    .audit-day-label-short { display: none; }
-    .audit-day-label-initial { display: inline; font-size: 10px; }
+  @container (max-width: 505px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(6)) .audit-day-label-full { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(6)) .audit-day-label-short { display: inline; }
+  }
+  @container (max-width: 420px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(5)) .audit-day-label-full { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(5)) .audit-day-label-short { display: inline; }
+  }
+  @container (max-width: 335px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(4)) .audit-day-label-full { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(4)) .audit-day-label-short { display: inline; }
+  }
+  @container (max-width: 250px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(3)) .audit-day-label-full { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(3)) .audit-day-label-short { display: inline; }
+  }
+  @container (max-width: 380px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(7)) .audit-day-label-short { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(7)) .audit-day-label-initial { display: inline; }
+  }
+  @container (max-width: 330px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(6)) .audit-day-label-short { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(6)) .audit-day-label-initial { display: inline; }
+  }
+  @container (max-width: 275px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(5)) .audit-day-label-short { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(5)) .audit-day-label-initial { display: inline; }
+  }
+  @container (max-width: 220px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(4)) .audit-day-label-short { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(4)) .audit-day-label-initial { display: inline; }
+  }
+  @container (max-width: 165px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(3)) .audit-day-label-short { display: none; }
+    .audit-report-toolbar:has(.audit-week-day:nth-child(3)) .audit-day-label-initial { display: inline; }
+  }
+  @container (max-width: 280px) {
+    .audit-report-toolbar:has(.audit-week-day:nth-child(7)) .audit-week-day {
+      padding-inline: 3px;
+      font-size: 11px;
+    }
   }
 }
 .audit-week-day::first-letter { text-transform: uppercase; }

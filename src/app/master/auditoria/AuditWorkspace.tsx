@@ -9,7 +9,7 @@ export function AuditDateSelector({ day, today, tab }: { day: string; today: str
   const router = useRouter();
   return (
     <label className="audit-date-control" title="Buscar por fecha">
-      <CalendarDays size={22} aria-hidden="true" />
+      <CalendarDays size={20} strokeWidth={1.5} aria-hidden="true" />
       <input type="date" aria-label="Fecha de auditoría" value={day} max={today}
         className="audit-date-input"
         onClick={(event) => {
