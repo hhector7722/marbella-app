@@ -16,3 +16,16 @@ export function displayedNetSales({ isCurrentDay, liveGross, closingNet, preview
     if (closingNet !== null) return closingNet;
     return previewGross !== null ? liveNetSales(previewGross) : null;
 }
+
+/** El bruto del día cerrado es el que consta en el cierre. Los tickets siguen
+ * alimentando el detalle y el bruto provisional cuando no hay cierre. */
+export function displayedGrossSales({ isCurrentDay, liveGross, closingGross, ticketGross }: {
+    isCurrentDay: boolean;
+    liveGross: number | null;
+    closingGross: number | null;
+    ticketGross: number | null;
+}): number | null {
+    if (isCurrentDay && liveGross !== null) return liveGross;
+    if (!isCurrentDay && closingGross !== null) return closingGross;
+    return ticketGross;
+}

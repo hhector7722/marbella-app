@@ -8,6 +8,8 @@ import { Modal } from '@/components/ui/modal';
 import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { CashBreakdownModal } from '@/components/cash/CashBreakdownModal';
 import { ClosingAmountInput } from '@/components/cash-closing/ClosingAmountInput';
+import { assertClosingUpdate } from '@/lib/assert-closing-update';
+import { editPhysicalCash, hasPhysicalSettlement, physicalCashForClosing } from '@/lib/closing-physical-cash';
 
 type Closing = {
     id: string; closed_at: string; closing_date: string; tpv_sales: number;
@@ -15,6 +17,10 @@ type Closing = {
     net_sales: number; cash_expected: number; cash_counted: number; difference: number;
     cash_withdrawn: number | null; cash_left: number | null;
     breakdown: Record<string, number> | null;
+    tpv2_settlement_version?: number | null;
+    tpv2_purchase_total?: number | null;
+    tpv2_purchase_breakdown?: Record<string, number> | null;
+    physical_breakdown?: Record<string, number> | null;
 };
 type NumberField = 'tpv_sales' | 'sales_card' | 'sales_pending' | 'debt_recovered' | 'cash_counted';
 
@@ -64,6 +70,7 @@ export default function VentasClosingEditor({ closingId, onClose, onSaved }: {
         setCurrent(old => {
             if (!old) return null;
             if (key === 'cash_counted') {
+                if (hasPhysicalSettlement(old)) return old;
                 const purchases = Math.max(0, Number(old.cash_counted) - Number(old.cash_withdrawn ?? old.cash_counted));
                 return computed({ ...old, cash_counted: value,
                     cash_withdrawn: Math.max(0, Math.round((value - purchases) * 100) / 100) });
@@ -74,6 +81,14 @@ export default function VentasClosingEditor({ closingId, onClose, onSaved }: {
     const updateBreakdown = (den: string, qty: number) => {
         setCurrent(old => {
             if (!old) return null;
+            if (hasPhysicalSettlement(old)) {
+                const next = editPhysicalCash(old, den, Math.max(0, qty));
+                if (!next) {
+                    toast.error('No se pudo verificar el desglose físico y las compras TPV2');
+                    return old;
+                }
+                return computed({ ...old, ...next });
+            }
             const breakdown = { ...old.breakdown, [den]: Math.max(0, qty) };
             const total = Math.round(Object.entries(breakdown).reduce((sum, [unit, count]) =>
                 sum + Number(unit) * Number(count || 0), 0) * 100) / 100;
@@ -90,16 +105,24 @@ export default function VentasClosingEditor({ closingId, onClose, onSaved }: {
         setSaving(true);
         try {
             const closing = computed(current);
-            const { error } = await supabase.from('cash_closings').update({
+            const patch = {
                 closed_at: closing.closed_at, closing_date: closing.closing_date,
                 tpv_sales: closing.tpv_sales, net_sales: closing.tpv_sales / 1.10,
                 sales_card: closing.sales_card, sales_pending: closing.sales_pending,
                 debt_recovered: closing.debt_recovered, cash_expected: closing.cash_expected,
+                card_payments: closing.sales_card, pending_payments: closing.sales_pending, collections: closing.debt_recovered,
                 cash_counted: closing.cash_counted, difference: closing.difference,
                 breakdown: closing.breakdown, cash_withdrawn: closing.cash_withdrawn,
                 cash_left: closing.cash_left,
-            }).eq('id', closing.id);
+            };
+            const { data: saved, error } = await supabase.from('cash_closings').update(patch).eq('id', closing.id).select('*').single();
             if (error) throw error;
+            assertClosingUpdate(closing.id, patch, saved);
+            setCurrent({
+                ...saved,
+                breakdown: saved.breakdown && typeof saved.breakdown === 'object' && !Array.isArray(saved.breakdown)
+                    ? saved.breakdown as Record<string, number> : {},
+            } as Closing);
             toast.success('Cierre actualizado');
             onSaved();
             if (close) onClose();
@@ -111,6 +134,8 @@ export default function VentasClosingEditor({ closingId, onClose, onSaved }: {
             setSaving(false);
         }
     };
+    const physicalCash = current ? physicalCashForClosing(current) : null;
+    const settlement = current ? hasPhysicalSettlement(current) : false;
     const numbers: { key: NumberField; label: string }[] = [
         { key: 'tpv_sales', label: 'Ventas TPV' },
         { key: 'sales_card', label: 'Tarjeta' },
@@ -142,15 +167,23 @@ export default function VentasClosingEditor({ closingId, onClose, onSaved }: {
                             <div className="space-y-2">
                                 {numbers.map(({ key, label }) => (
                                     <label key={key} className="grid grid-cols-[1fr_115px] items-center gap-3 text-xs">
-                                        <span>{label}</span>
-                                        <ClosingAmountInput ariaLabel={label}
+                                        <span>{settlement && key === 'cash_counted' ? 'Efectivo físico' : label}</span>
+                                        {settlement && key === 'cash_counted' ? (
+                                            <button type="button" disabled={!physicalCash} onClick={() => setBreakdownOpen(true)}
+                                                className="w-full rounded-lg border border-white/20 bg-white/10 px-2 py-2 text-right text-sm tabular-nums">
+                                                {physicalCash ? euros(physicalCash.physicalTotal) : 'Sin verificar'}
+                                            </button>
+                                        ) : <ClosingAmountInput ariaLabel={label}
                                             className="w-full rounded-lg border border-white/20 bg-white/10 px-2 py-2 text-right text-sm tabular-nums"
                                             value={Number(current[key] ?? 0)}
-                                            onChange={value => setNumber(key, value)}/>
+                                            onChange={value => setNumber(key, value)}/>}
                                     </label>
                                 ))}
                             </div>
-                            <button type="button" onClick={() => setBreakdownOpen(true)}
+                            {physicalCash && physicalCash.purchaseTotal > 0 && (
+                                <div className="text-center text-xs text-white/75">Compras TPV2 +{euros(physicalCash.purchaseTotal)} · Total {euros(current.cash_counted)}</div>
+                            )}
+                            <button type="button" disabled={settlement && !physicalCash} onClick={() => setBreakdownOpen(true)}
                                 className="w-full rounded-lg border border-sky-300/30 bg-sky-400/10 p-3 text-sm">
                                 Editar desglose de billetes y monedas
                             </button>
@@ -171,8 +204,10 @@ export default function VentasClosingEditor({ closingId, onClose, onSaved }: {
             {current && (
                 <CashBreakdownModal isOpen={breakdownOpen} onClose={() => setBreakdownOpen(false)}
                     parentInstance="ventas-closing-edit" instance="ventas-closing-breakdown"
-                    breakdown={current.breakdown} date={current.closed_at} total={current.cash_counted}
-                    isEditing onUpdate={updateBreakdown} saving={saving}
+                    breakdown={settlement ? (physicalCash?.physical ?? {}) : current.breakdown} date={current.closed_at}
+                    total={settlement ? (physicalCash?.physicalTotal ?? 0) : current.cash_counted}
+                    settlementPurchaseAmount={physicalCash?.purchaseTotal}
+                    isEditing={!settlement || !!physicalCash} onUpdate={updateBreakdown} saving={saving}
                     onSave={() => { void save(false).then(ok => { if (ok) setBreakdownOpen(false); }); }}/>
             )}
         </>

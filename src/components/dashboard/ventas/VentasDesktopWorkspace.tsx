@@ -15,7 +15,7 @@ import { salesCalendarTone } from '@/components/time/MonthPickerGrid';
 import { timeFilterBounds, type TimeFilterValue } from '@/components/time/time-filter-types';
 import { cn } from '@/lib/utils';
 import { randomId } from '@/lib/random-id';
-import { displayedNetSales } from '@/lib/live-sales-net';
+import { displayedGrossSales, displayedNetSales } from '@/lib/live-sales-net';
 import { salesLandingDate, salesLandingPolicy } from '@/lib/sales-landing-date';
 import { formatNumberSpanish } from '@/lib/cash-closing-metrics';
 import { CLOSING_WEATHER_OPTIONS, weatherIdFromLabel } from '@/lib/cash-closing-weather';
@@ -1786,8 +1786,17 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
     const liveGross = isCurrentDay
         ? liveDaySales?.date === period.start ? liveDaySales.total : dailyReport?.summary.totalSales ?? null
         : null;
-    const displayedDaySales = isCurrentDay && liveGross !== null
-        ? liveGross : dailyReport?.summary.totalSales ?? null;
+    const displayedDaySales = displayedGrossSales({
+        isCurrentDay,
+        liveGross,
+        closingGross: !isCurrentDay && isSingleDay && !embeddedSalesOnly && !embeddedBdpSales && selectedClosing && loadedClosingsKey === periodKey
+            ? periodTotals.sales : null,
+        ticketGross: dailyReport?.summary.totalSales ?? null,
+    });
+    const closingTicketDifference = !isCurrentDay && isSingleDay && !embeddedSalesOnly && !embeddedBdpSales &&
+        selectedClosing && loadedClosingsKey === periodKey && loadedReportKey === periodKey && dailyReport &&
+        !dailyReport.historicalCoverage && Math.abs(periodTotals.sales - dailyReport.summary.totalSales) >= 0.01
+        ? periodTotals.sales - dailyReport.summary.totalSales : null;
     const displayedDayNet = displayedNetSales({
         isCurrentDay,
         liveGross,
@@ -1946,6 +1955,12 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         )}
                     </div>
                 </div>
+                {!mobileMonth && closingTicketDifference !== null && (
+                    <p role="status" className="mt-1.5 text-[10px] leading-snug text-amber-100/85">
+                        El cierre y los tickets importados difieren en {euroNonZero(Math.abs(closingTicketDifference))}.
+                        El detalle conserva los tickets reales.
+                    </p>
+                )}
                 {mobileReport?.historicalCoverage && (
                     <p role="status" className="mt-1.5 text-[10px] leading-snug text-amber-100/85">
                         Ventas históricas BDP recuperadas: sin desglose completo por productos u horas.
@@ -2259,6 +2274,12 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                                 labor={showLabor && <SalesLaborKpi instance="ventas-periodo-mano-de-obra" {...periodLabor}/>}
                                 loading={periodKpisLoading}/>
                         </div>
+                        {closingTicketDifference !== null && (
+                            <p role="status" className="border-b border-amber-300/20 px-3 py-1.5 text-[10px] text-amber-100/85">
+                                El cierre y los tickets importados difieren en {euroNonZero(Math.abs(closingTicketDifference))}.
+                                El detalle conserva los tickets reales.
+                            </p>
+                        )}
                         {dailyReport?.historicalCoverage && (
                             <p role="status" className="border-b border-amber-300/20 px-3 py-1.5 text-[10px] text-amber-100/85">
                                 {dailyReport.historicalCoverage.days} jornadas históricas BDP: ventas y número de documentos recuperados.

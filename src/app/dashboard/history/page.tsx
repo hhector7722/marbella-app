@@ -49,6 +49,8 @@ import {
 } from '@/lib/cash-closing-metrics';
 import { CashBreakdownModal } from '@/components/cash/CashBreakdownModal';
 import { ClosingAmountInput } from '@/components/cash-closing/ClosingAmountInput';
+import { assertClosingUpdate } from '@/lib/assert-closing-update';
+import { editPhysicalCash, hasPhysicalSettlement, physicalCashForClosing } from '@/lib/closing-physical-cash';
 // Delegado a CashBreakdownModal: DenominationCountGrid, CashCountFooter
 import type { DenominationCountGrid } from '@/components/cash/DenominationCountGrid';
 import type { CashCountFooter } from '@/components/cash/CashCountFooter';
@@ -1321,6 +1323,18 @@ export default function HistoryPage() {
             return;
         }
         const safeQty = Math.max(0, Number.isFinite(qty) ? qty : 0);
+        if (hasPhysicalSettlement(editData)) {
+            const next = editPhysicalCash(editData, denomination, safeQty);
+            if (!next) {
+                toast.error('No se pudo verificar el desglose físico y las compras TPV2');
+                return;
+            }
+            setEditData({
+                ...editData, ...next,
+                difference: Math.round((next.cash_counted - Number(editData.cash_expected || 0)) * 100) / 100,
+            });
+            return;
+        }
         const newBreakdown = { ...(editData.breakdown ?? {}), [denomination]: safeQty };
         // El desglose oficial incluye también las monedas usadas en las compras TPV2.
         const reconciledCash = Math.round(Object.entries(newBreakdown).reduce(
@@ -1347,13 +1361,14 @@ export default function HistoryPage() {
     };
 
     const persistEditData = async (opts?: { exitEdit?: boolean; successMessage?: string }) => {
+        if (loading) return false;
         if (!editData) {
             toast.error('No hay datos de edición para guardar');
-            return;
+            return false;
         }
         setLoading(true);
         try {
-            const { error } = await supabase.from('cash_closings').update({
+            const patch = {
                 closed_at: editData.closed_at,
                 closing_date: editData.closing_date,
                 tpv_sales: editData.tpv_sales,
@@ -1361,22 +1376,29 @@ export default function HistoryPage() {
                 sales_card: editData.sales_card,
                 sales_pending: editData.sales_pending,
                 debt_recovered: editData.debt_recovered,
+                card_payments: editData.sales_card,
+                pending_payments: editData.sales_pending,
+                collections: editData.debt_recovered,
                 cash_expected: editData.cash_expected,
                 cash_counted: editData.cash_counted,
                 difference: editData.difference,
                 breakdown: editData.breakdown,
                 cash_withdrawn: editData.cash_withdrawn,
                 cash_left: editData.cash_left,
-            }).eq('id', editData.id);
+            };
+            const { data: saved, error } = await supabase.from('cash_closings').update(patch).eq('id', editData.id).select('*').single();
             if (error) throw error;
+            assertClosingUpdate(editData.id, patch, saved);
             toast.success(opts?.successMessage ?? 'Cierre actualizado');
-            setSelectedClosing(editData);
-            setEditData({ ...editData });
+            setSelectedClosing(saved as CashClosing);
+            setEditData({ ...saved } as CashClosing);
             if (opts?.exitEdit !== false) setIsEditing(false);
-            fetchHistory();
+            void fetchHistory();
+            return true;
         } catch (err) {
             const message = err instanceof Error ? err.message : (err as { message?: string } | null)?.message;
             toast.error("Error al actualizar: " + message);
+            return false;
         } finally {
             setLoading(false);
         }
@@ -2039,6 +2061,7 @@ export default function HistoryPage() {
                                 const current = isEditing ? editData : selectedClosing;
                                 const getValue = (key: keyof CashClosing) => Number(current?.[key] ?? 0);
                                 const collectionsValue = Number(current?.collections ?? current?.debt_recovered ?? 0);
+                                const physicalCash = current ? physicalCashForClosing(current) : null;
  
                                 const renderRowItem = ({
                                     label,
@@ -2182,8 +2205,14 @@ export default function HistoryPage() {
                                             {renderRowItem({ label: "Tarjeta", value: getValue('sales_card'), fieldKey: "sales_card", editable: true })}
                                         </div>
                                         <div className="h-7 sm:h-7.5 flex items-center">
-                                            {renderRowItem({ label: "Efectivo", value: getValue('cash_counted'), onClick: () => setShowCashDetails(true), openEditor: () => setShowCashDetails(true) })}
+                                            {renderRowItem({ label: physicalCash && isEditing ? "Efectivo físico" : "Efectivo", value: physicalCash && isEditing ? physicalCash.physicalTotal : getValue('cash_counted'), onClick: () => setShowCashDetails(true), openEditor: () => setShowCashDetails(true) })}
                                         </div>
+                                        {physicalCash && physicalCash.purchaseTotal > 0 && (
+                                            <div className="py-1 text-center text-[10px] text-white/80">
+                                                {isEditing ? `+ Compras TPV2 ${formatCurrencyModal(physicalCash.purchaseTotal)} € · Total ${formatCurrencyModal(getValue('cash_counted'))} €`
+                                                    : `Físico ${formatCurrencyModal(physicalCash.physicalTotal)} € + compras TPV2 ${formatCurrencyModal(physicalCash.purchaseTotal)} €`}
+                                            </div>
+                                        )}
                                         <div className="h-7 sm:h-7.5 flex items-center">
                                             {renderRowItem({ label: "Pendiente Pago", value: getValue('sales_pending'), fieldKey: "sales_pending", editable: true })}
                                         </div>
@@ -2392,17 +2421,22 @@ export default function HistoryPage() {
                 </Modal>
             )}
 
-            {selectedClosing && (
-                <CashBreakdownModal
+            {selectedClosing && (() => {
+                const shown = isEditing ? (editData ?? selectedClosing) : selectedClosing;
+                const physical = physicalCashForClosing(shown);
+                const settlement = hasPhysicalSettlement(shown);
+                return <CashBreakdownModal
                     isOpen={showCashDetails}
                     onClose={() => setShowCashDetails(false)}
                     layer="derived"
                     instance="history-cash-breakdown"
                     parentInstance="history-closing-detail"
-                    breakdown={isEditing ? (editData?.breakdown ?? selectedClosing.breakdown ?? {}) : (selectedClosing.breakdown ?? {})}
-                    date={selectedClosing.closed_at}
-                    total={isEditing ? Number(editData?.cash_counted ?? selectedClosing.cash_counted ?? 0) : Number(selectedClosing.cash_counted ?? 0)}
-                    isEditing={isEditing}
+                    breakdown={physical?.physical ?? shown.breakdown ?? {}}
+                    date={shown.closed_at}
+                    total={physical?.physicalTotal ?? Number(shown.cash_counted ?? 0)}
+                    settlementPurchaseAmount={physical?.purchaseTotal}
+                    settlementUnavailable={settlement && !physical}
+                    isEditing={isEditing && (!settlement || !!physical)}
                     onUpdate={handleBreakdownUpdate}
                     saving={loading}
                     onSave={async () => {
@@ -2411,14 +2445,14 @@ export default function HistoryPage() {
                             setShowCashDetails(false);
                             return;
                         }
-                        await persistEditData({
+                        const saved = await persistEditData({
                             exitEdit: false,
                             successMessage: 'Desglose de efectivo actualizado (movimiento recalculado)',
                         });
-                        setShowCashDetails(false);
+                        if (saved) setShowCashDetails(false);
                     }}
-                />
-            )}
+                />;
+            })()}
 
             <CashClosingModal
                 isOpen={showClosingModal}

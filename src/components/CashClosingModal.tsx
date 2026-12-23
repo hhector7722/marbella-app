@@ -755,6 +755,11 @@ export default function CashClosingModal({ isOpen, onClose, onBack, onSuccess, i
                     {/* STEP 2: COUNT */}
                     {step === 'count' && (
                         <div className="space-y-3">
+                            {tpv2Auto.total > 0.005 && (
+                                <p className="text-center text-xs text-zinc-600">
+                                    Cuenta únicamente el efectivo físico. Compras TPV2: {tpv2Auto.total.toFixed(2)} € (se suman automáticamente).
+                                </p>
+                            )}
                             <DenominationCountGrid
                                 counts={counts}
                                 onAdjust={handleAdjustCount}
@@ -775,15 +780,19 @@ export default function CashClosingModal({ isOpen, onClose, onBack, onSuccess, i
                                 <ClosingReadonlyValue value={tpvData.cardSales} showEuro />
                             </ClosingSummaryRow>
 
-                            <ClosingSummaryRow title="Efectivo">
+                            {tpv2Auto.total > 0.005 ? (
+                                <>
+                                    <ClosingSummaryRow title="Efectivo físico">
+                                        <ClosingReadonlyValue value={userCounted} showEuro />
+                                    </ClosingSummaryRow>
+                                    <ClosingSummaryRow title="Compras TPV2">
+                                        <ClosingReadonlyValue value={tpv2Auto.total} showEuro />
+                                    </ClosingSummaryRow>
+                                </>
+                            ) : null}
+                            <ClosingSummaryRow title={tpv2Auto.total > 0.005 ? "Efectivo total" : "Efectivo"}>
                                 <ClosingReadonlyValue value={totalCounted} showEuro />
                             </ClosingSummaryRow>
-
-                            {tpv2Auto.total > 0.005 ? (
-                                <ClosingSummaryRow title="Compras">
-                                    <ClosingReadonlyValue value={tpv2Auto.total} showEuro />
-                                </ClosingSummaryRow>
-                            ) : null}
 
                             <ClosingSummaryRow title="Pendiente">
                                 <ClosingReadonlyValue value={tpvData.pendingSales} showEuro />

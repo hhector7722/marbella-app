@@ -29,6 +29,8 @@ export interface CashBreakdownModalProps {
     breakdown?: Record<string, unknown> | null;
     date?: string | Date | null;
     total: number;
+    settlementPurchaseAmount?: number;
+    settlementUnavailable?: boolean;
     isEditing?: boolean;
     onUpdate?: (den: string, qty: number) => void;
     onSave?: () => void;
@@ -44,6 +46,8 @@ export function CashBreakdownModal({
     breakdown,
     date,
     total,
+    settlementPurchaseAmount,
+    settlementUnavailable = false,
     isEditing = false,
     onUpdate,
     onSave,
@@ -88,7 +92,7 @@ export function CashBreakdownModal({
             instance={resolvedInstance}
             parentInstance={parentInstance}
             title={titleDate}
-            subtitle="Arqueo de Efectivo"
+            subtitle={settlementPurchaseAmount !== undefined ? "Efectivo físico" : "Arqueo de Efectivo"}
             scrollContent={!isEditing}
             footer={
                 isEditing ? (
@@ -103,6 +107,16 @@ export function CashBreakdownModal({
                 ) : undefined
             }
         >
+            {settlementUnavailable && (
+                <p className="px-3 py-1 text-center text-xs text-zinc-600">
+                    No se ha podido verificar el efectivo físico. Se muestra el desglose total sin edición.
+                </p>
+            )}
+            {settlementPurchaseAmount !== undefined && settlementPurchaseAmount > 0 && (
+                <p className="px-3 py-1 text-center text-xs text-zinc-600">
+                    Solo efectivo físico. Las compras TPV2 ({formatCurrencySpanish(settlementPurchaseAmount)}) se suman automáticamente.
+                </p>
+            )}
             {isEditing ? (
                 <QuickCashTools calculator breakdown />
             ) : null}

@@ -119,7 +119,8 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
     const hasValidMovementDate = !Number.isNaN(movementDate.getTime());
     const amountNum = Number(movement.amount ?? 0);
 
-    const isIncome = originalType === 'IN' || originalType === 'CLOSE_ENTRY' || movement.type === 'income';
+    const isClosingEntry = originalType === 'CLOSE_ENTRY';
+    const isIncome = originalType === 'IN' || isClosingEntry || movement.type === 'income';
     const isAdjustment = originalType === 'ADJUSTMENT' || movement.type === 'adjustment';
     const isSwap = originalType === 'SWAP' || movement.type === 'SWAP';
     // Compra conciliada: editar/eliminar su registro y recalcular el cierre
@@ -128,16 +129,17 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
     const classification = candidateId && paymentDetail?.movementId === candidateId ? paymentDetail : null;
     const overtimePayments = classification?.rows ?? [];
     const overtimeMovementId = overtimePayments.length > 0 ? candidateId : null;
-    const canEdit = !isSwap && (!candidateId || classification?.rows?.length === 0);
+    const canEdit = !isClosingEntry && !isSwap && (!candidateId || classification?.rows?.length === 0);
 
     const breakdownValue = movement.breakdown ?? null;
     const breakdown = toCounts(breakdownValue);
     const breakdownIn = isJsonRecord(breakdownValue) ? toCounts(breakdownValue.in) : {};
     const breakdownOut = isJsonRecord(breakdownValue) ? toCounts(breakdownValue.out) : {};
     const hasBreakdown = isJsonRecord(breakdownValue) && Object.keys(breakdownValue).length > 0;
+    const physicalClosingAmount = Math.round(Object.entries(breakdown).reduce((sum, [den, qty]) => sum + Number(den) * qty, 0) * 100) / 100;
 
     const handleDelete = async () => {
-        if (isSaving) return;
+        if (isSaving || isClosingEntry) return;
         setIsSaving(true);
         try {
             if (isTpv2Purchase) {
@@ -169,7 +171,7 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
     };
 
     const handleUpdate = async (total: number, newBreakdown: Record<number, number>, newNotes: string, newDate?: string) => {
-        if (isSaving) return;
+        if (isSaving || isClosingEntry) return;
         setIsSaving(true);
         try {
             if (isTpv2Purchase) {
@@ -342,7 +344,7 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
             title={detailTitle}
             subtitle="Detalle de movimiento"
             footer={
-                editingConcept ? undefined : isDeleting ? (
+                isClosingEntry || editingConcept ? undefined : isDeleting ? (
                     <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-rose-100 bg-rose-50 p-3">
                         <div className="flex items-center gap-3">
                             <AlertTriangle className="text-rose-500" size={20} />
@@ -474,11 +476,15 @@ export function MovementDetailModal({ movement, onClose, onAfterMutation }: Move
                         </section>
                     )}
 
+                    {isClosingEntry && (
+                        <p className="text-center text-xs text-zinc-500">Para modificar este asiento, edita el cierre desde Cierres.</p>
+                    )}
                     {hasBreakdown ? (
                         <div className="space-y-6 pt-2">
                             <div className="flex items-center gap-2 mb-2">
                                 <Calculator size={14} className="text-zinc-400" />
-                                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">Desglose de efectivo</span>
+                                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">{isClosingEntry ? 'Efectivo físico ingresado' : 'Desglose de efectivo'}</span>
+                                {isClosingEntry && <span className="ml-auto text-xs font-bold tabular-nums">{physicalClosingAmount.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}</span>}
                             </div>
 
                             {isSwap ? (
