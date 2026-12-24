@@ -74,19 +74,17 @@ for j,(h,v,s) in enumerate(D['cards']):
  T(x+15,228,v,31,True,maxw=244-subw-(10 if s else 0))
  T(x+260,238,s,18,c=Y if j==0 else M,anc='rt')
 R(44,310,1196,1028);T(69,329,'Facturación por hora',35,True)
-T(70,381,'Cada punto es el total de una hora, situado en el centro de ese tramo.',19,c=M)
+T(70,381,'Azul: total horario en el centro del tramo · Naranja: inicio y duración del hueco',19,c=M,maxw=1060)
 ts=sorted((S(t),float(n)) for t,n in D['tickets'])
 shifts=[s for s in D['shifts'] if S(s['b'])>S(s['a'])]
 gaps=[(a,b) for (a,_),(b,_) in zip(ts,ts[1:]) if b-a>=600]; total=sum(b-a for a,b in gaps)
-duration=ts[-1][0]-ts[0][0] if len(ts)>1 else 0
 minutes=round(total/60)
-if duration:
- T(1168,342,f'{minutes//60}:{minutes%60:02d} en huecos ≥10 min ({100*total/duration:.1f}%)'.replace('.',','),21,c=M,anc='rt')
+T(1168,342,f'{len(gaps)} huecos ≥10 min · {minutes//60} h {minutes%60:02d} min',20,c=M,anc='rt')
 bounds=[t for t,_ in ts]+[S(s[k]) for s in shifts for k in ('a','b')]
 lo=min(bounds,default=8*3600);hi=max(bounds,default=21*3600)
 if hi<=lo: hi=lo+3600
 def X(t):return round(193+952*(t-lo)/(hi-lo))
-def V(n):return round(650-190*n/ymax)
+def V(n):return round(610-190*n/ymax)
 H={}
 for t,n in ts:
  H[t//3600]=H.get(t//3600,0)+n
@@ -99,48 +97,28 @@ if H:
  for (x,y),n in zip(pt,[H[h] for h in sorted(H)]):
   g.ellipse((x-5,y-5,x+5,y+5),fill='#173956',outline='#b8d5fa',width=2); T(x,y-27,f'{n:.0f}€',21,True,anc='mt')
 else:T(660,565,'Sin tickets registrados',28,True,M,'mm')
-g.line((193,650,1145,650),fill='#82a3c4',width=2)
+g.line((193,610,1145,610),fill='#82a3c4',width=2)
+gap_max=max((b-a for a,b in gaps),default=3600)/60
+gap_scale=105/max(50,gap_max)
+for value in (10,30,50):
+ y=610+round(value*gap_scale)
+ g.line((193,y,1145,y),fill='#2d4c6b',width=1)
+ T(180,y,f'{value} min',13,c=M,anc='rm')
 for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
- x=X(h*3600);g.line((x,651,x,657),fill=M);T(x,660,f'{h:02}:00',19,c=M,anc='mt')
-if ts:
- for t in (ts[0][0],ts[-1][0]):T(X(t),682,f'{t//3600:02}:{t//60%60:02}',17,c=M,anc='mt')
-# The lower rail marks only the start of each gap; length never encodes duration.
-T(193,706,'Inicio de huecos entre tickets ≥10 min',19,True,Y)
-T(1145,706,f'{len(gaps)} huecos · {minutes//60}:{minutes%60:02d} en total',19,c=M,anc='rt')
-g.line((193,738,1145,738),fill='#456786',width=3)
-labels=[]
-for size,lane_count,row_step in ((16,6,18),(14,7,15),(12,8,13)):
- lanes=[-1e9]*lane_count; candidate=[]
- for a,b in gaps:
-  x=X(a); label=f'{a//3600:02}:{a//60%60:02} · {round((b-a)/60)} min'
-  width=tw(label,size,True)+10
-  cx=max(193+width/2,min(1145-width/2,x))
-  lane=next((i for i,end in enumerate(lanes) if cx-width/2>=end+5),None)
-  if lane is None:break
-  lanes[lane]=cx+width/2
-  candidate.append((x,cx,lane,label))
- if len(candidate)==len(gaps):labels=candidate;break
-if gaps and not labels:
- # On unusually dense days, retain every marked start and its compact label.
- size=10;row_step=13;lanes=[-1e9]*8
- for a,b in gaps:
-  x=X(a);label=f'{a//3600:02}:{a//60%60:02} · {round((b-a)/60)} min'
-  width=tw(label,size,True)+8
-  cx=max(193+width/2,min(1145-width/2,x))
-  lane=min(range(len(lanes)),key=lambda i:max(0,lanes[i]+5-(cx-width/2)))
-  lanes[lane]=cx+width/2
-  labels.append((x,cx,lane,label))
-for x,cx,lane,label in labels:
- yy=752+lane*row_step
- g.line((x,741,x,yy-3),fill='#a87d45',width=1)
- g.ellipse((x-4,734,x+4,742),fill=Y)
-for x,cx,lane,label in labels:
- yy=752+lane*row_step; width=tw(label,size,True)+10
- g.rectangle((cx-width/2,yy-2,cx+width/2,yy+size+2),fill='#132d4a')
- T(cx,yy,label,size,True,Y,'mt')
+ x=X(h*3600)
+ g.line((x,610,x,756),fill='#244564',width=1)
+ T(x,758,f'{h:02}:00',18,c=M,anc='mt')
+for a,b in gaps:
+ x=X(a);mins=round((b-a)/60);bottom=610+round(((b-a)/60)*gap_scale)
+ g.rounded_rectangle((x-5,610,x+5,bottom),radius=4,fill='#dc9f4b')
+ T(x,bottom+4,str(mins),14,True,Y,'mt')
+if gaps:
+ largest=sorted(gaps,key=lambda pair:pair[1]-pair[0],reverse=True)[:3]
+ detail='   ·   '.join(f'{a//3600:02}:{a//60%60:02} {round((b-a)/60)} min' for a,b in reversed(largest))
+ T(1145,416,'Huecos mayores: '+detail,16,c=Y,anc='rt')
 # Maintain a separate interval for each real shift. Manual entries are marked.
 for i,s in enumerate(shifts):
- y=865+min(39,133/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
+ y=825+min(49,173/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
  T(70,y+4,s['first_name']+('*' if s.get('manual') else ''),23,True,maxw=116)
  g.rounded_rectangle((a,y,b,y+30),radius=15,fill='#237982',outline='#7adbcc')
  if b-a>=120:
