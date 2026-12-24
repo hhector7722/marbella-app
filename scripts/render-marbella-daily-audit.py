@@ -84,7 +84,7 @@ bounds=[t for t,_ in ts]+[S(s[k]) for s in shifts for k in ('a','b')]
 lo=min(bounds,default=8*3600);hi=max(bounds,default=21*3600)
 if hi<=lo: hi=lo+3600
 def X(t):return round(193+952*(t-lo)/(hi-lo))
-def V(n):return round(610-190*n/ymax)
+def V(n):return round(585-180*n/ymax)
 H={}
 for t,n in ts:
  H[t//3600]=H.get(t//3600,0)+n
@@ -97,25 +97,22 @@ if H:
  for (x,y),n in zip(pt,[H[h] for h in sorted(H)]):
   g.ellipse((x-5,y-5,x+5,y+5),fill='#173956',outline='#b8d5fa',width=2); T(x,y-27,f'{n:.0f}€',21,True,anc='mt')
 else:T(660,565,'Sin tickets registrados',28,True,M,'mm')
-g.line((193,610,1145,610),fill='#82a3c4',width=2)
+g.line((193,585,1145,585),fill='#82a3c4',width=2)
 gap_max=max((b-a for a,b in gaps),default=3600)/60
-gap_scale=105/max(50,gap_max)
-for value in (10,30,50):
- y=610+round(value*gap_scale)
- g.line((193,y,1145,y),fill='#2d4c6b',width=1)
- T(180,y,f'{value} min',13,c=M,anc='rm')
+gap_scale=100/max(60,gap_max)
+# The clock sits between revenue above and gap duration below; no background grid.
+g.rounded_rectangle((160,601,1154,633),radius=10,fill='#1d405f')
 for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
  x=X(h*3600)
- g.line((x,610,x,756),fill='#244564',width=1)
- T(x,758,f'{h:02}:00',18,c=M,anc='mt')
+ T(x,609,f'{h:02}:00',18,c=W,anc='mt')
 for a,b in gaps:
- x=X(a);mins=round((b-a)/60);bottom=610+round(((b-a)/60)*gap_scale)
- g.rounded_rectangle((x-5,610,x+5,bottom),radius=4,fill='#dc9f4b')
+ x=X(a);mins=round((b-a)/60);bottom=643+round(((b-a)/60)*gap_scale)
+ g.rounded_rectangle((x-5,643,x+5,bottom),radius=4,fill='#dc9f4b')
  T(x,bottom+4,str(mins),14,True,Y,'mt')
 if gaps:
  largest=sorted(gaps,key=lambda pair:pair[1]-pair[0],reverse=True)[:3]
  detail='   ·   '.join(f'{a//3600:02}:{a//60%60:02} {round((b-a)/60)} min' for a,b in reversed(largest))
- T(1145,416,'Huecos mayores: '+detail,16,c=Y,anc='rt')
+ T(1145,785,'Huecos mayores: '+detail,16,c=Y,anc='rt')
 # Maintain a separate interval for each real shift. Manual entries are marked.
 for i,s in enumerate(shifts):
  y=825+min(49,173/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
