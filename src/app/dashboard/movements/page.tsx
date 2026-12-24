@@ -135,6 +135,12 @@ export default function MovementsPage() {
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     });
     const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
+    const movementRequestRef = useRef(0);
+    const toggleTypeFilter = (type: 'income' | 'expense') => {
+        movementRequestRef.current += 1;
+        setLoading(true);
+        setTypeFilter(current => current === type ? 'all' : type);
+    };
     const [dateSortDir, setDateSortDir] = useState<'asc' | 'desc'>('desc');
     const [searchQuery, setSearchQuery] = useState('');
 
@@ -205,9 +211,10 @@ export default function MovementsPage() {
         mov.notes || (mov.type === 'income' ? 'Entrada manual' : mov.type === 'expense' ? 'Salida manual' : 'Arqueo de caja');
 
     const searchNeedle = searchQuery.trim().toLowerCase();
-    const visibleMovements = searchNeedle
-        ? movements.filter((mov) => conceptOf(mov).toLowerCase().includes(searchNeedle))
-        : movements;
+    const visibleMovements = movements.filter((mov) =>
+        (typeFilter === 'all' || mov.type === typeFilter) &&
+        (!searchNeedle || conceptOf(mov).toLowerCase().includes(searchNeedle))
+    );
 
     const incomeValue = periodSummary.income > 0.005 ? `+${periodSummary.income.toFixed(2)}€` : '\u00A0';
     const expenseValue = periodSummary.expense > 0.005 ? `-${periodSummary.expense.toFixed(2)}€` : '\u00A0';
@@ -300,6 +307,8 @@ export default function MovementsPage() {
     }, [selectedDate, rangeStart, rangeEnd, filterMode, typeFilter, dateSortDir, currentBoxStatus.loading]);
 
     async function fetchFilteredMovements() {
+        const requestId = ++movementRequestRef.current;
+        setIsLoadingMore(false);
         setLoading(true);
         setPage(0);
         setMovements([]);
@@ -336,6 +345,8 @@ export default function MovementsPage() {
                 p_end_date: endISO
             });
 
+            if (requestId !== movementRequestRef.current) return;
+
             if (summaryError) {
                 console.error("Error en el RPC de resumen:", summaryError);
             }
@@ -348,9 +359,11 @@ export default function MovementsPage() {
             });
 
             // Obtener la primera página
-            await fetchPage(0, startISO, endISO, true);
+            await fetchPage(0, startISO, endISO, true, requestId);
 
-        } catch (error) { console.error(error); } finally { setLoading(false); }
+        } catch (error) { console.error(error); } finally {
+            if (requestId === movementRequestRef.current) setLoading(false);
+        }
     }
 
     const refreshMovementsAfterMutation = async () => {
@@ -359,7 +372,7 @@ export default function MovementsPage() {
         await fetchFilteredMovements();
     };
 
-    async function fetchPage(pageIndex: number, startISO: string, endISO: string, isInitial: boolean = false) {
+    async function fetchPage(pageIndex: number, startISO: string, endISO: string, isInitial: boolean = false, requestId = movementRequestRef.current) {
         if (!isInitial) setIsLoadingMore(true);
         try {
             const from = pageIndex * PAGE_SIZE;
@@ -378,11 +391,18 @@ export default function MovementsPage() {
                 .order('id', { ascending: dateSortDir === 'asc' })
                 .range(from, to);
 
+            if (typeFilter === 'income') {
+                q = q.in('type', ['IN', 'CLOSE_ENTRY']);
+            } else if (typeFilter === 'expense') {
+                q = q.eq('type', 'OUT');
+            }
+
             if (boxData?.id) {
                 q = q.eq('box_id', boxData.id);
             }
 
             const { data: pageMoves, error: fetchError } = await q;
+            if (requestId !== movementRequestRef.current) return;
 
             if (fetchError) {
                 console.error("Error crítico cargando movimientos:", fetchError);
@@ -418,7 +438,7 @@ export default function MovementsPage() {
         } catch (error) {
             console.error(error);
         } finally {
-            if (!isInitial) setIsLoadingMore(false);
+            if (!isInitial && requestId === movementRequestRef.current) setIsLoadingMore(false);
         }
     }
 
@@ -571,6 +591,12 @@ export default function MovementsPage() {
                 .order('created_at', { ascending: true })
                 .order('id', { ascending: true })
                 .range(from, to);
+
+            if (typeFilter === 'income') {
+                q = q.in('type', ['IN', 'CLOSE_ENTRY']);
+            } else if (typeFilter === 'expense') {
+                q = q.eq('type', 'OUT');
+            }
 
             if (boxData?.id) {
                 q = q.eq('box_id', boxData.id);
@@ -882,12 +908,26 @@ export default function MovementsPage() {
             }
             leadSlot={
                 <div className="grid grid-cols-4 items-start gap-1 w-full">
-                    <KpiStat instance="movements-ingresos" label="Ingresos" tone="neutral">
-                        <span style={{ fontSize: '0.85rem', color: '#fff', fontWeight: 900 }} className="truncate block leading-tight">{incomeValue}</span>
-                    </KpiStat>
-                    <KpiStat instance="movements-gastos" label="Gastos" tone="neutral">
-                        <span style={{ fontSize: '0.85rem', color: '#fff', fontWeight: 900 }} className="truncate block leading-tight">{expenseValue}</span>
-                    </KpiStat>
+                    <button
+                        type="button"
+                        aria-pressed={typeFilter === 'income'}
+                        onClick={() => toggleTypeFilter('income')}
+                        className={cn("min-w-0 w-full cursor-pointer rounded-md text-inherit focus-visible:outline-2 focus-visible:outline-white", typeFilter === 'income' && "ring-1 ring-inset ring-white/80")}
+                    >
+                        <KpiStat instance="movements-ingresos" label="Ingresos" tone="neutral">
+                            <span style={{ fontSize: '0.85rem', color: '#fff', fontWeight: 900 }} className="truncate block leading-tight">{incomeValue}</span>
+                        </KpiStat>
+                    </button>
+                    <button
+                        type="button"
+                        aria-pressed={typeFilter === 'expense'}
+                        onClick={() => toggleTypeFilter('expense')}
+                        className={cn("min-w-0 w-full cursor-pointer rounded-md text-inherit focus-visible:outline-2 focus-visible:outline-white", typeFilter === 'expense' && "ring-1 ring-inset ring-white/80")}
+                    >
+                        <KpiStat instance="movements-gastos" label="Gastos" tone="neutral">
+                            <span style={{ fontSize: '0.85rem', color: '#fff', fontWeight: 900 }} className="truncate block leading-tight">{expenseValue}</span>
+                        </KpiStat>
+                    </button>
                     <KpiStat instance="movements-saldo" label="Saldo actual" tone="neutral">
                         <span style={{ fontSize: '0.85rem', color: '#fff', fontWeight: 900 }} className="truncate block leading-tight">{saldoValue}</span>
                     </KpiStat>
@@ -1047,6 +1087,7 @@ export default function MovementsPage() {
                                                     }
                                                 });
                                                 observer.observe(el);
+                                                return () => observer.disconnect();
                                             }}
                                         >
                                             <LoadingSpinner size="sm" />
