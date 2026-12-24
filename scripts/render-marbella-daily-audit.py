@@ -77,11 +77,11 @@ R(44,310,1196,1028);T(69,329,'Facturación por hora',35,True)
 T(70,381,'Cada punto es el total de una hora, situado en el centro de ese tramo.',19,c=M)
 ts=sorted((S(t),float(n)) for t,n in D['tickets'])
 shifts=[s for s in D['shifts'] if S(s['b'])>S(s['a'])]
-gaps=[(a,b) for (a,_),(b,_) in zip(ts,ts[1:]) if b-a>=300]; total=sum(b-a for a,b in gaps)
+gaps=[(a,b) for (a,_),(b,_) in zip(ts,ts[1:]) if b-a>=600]; total=sum(b-a for a,b in gaps)
 duration=ts[-1][0]-ts[0][0] if len(ts)>1 else 0
 minutes=round(total/60)
 if duration:
- T(1168,342,f'{minutes//60}:{minutes%60:02d} sin ventas ({100*total/duration:.1f}%)'.replace('.',','),24,c=M,anc='rt')
+ T(1168,342,f'{minutes//60}:{minutes%60:02d} en huecos ≥10 min ({100*total/duration:.1f}%)'.replace('.',','),21,c=M,anc='rt')
 bounds=[t for t,_ in ts]+[S(s[k]) for s in shifts for k in ('a','b')]
 lo=min(bounds,default=8*3600);hi=max(bounds,default=21*3600)
 if hi<=lo: hi=lo+3600
@@ -105,7 +105,7 @@ for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
 if ts:
  for t in (ts[0][0],ts[-1][0]):T(X(t),727,f'{t//3600:02}:{t//60%60:02}',17,c=M,anc='mt')
 # A separate time rail shows exact no-ticket intervals without obscuring hourly sales.
-T(193,749,'Huecos entre tickets ≥5 min',19,True,Y)
+T(193,749,'Huecos entre tickets ≥10 min',19,True,Y)
 T(1145,749,f'{len(gaps)} huecos · {minutes//60}:{minutes%60:02d} en total',19,c=M,anc='rt')
 g.rounded_rectangle((193,782,1145,788),radius=3,fill='#345472')
 for a,b in gaps:
