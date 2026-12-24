@@ -29,3 +29,5 @@ Si falla el feed, el renderizado o el archivo, mantener la tarea pausada y revis
 ## Verificación del 24/12/2026
 
 Se generaron y archivaron `2026-12-22.png` y `2026-12-23.png` con SHA-256 respectivamente `c6968d497d7f704e6850b18cdec60459703921cd8b21b6bb025b304866dc0b54` y `53a41812e6968906129114fa84e1bc3e59425efffd0c980b80b8209aeffaf4ef`. Una segunda ejecución devolvió `existing` para el día 23. La firma inválida obtuvo HTTP 403. La prueba de ChatGPT no mostró el PNG en el mensaje, por lo que la tarea quedó pausada.
+
+Estos dos PNG respetan el tamaño y el diseño general, pero colocan el ticket medio en una tarjeta separada y omiten la conclusión de apertura. El ejecutor se corrigió después para futuros informes. Como el archivo es inmutable por defecto, no se sustituyeron los PNG ya verificados.
