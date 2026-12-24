@@ -143,11 +143,8 @@ def main():
         raise RuntimeError('archive verification failed')
     output.write_bytes(png)
     os.chmod(output, 0o600)
-    display_time = str(int(time.time()))
-    display_sig = signed(key, f'marbella-audit-image-v1\n{day}\n{display_time}')
-    image_url = f'{BASE}/audit-daily-image?{urlencode({"dia": day, "t": display_time, "s": display_sig})}'
     print(json.dumps({'day': day, 'path': str(output), 'sha256': digest,
-                      'bytes': len(png), 'archive': result['result'], 'image_url': image_url}))
+                      'bytes': len(png), 'archive': result['result']}))
 
 
 if __name__ == '__main__':
