@@ -86,8 +86,10 @@ lo=min(bounds,default=8*3600);hi=max(bounds,default=21*3600)
 if hi<=lo: hi=lo+3600
 def X(t):return round(193+952*(t-lo)/(hi-lo))
 def V(n):return round(739-235*n/ymax)
-H={}
-for t,n in ts:H[t//3600]=H.get(t//3600,0)+n
+H={}; last_ticket={}
+for t,n in ts:
+ H[t//3600]=H.get(t//3600,0)+n
+ last_ticket[t//3600]=t
 if H:
  step=max(50,math.ceil(max(H.values())/200)*50)
  ymax=max(step,step*math.ceil(max(H.values())/step))*1.12
@@ -127,8 +129,23 @@ if H:
   half=max(tw(txt,z,True),tw(mins,z-1))/2+2
   g.rectangle((cx-half,yy-1,cx+half,yy+2*z+1),fill='#132d4a')
   T(cx,yy,txt,z,True,Y,'mt');T(cx,yy+z+1,mins,z-1,c=Y,anc='mt')
- pt=[(X((max(h*3600,ts[0][0])+min((h+1)*3600,ts[-1][0]))/2),V(n)) for h,n in sorted(H.items())]
- if len(pt)>1:g.line(pt,fill=C,width=4)
+ # An hourly total belongs to its tickets, not to the empty midpoint of the hour.
+ pt=[(X(last_ticket[h]),V(n)) for h,n in sorted(H.items())]
+ # Do not interpolate a sales line across an interval with no tickets.
+ for (x1,y1),(x2,y2) in zip(pt,pt[1:]):
+  if x2<=x1:continue
+  visible=x1
+  for a,b in G:
+   left,right=X(a),X(b)
+   if right<=visible or left>=x2:continue
+   if left>visible:
+    ya=y1+(y2-y1)*(visible-x1)/(x2-x1)
+    yb=y1+(y2-y1)*(left-x1)/(x2-x1)
+    g.line((visible,ya,left,yb),fill=C,width=4)
+   visible=max(visible,right)
+  if visible<x2:
+   ya=y1+(y2-y1)*(visible-x1)/(x2-x1)
+   g.line((visible,ya,x2,y2),fill=C,width=4)
  for (x,y),n in zip(pt,[H[h] for h in sorted(H)]):
   g.ellipse((x-5,y-5,x+5,y+5),fill='#173956',outline='#b8d5fa',width=2); T(x,y-27,f'{n:.0f}€',21,True,anc='mt')
 else:T(660,565,'Sin tickets registrados',28,True,M,'mm')
