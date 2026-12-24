@@ -73,7 +73,8 @@ for j,(h,v,s) in enumerate(D['cards']):
  subw=tw(s,18) if s else 0
  T(x+15,228,v,31,True,maxw=244-subw-(10 if s else 0))
  T(x+260,238,s,18,c=Y if j==0 else M,anc='rt')
-R(44,310,1196,1028);T(69,329,'Ventas',35,True)
+R(44,310,1196,1028);T(69,329,'Facturación por hora',35,True)
+T(70,381,'Cada punto es el total de una hora, situado en el centro de ese tramo.',19,c=M)
 ts=sorted((S(t),float(n)) for t,n in D['tickets'])
 shifts=[s for s in D['shifts'] if S(s['b'])>S(s['a'])]
 gaps=[(a,b) for (a,_),(b,_) in zip(ts,ts[1:]) if b-a>=300]; total=sum(b-a for a,b in gaps)
@@ -85,78 +86,37 @@ bounds=[t for t,_ in ts]+[S(s[k]) for s in shifts for k in ('a','b')]
 lo=min(bounds,default=8*3600);hi=max(bounds,default=21*3600)
 if hi<=lo: hi=lo+3600
 def X(t):return round(193+952*(t-lo)/(hi-lo))
-def V(n):return round(739-235*n/ymax)
-H={}; last_ticket={}
+def V(n):return round(695-210*n/ymax)
+H={}
 for t,n in ts:
  H[t//3600]=H.get(t//3600,0)+n
- last_ticket[t//3600]=t
 if H:
  step=max(50,math.ceil(max(H.values())/200)*50)
  ymax=max(step,step*math.ceil(max(H.values())/step))*1.12
  for n in range(0,int(ymax),step):T(180,V(n),f'{n} €',19,c=M,anc='rm')
- G=[(a,b) for a,b in gaps if b-a>=600]
- # Each gap is hatched over its exact time range, and labels use the
- # largest font that fits the real density without overlapping.
- label_rows=[]
- for z in range(20,12,-1):
-  lane_count=min(4,max(2,120//(z*2+4)))
-  lanes=[-1e9]*lane_count
-  placed=[]
-  for a,b in G:
-   mid=(X(a)+X(b))//2
-   txt=f'{a//3600:02}:{a//60%60:02}'; mins=f'{round((b-a)/60)} min'
-   half=max(tw(txt,z,True),tw(mins,z-1))/2+5
-   center=max(195+half,min(1145-half,mid))
-   options=[(max(center,end+half),i) for i,end in enumerate(lanes)]
-   cx,lane=min(options,key=lambda k:(abs(k[0]-center),k[1]))
-   if cx+half>1150 or abs(cx-mid)>60:break
-   lanes[lane]=cx+half
-   placed.append((a,b,cx,lane,txt,mins))
-  if len(placed)==len(G):label_rows=placed;break
- if not label_rows and G:
-  # On extremely dense days keep every gap visible, using four staggered lanes.
-  z=13; label_rows=[(a,b,(X(a)+X(b))//2,i%4,f'{a//3600:02}:{a//60%60:02}',f'{round((b-a)/60)} min') for i,(a,b) in enumerate(G)]
- for a,b,cx,lane,txt,mins in label_rows:
-  l,r=X(a),X(b);g.rectangle((l,492,r,737),fill='#61503c')
-  for start in range(l-245,r+1,9):
-   x1=max(l,start);x2=min(r,start+245)
-   if x2>=x1:g.line((x1,737-(x1-start),x2,737-(x2-start)),fill='#bc8a45',width=2)
-  yy=370+lane*(z*2+4)
-  g.line((cx,yy+2*z+1,(l+r)//2,488),fill='#bd8c48')
- # Put text above the leader lines so dense gap labels remain readable.
- for a,b,cx,lane,txt,mins in label_rows:
-  yy=370+lane*(z*2+4)
-  half=max(tw(txt,z,True),tw(mins,z-1))/2+2
-  g.rectangle((cx-half,yy-1,cx+half,yy+2*z+1),fill='#132d4a')
-  T(cx,yy,txt,z,True,Y,'mt');T(cx,yy+z+1,mins,z-1,c=Y,anc='mt')
- # An hourly total belongs to its tickets, not to the empty midpoint of the hour.
- pt=[(X(last_ticket[h]),V(n)) for h,n in sorted(H.items())]
- # Do not interpolate a sales line across an interval with no tickets.
- for (x1,y1),(x2,y2) in zip(pt,pt[1:]):
-  if x2<=x1:continue
-  visible=x1
-  for a,b in G:
-   left,right=X(a),X(b)
-   if right<=visible or left>=x2:continue
-   if left>visible:
-    ya=y1+(y2-y1)*(visible-x1)/(x2-x1)
-    yb=y1+(y2-y1)*(left-x1)/(x2-x1)
-    g.line((visible,ya,left,yb),fill=C,width=4)
-   visible=max(visible,right)
-  if visible<x2:
-   ya=y1+(y2-y1)*(visible-x1)/(x2-x1)
-   g.line((visible,ya,x2,y2),fill=C,width=4)
+ pt=[(X((max(h*3600,ts[0][0])+min((h+1)*3600,ts[-1][0]))/2),V(n)) for h,n in sorted(H.items())]
+ if len(pt)>1:g.line(pt,fill=C,width=4)
  for (x,y),n in zip(pt,[H[h] for h in sorted(H)]):
   g.ellipse((x-5,y-5,x+5,y+5),fill='#173956',outline='#b8d5fa',width=2); T(x,y-27,f'{n:.0f}€',21,True,anc='mt')
 else:T(660,565,'Sin tickets registrados',28,True,M,'mm')
-g.line((193,739,1145,739),fill='#82a3c4',width=2)
+g.line((193,695,1145,695),fill='#82a3c4',width=2)
 for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
- x=X(h*3600);g.line((x,740,x,746),fill=M);T(x,749,f'{h:02}:00',19,c=M,anc='mt')
+ x=X(h*3600);g.line((x,696,x,702),fill=M);T(x,705,f'{h:02}:00',19,c=M,anc='mt')
 if ts:
- for t in (ts[0][0],ts[-1][0]):T(X(t),777,f'{t//3600:02}:{t//60%60:02}',19,c=M,anc='mt')
+ for t in (ts[0][0],ts[-1][0]):T(X(t),727,f'{t//3600:02}:{t//60%60:02}',17,c=M,anc='mt')
+# A separate time rail shows exact no-ticket intervals without obscuring hourly sales.
+T(193,749,'Huecos entre tickets ≥5 min',19,True,Y)
+T(1145,749,f'{len(gaps)} huecos · {minutes//60}:{minutes%60:02d} en total',19,c=M,anc='rt')
+g.rounded_rectangle((193,782,1145,788),radius=3,fill='#345472')
+for a,b in gaps:
+ l,r=X(a),X(b)
+ g.rounded_rectangle((l,776,max(l+3,r),794),radius=5,fill='#e8a94e')
+if gaps:
+ a,b=max(gaps,key=lambda pair:pair[1]-pair[0])
+ T(1145,800,f'Mayor: {a//3600:02}:{a//60%60:02}–{b//3600:02}:{b//60%60:02} · {round((b-a)/60)} min',17,c=Y,anc='rt')
 # Maintain a separate interval for each real shift. Manual entries are marked.
 for i,s in enumerate(shifts):
- y=817+min(49,169/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
+ y=835+min(44,160/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
  T(70,y+4,s['first_name']+('*' if s.get('manual') else ''),23,True,maxw=116)
  g.rounded_rectangle((a,y,b,y+30),radius=15,fill='#237982',outline='#7adbcc')
  if b-a>=120:
