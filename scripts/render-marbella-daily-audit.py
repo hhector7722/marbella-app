@@ -123,7 +123,7 @@ for lane in range(2):
    for i in ids:label_x[i]+=shift
 for (x,a,mins),lx,lane in zip(marks,label_x,lanes):
  bottom=645+round(mins*gap_scale)
- g.line((x,645,x,bottom),fill='#f4ae53',width=3)
+ g.line((x,645,x,bottom),fill='#f4ae53',width=6)
  label_y=733+lane*39
  if abs(lx-x)>5 or lane:g.line((x,bottom+3,lx,label_y-4),fill='#a97842',width=1)
  T(lx,label_y,f'{a//3600:02}:{a//60%60:02}',18,True,Y,'mt')
