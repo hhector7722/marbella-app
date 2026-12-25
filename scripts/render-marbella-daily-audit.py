@@ -114,7 +114,7 @@ if gaps:
  for value in (0,gap_ceiling//2,gap_ceiling):
   T(1180,660-round(value*gap_scale),f"{value}'",14,c='#e0a25d',anc='rt')
 # Each gap has one compact label. Four heights leave room for crowded periods.
-labels=[(f'{a//3600:02}:{a//60%60:02}',f" · {mins}'") for _,a,mins in marks]
+labels=[(f'{a//3600:02}:{a//60%60:02}',f" ({mins}')") for _,a,mins in marks]
 label_half=[(tw(hour,18,True)+tw(duration,18))/2 for hour,duration in labels]
 lanes=[];last_x=[-1000]*4;lane_count=[0]*4
 for x,_,mins in marks:
