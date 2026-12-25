@@ -114,8 +114,8 @@ if gaps:
  for value in (0,gap_ceiling//2,gap_ceiling):
   T(1180,660-round(value*gap_scale),f"{value}'",14,c='#e0a25d',anc='rt')
 # Each gap has one compact label. Four heights leave room for crowded periods.
-labels=[f"{a//3600:02}:{a//60%60:02} · {mins}'" for _,a,mins in marks]
-label_half=[tw(label,18,True)/2 for label in labels]
+labels=[(f'{a//3600:02}:{a//60%60:02}',f" · {mins}'") for _,a,mins in marks]
+label_half=[(tw(hour,18,True)+tw(duration,18))/2 for hour,duration in labels]
 lanes=[];last_x=[-1000]*4;lane_count=[0]*4
 for x,_,mins in marks:
  preferred=2 if mins>=35 else 1 if mins>=25 else 3 if mins<=18 else 0
@@ -131,13 +131,15 @@ for lane in range(4):
   if ids:
    shift=max(0,193+label_half[ids[0]]-label_x[ids[0]])-max(0,label_x[ids[-1]]-(1145-label_half[ids[-1]]))
    for i in ids:label_x[i]+=shift
-for (x,_,_),top,lx,lane,label in zip(marks,bar_tops,label_x,lanes,labels):
+for (x,_,_),top,lx,lane,(hour,duration) in zip(marks,bar_tops,label_x,lanes,labels):
  ly=(414,447,480,680)[lane]
  if lane==3:
   if abs(lx-x)>5:g.line((x,663,lx,ly-3),fill='#a97842',width=1)
  else:
   if top>ly+24 or abs(lx-x)>5:g.line((lx,ly+25,x,top-4),fill='#a97842',width=1)
- T(lx,ly,label,18,True,W,'mt')
+ start=lx-(tw(hour,18,True)+tw(duration,18))/2
+ T(start,ly,hour,18,True,W)
+ T(start+tw(hour,18,True),ly,duration,18,c=W)
 # The hour row remains below the integrated chart.
 for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
  x=X(h*3600)
