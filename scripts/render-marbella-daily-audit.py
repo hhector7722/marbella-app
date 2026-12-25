@@ -104,23 +104,30 @@ gap_scale=100/max(60,gap_max)
 for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
  x=X(h*3600)
  T(x,609,f'{h:02}:00',18,c=W,anc='mt')
-# Each narrow mark starts at the exact gap time. Labels share two clear rows.
+# Each narrow mark starts at the exact gap time. Nearby two-line labels alternate heights.
 marks=[(X(a),a,round((b-a)/60)) for a,b in gaps]
 label_x=[float(x) for x,_,_ in marks]
-for _ in range(40):
- for i in range(1,len(label_x)):
-  overlap=58-(label_x[i]-label_x[i-1])
-  if overlap>0:
-   label_x[i-1]-=overlap/2;label_x[i]+=overlap/2
- if label_x:
-  shift=max(0,193-label_x[0])-max(0,label_x[-1]-1145)
-  label_x=[p+shift for p in label_x]
-for (x,a,mins),lx in zip(marks,label_x):
+lanes=[];last_x=[-1000,-1000]
+for x,_,_ in marks:
+ lane=min(range(2),key=lambda j:max(0,76-(x-last_x[j]))+(7 if j else 0))
+ lanes.append(lane);last_x[lane]=x
+for lane in range(2):
+ ids=[i for i,j in enumerate(lanes) if j==lane]
+ for _ in range(40):
+  for left,right in zip(ids,ids[1:]):
+   overlap=72-(label_x[right]-label_x[left])
+   if overlap>0:
+    label_x[left]-=overlap/2;label_x[right]+=overlap/2
+  if ids:
+   shift=max(0,193-label_x[ids[0]])-max(0,label_x[ids[-1]]-1145)
+   for i in ids:label_x[i]+=shift
+for (x,a,mins),lx,lane in zip(marks,label_x,lanes):
  bottom=645+round(mins*gap_scale)
  g.line((x,645,x,bottom),fill='#f4ae53',width=3)
- if abs(lx-x)>5:g.line((x,bottom+3,lx,742),fill='#a97842',width=1)
- T(lx,746,f'{a//3600:02}:{a//60%60:02}',14,True,Y,'mt')
- T(lx,764,f'{mins} min',13,c=Y,anc='mt')
+ label_y=733+lane*39
+ if abs(lx-x)>5 or lane:g.line((x,bottom+3,lx,label_y-4),fill='#a97842',width=1)
+ T(lx,label_y,f'{a//3600:02}:{a//60%60:02}',18,True,Y,'mt')
+ T(lx,label_y+22,f"{mins}'",17,c=Y,anc='mt')
 # Maintain a separate interval for each real shift. Manual entries are marked.
 for i,s in enumerate(shifts):
  y=825+min(49,173/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
