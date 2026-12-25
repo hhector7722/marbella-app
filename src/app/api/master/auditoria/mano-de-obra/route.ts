@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { acceptsAuditDataDay, verifyAuditDataRequest } from '@/lib/audit/data-signature';
+import { acceptsAuditDataDay, verifyAuditLaborRequest, AUDIT_SERVER_DATA_DAYS } from '@/lib/audit/data-signature';
 import { getLaborReportingPeriod, reportingLaborCost, reportingLaborRatio } from '@/lib/use-cases/get-labor-reporting-period';
 
 export const runtime = 'nodejs';
@@ -13,8 +13,8 @@ const reply = (data: object, status = 200) =>
 export async function GET(request: Request) {
   const params = [...new URL(request.url).searchParams];
   const day = params[0]?.[1] ?? '';
-  if (params.length !== 1 || params[0][0] !== 'dia' || !acceptsAuditDataDay(day)) return reply({ result: 'invalid-day' }, 400);
-  if (!verifyAuditDataRequest(request.headers, day, process.env.AUDIT_ARCHIVE_SIGNING_PUBLIC_KEY)) {
+  if (params.length !== 1 || params[0][0] !== 'dia' || !acceptsAuditDataDay(day, new Date(), AUDIT_SERVER_DATA_DAYS)) return reply({ result: 'invalid-day' }, 400);
+  if (!verifyAuditLaborRequest(request.headers, day, process.env.AUDIT_ARCHIVE_SIGNING_PUBLIC_KEY)) {
     return reply({ result: 'not-authorized' }, 403);
   }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
