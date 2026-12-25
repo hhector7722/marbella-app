@@ -100,19 +100,27 @@ else:T(660,565,'Sin tickets registrados',28,True,M,'mm')
 g.line((193,585,1145,585),fill='#82a3c4',width=2)
 gap_max=max((b-a for a,b in gaps),default=3600)/60
 gap_scale=100/max(60,gap_max)
-# The clock sits between revenue above and gap duration below; no background grid.
-g.rounded_rectangle((160,601,1154,633),radius=10,fill='#1d405f')
+# The clock floats on the same background as the chart.
 for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
  x=X(h*3600)
  T(x,609,f'{h:02}:00',18,c=W,anc='mt')
-for a,b in gaps:
- x=X(a);mins=round((b-a)/60);bottom=643+round(((b-a)/60)*gap_scale)
- g.rounded_rectangle((x-5,643,x+5,bottom),radius=4,fill='#dc9f4b')
- T(x,bottom+4,str(mins),14,True,Y,'mt')
-if gaps:
- largest=sorted(gaps,key=lambda pair:pair[1]-pair[0],reverse=True)[:3]
- detail='   ·   '.join(f'{a//3600:02}:{a//60%60:02} {round((b-a)/60)} min' for a,b in reversed(largest))
- T(1145,785,'Huecos mayores: '+detail,16,c=Y,anc='rt')
+# Each narrow mark starts at the exact gap time. Labels share two clear rows.
+marks=[(X(a),a,round((b-a)/60)) for a,b in gaps]
+label_x=[float(x) for x,_,_ in marks]
+for _ in range(40):
+ for i in range(1,len(label_x)):
+  overlap=58-(label_x[i]-label_x[i-1])
+  if overlap>0:
+   label_x[i-1]-=overlap/2;label_x[i]+=overlap/2
+ if label_x:
+  shift=max(0,193-label_x[0])-max(0,label_x[-1]-1145)
+  label_x=[p+shift for p in label_x]
+for (x,a,mins),lx in zip(marks,label_x):
+ bottom=645+round(mins*gap_scale)
+ g.line((x,645,x,bottom),fill='#f4ae53',width=3)
+ if abs(lx-x)>5:g.line((x,bottom+3,lx,742),fill='#a97842',width=1)
+ T(lx,746,f'{a//3600:02}:{a//60%60:02}',14,True,Y,'mt')
+ T(lx,764,f'{mins} min',13,c=Y,anc='mt')
 # Maintain a separate interval for each real shift. Manual entries are marked.
 for i,s in enumerate(shifts):
  y=825+min(49,173/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
