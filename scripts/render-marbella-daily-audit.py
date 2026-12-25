@@ -124,13 +124,13 @@ for lane in range(2):
 for (x,a,mins),lx,lane in zip(marks,label_x,lanes):
  bottom=645+round(mins*gap_scale)
  g.line((x,645,x,bottom),fill='#f4ae53',width=6)
- label_y=733+lane*39
+ label_y=733+lane*49
  if abs(lx-x)>5 or lane:g.line((x,bottom+3,lx,label_y-4),fill='#a97842',width=1)
- T(lx,label_y,f'{a//3600:02}:{a//60%60:02}',18,True,Y,'mt')
- T(lx,label_y+22,f"{mins}'",17,c=Y,anc='mt')
+ T(lx,label_y,f'{a//3600:02}:{a//60%60:02}',18,True,W,'mt')
+ T(lx,label_y+28,f"{mins}'",17,c=W,anc='mt')
 # Maintain a separate interval for each real shift. Manual entries are marked.
 for i,s in enumerate(shifts):
- y=825+min(49,173/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
+ y=850+min(45,135/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
  T(70,y+4,s['first_name']+('*' if s.get('manual') else ''),23,True,maxw=116)
  g.rounded_rectangle((a,y,b,y+30),radius=15,fill='#237982',outline='#7adbcc')
  if b-a>=120:
