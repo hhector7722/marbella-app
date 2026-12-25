@@ -113,30 +113,31 @@ if gaps:
  T(1180,493,'min',13,c='#e0a25d',anc='rt')
  for value in (0,gap_ceiling//2,gap_ceiling):
   T(1180,660-round(value*gap_scale),f"{value}'",14,c='#e0a25d',anc='rt')
-# Two upper lanes and one lower lane keep each start/duration pair near its bar.
-lanes=[];last_x=[-1000,-1000,-1000];lane_count=[0,0,0]
+# Each gap has one compact label. Four heights leave room for crowded periods.
+labels=[f"{a//3600:02}:{a//60%60:02} · {mins}'" for _,a,mins in marks]
+label_half=[tw(label,18,True)/2 for label in labels]
+lanes=[];last_x=[-1000]*4;lane_count=[0]*4
 for x,_,mins in marks:
- preferred=1 if mins>=30 else 2 if mins<=18 else 0
- lane=min(range(3),key=lambda j:3*max(0,82-(x-last_x[j]))+(12 if j!=preferred else 0)+lane_count[j]*2)
+ preferred=2 if mins>=35 else 1 if mins>=25 else 3 if mins<=18 else 0
+ lane=min(range(4),key=lambda j:3*max(0,120-(x-last_x[j]))+(14 if j!=preferred else 0)+lane_count[j]*2)
  lanes.append(lane);last_x[lane]=x;lane_count[lane]+=1
 label_x=[float(x) for x,_,_ in marks]
-for lane in range(3):
+for lane in range(4):
  ids=[i for i,j in enumerate(lanes) if j==lane]
  for _ in range(40):
   for left,right in zip(ids,ids[1:]):
-   overlap=74-(label_x[right]-label_x[left])
+   overlap=label_half[left]+label_half[right]+10-(label_x[right]-label_x[left])
    if overlap>0:label_x[left]-=overlap/2;label_x[right]+=overlap/2
   if ids:
-   shift=max(0,220-label_x[ids[0]])-max(0,label_x[ids[-1]]-1118)
+   shift=max(0,193+label_half[ids[0]]-label_x[ids[0]])-max(0,label_x[ids[-1]]-(1145-label_half[ids[-1]]))
    for i in ids:label_x[i]+=shift
-for (x,a,mins),top,lx,lane in zip(marks,bar_tops,label_x,lanes):
- ly=(414,464,674)[lane]
- if lane==2:
+for (x,_,_),top,lx,lane,label in zip(marks,bar_tops,label_x,lanes,labels):
+ ly=(414,447,480,680)[lane]
+ if lane==3:
   if abs(lx-x)>5:g.line((x,663,lx,ly-3),fill='#a97842',width=1)
  else:
-  if top>ly+47 or abs(lx-x)>5:g.line((lx,ly+48,x,top-4),fill='#a97842',width=1)
- T(lx,ly,f'{a//3600:02}:{a//60%60:02}',18,True,W,'mt')
- T(lx,ly+28,f"{mins}'",17,c=W,anc='mt')
+  if top>ly+24 or abs(lx-x)>5:g.line((lx,ly+25,x,top-4),fill='#a97842',width=1)
+ T(lx,ly,label,18,True,W,'mt')
 # The hour row remains below the integrated chart.
 for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
  x=X(h*3600)
