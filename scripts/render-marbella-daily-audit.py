@@ -137,7 +137,9 @@ for (x,_,_),top,lx,lane,(hour,duration) in zip(marks,bar_tops,label_x,lanes,labe
   if abs(lx-x)>5:g.line((x,663,lx,ly-3),fill='#a97842',width=1)
  else:
   if top>ly+24 or abs(lx-x)>5:g.line((lx,ly+25,x,top-4),fill='#a97842',width=1)
- start=lx-(tw(hour,18,True)+tw(duration,18))/2
+ half=(tw(hour,18,True)+tw(duration,18))/2
+ g.rounded_rectangle((lx-half-6,ly-3,lx+half+6,ly+25),radius=6,fill='#132d4a')
+ start=lx-half
  T(start,ly,hour,18,True,W)
  T(start+tw(hour,18,True),ly,duration,18,c=W)
 # The hour row remains below the integrated chart.
