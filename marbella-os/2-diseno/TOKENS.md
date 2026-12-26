@@ -65,7 +65,7 @@ Es el único token con implementación centralizada real: existe como utilidad �
 
 `color.superficie` no pinta el cuerpo del widget de HomeScreen. Ese hueco es material de sistema (`--home-widget-fill` + blur del `--color-envolvente`). Claro u oscuro según la luminancia del wallpaper. PageScreen, Modal y Surface fuera del mosaico siguen blancos, salvo las excepciones locales expresas. En `/staff/propinas` las cards del historial (`staff-propinas-history-entry`) usan el relleno secundario del mosaico (`--home-widget-fill-secondary`, el mismo que sáb/dom del widget de horario); «Último reparto» permanece en papel. En Ventas y sus detalles se aplica la excepción cromática siguiente.
 
-Excepción visual local de Ventas ([ADR-0024](../4-decisiones/ADR-0024-excepciones-visuales-locales.md)): el dato de ventas se lee sobre azul marino. El widget Ventas conserva su marino original; el detalle diario usa el azul más luminoso. Último cierre, Mensual en el mosaico, Horarios y los resúmenes emplean un azul más discreto. La **columna izquierda de Ventas mensuales en escritorio** adopta exclusivamente la variante local violeta de los paneles del Fire TV (tabla siguiente), por decisión explícita de propiedad. Fuera de esa columna, los indicadores interiores conservan sus tonos semánticos originales de ventas, neto y tendencia. No sustituye `color.superficie` en el resto del producto ni cambia el color de marca.
+Excepción visual local de Ventas ([ADR-0024](../4-decisiones/ADR-0024-excepciones-visuales-locales.md)): el dato de ventas se lee sobre azul marino. El widget Ventas conserva su marino original; el detalle diario usa el azul más luminoso. Último cierre, Mensual en el mosaico, Horarios y los resúmenes emplean un azul más discreto. La **página Ventas y cierres en escritorio** diferencia mensual (azul pizarra) y diaria (azul más luminoso) mediante la variante A4 aprobada por propiedad (tabla siguiente). Los indicadores principales conservan sus tonos semánticos de ventas, neto y mano de obra. No sustituye `color.superficie` en el resto del producto ni cambia el color de marca.
 
 | Token local | Valor | Papel | Estado |
 |---|---|---|---|
@@ -81,22 +81,20 @@ Excepción visual local de Ventas ([ADR-0024](../4-decisiones/ADR-0024-excepcion
 
 El detalle semanal de horas extra de Admin y Master comparte exactamente la superficie satinada de Horarios. Sus KPI Total y Pagado reutilizan exactamente los degradados satinados de Ventas y Venta neta del mosaico; los tres KPI comparten el bisel luminoso, la sombra interior y exterior y el radio de 9 px del mosaico. Pendiente usa el degradado local naranja `#BD8539` → `#A45B20` → `#874719`, con tinta blanca. Las filas de consulta no tienen relleno.
 
-### Excepción local: mensual de Ventas en escritorio (Fire TV)
+### Excepción local: Ventas y cierres en escritorio (A4)
 
-**Alcance estricto:** `HistoryDesktopWorkspace[data-page='ventas-consolidated'] .history-desktop-summary` con viewport de al menos 1024 px. Solo el aspecto del contenedor mensual y sus subpaneles ya existentes (cifras, producto y horas); no afecta a ficha diaria, calendario, facturas, página móvil, sus dimensiones ni comportamiento. Excepción visual expresamente solicitada por propiedad, conforme a ADR-0024. Se evita `backdrop-filter` y la animación continua, como en el Fire TV.
+**Alcance estricto:** `HistoryDesktopWorkspace[data-page='ventas-consolidated'][data-presentation='page']`, desde 1024 px. Sustituye la excepción anterior del mensual violeta Fire TV por decisión explícita de propiedad. No modifica móvil, modales de detalle, calendario, facturas, datos, filtros ni la distribución de las tres columnas. Pendiente, Cobros y Diferencia son tres tarjetas independientes en cada periodo, con concepto arriba, valor debajo, y Pendiente conserva el filtro. Los vacíos mantienen su semántica original.
 
 | Token local | Valor | Papel | Estado |
 |---|---|---|---|
-| `ventas.firetv.mensual.fondo` | `linear-gradient(125deg, rgb(89 51 130 / 0.12), transparent 42%), linear-gradient(155deg, #1d1032, #10091f 57%, #160b2c)` | Base violeta casi negra para distinguir las tres zonas de contenido | adoptado (selector acotado en `globals.css`) |
-| `ventas.firetv.mensual.lavanda` | `#D8A7FF` | Línea de gráfica y borde luminoso | adoptado (`--ventas-tv-mensual-lavanda`) |
-| `ventas.firetv.mensual.texto` | `#F6E7FF` | Texto principal claro | adoptado (`--ventas-tv-mensual-texto`) |
-| `ventas.firetv.mensual.tenue` | `#D8B7ED` | Texto auxiliar lavanda | adoptado (`--ventas-tv-mensual-tenue`) |
-| `ventas.firetv.mensual.menta` | `#9FFFD7` | Foco de selector activo, sin cambiar estados de datos | adoptado (`--ventas-tv-mensual-menta`) |
-| `ventas.firetv.mensual.divisor` | `rgb(220 160 250 / 0.32)` | Separadores y bordes interiores, visibles sobre fondo oscuro | adoptado (`--ventas-tv-mensual-divisor`) |
-| `ventas.firetv.mensual.contorno` | Borde exterior de 1 px `rgb(200 178 229 / 0.20)`; sin trazos de esquina ni halo; relieve `0 9px 22px rgb(1 5 19 / 0.22)` | Mismo grosor y lenguaje de elevación que la columna diaria, sin contorno exterior luminoso | adoptado (selector acotado en `globals.css`) |
-| `ventas.firetv.mensual.zonas` | KPIs `#3B2056` → `#2B163F`; productos `#31194A` → `#241137`; horas `#34194C` → `#261138` | Superficies internas más claras que el fondo, con contraste equivalente al panel diario | adoptado (selector acotado en `globals.css`) |
-| `ventas.firetv.mensual.tarjetas` | Ventas `#492662` → `#301742`; venta neta `#40235A` → `#2D163F`; secundarios `rgb(155 98 207 / 0.22)` | Tarjetas interiores oscuras con contraste sobre la superficie de KPIs | adoptado (selector acotado en `globals.css`) |
-| `ventas.firetv.mensual.grafica` | `#D8A7FF`; barras `#985BDC` → `#E8B5FF` | Lectura de horas y ranking de productos | adoptado (selector acotado en `globals.css`) |
+| `ventas.a4.mensual.panel` | `#2C4062 → #1D2B45` | Fondo azul pizarra | adoptado |
+| `ventas.a4.mensual.zonas` | KPIs `#324565 → #263956`; productos `#2C4062 → #293C5E`; horas `#293B58 → #1C2B43` | Subpaneles mensuales | adoptado |
+| `ventas.a4.diaria.panel` | `#285489 → #173350` | Fondo azul diario | adoptado |
+| `ventas.a4.diaria.zonas` | KPIs `#315C8D → #234871`; productos `#2B5486 → #234A76`; horas `#285489 → #18385E` | Subpaneles diarios | adoptado |
+| `ventas.a4.tarjetas` | mensual `#1D2949`; diaria `#1A3562` | Indicadores secundarios y tarjetas de cierre | adoptado |
+| `ventas.a4.principales` | ventas `#1C6FA0 → #195280`; neta `#009D76 → #007E68` | Indicadores semánticos, mano de obra sin cambios | adoptado |
+| `ventas.a4.cierre` | mínimo 29 px; etiqueta 9 px; cifra 11–13 px | Densidad de la tercera fila, excepción local escritorio | adoptado |
+| `ventas.a4.contorno` | mensual `rgb(188 206 231 / 0.30)`; diaria `rgb(152 200 245 / 0.36)` | Contorno tenue de paneles | adoptado |
 
 ### Fondo contextual compartido de la carta
 
