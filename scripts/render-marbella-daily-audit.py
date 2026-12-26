@@ -73,74 +73,82 @@ for j,(h,v,s) in enumerate(D['cards']):
  subw=tw(s,18) if s else 0
  T(x+15,228,v,31,True,maxw=244-subw-(10 if s else 0))
  T(x+260,238,s,18,c=Y if j==0 else M,anc='rt')
-R(44,310,1196,1028);T(69,329,'Ventas',35,True)
+R(44,310,1196,1028);T(69,329,'Facturación por hora',35,True)
 ts=sorted((S(t),float(n)) for t,n in D['tickets'])
 shifts=[s for s in D['shifts'] if S(s['b'])>S(s['a'])]
-gaps=[(a,b) for (a,_),(b,_) in zip(ts,ts[1:]) if b-a>=300]; total=sum(b-a for a,b in gaps)
-duration=ts[-1][0]-ts[0][0] if len(ts)>1 else 0
-minutes=round(total/60)
-if duration:
- T(1168,342,f'{minutes//60}:{minutes%60:02d} sin ventas ({100*total/duration:.1f}%)'.replace('.',','),24,c=M,anc='rt')
+gaps=[(a,b) for (a,_),(b,_) in zip(ts,ts[1:]) if b-a>=600]
 bounds=[t for t,_ in ts]+[S(s[k]) for s in shifts for k in ('a','b')]
 lo=min(bounds,default=8*3600);hi=max(bounds,default=21*3600)
 if hi<=lo: hi=lo+3600
 def X(t):return round(193+952*(t-lo)/(hi-lo))
-def V(n):return round(739-235*n/ymax)
+def V(n):return round(660-180*n/ymax)
 H={}
-for t,n in ts:H[t//3600]=H.get(t//3600,0)+n
+for t,n in ts:
+ H[t//3600]=H.get(t//3600,0)+n
+gap_max=max((b-a for a,b in gaps),default=3600)/60
+gap_ceiling=max(50,math.ceil(gap_max/10)*10)
+gap_scale=145/gap_ceiling
+marks=[(X(a),a,round((b-a)/60)) for a,b in gaps]
+bar_tops=[660-round(mins*gap_scale) for _,_,mins in marks]
+# Draw the duration columns behind the sales line, at the exact start of each gap.
+for (x,_,_),top in zip(marks,bar_tops):
+ g.line((x,top,x,658),fill='#b77a35',width=8)
 if H:
  step=max(50,math.ceil(max(H.values())/200)*50)
  ymax=max(step,step*math.ceil(max(H.values())/step))*1.12
  for n in range(0,int(ymax),step):T(180,V(n),f'{n} €',19,c=M,anc='rm')
- G=[(a,b) for a,b in gaps if b-a>=600]
- # Each gap is hatched over its exact time range, and labels use the
- # largest font that fits the real density without overlapping.
- label_rows=[]
- for z in range(20,12,-1):
-  lane_count=min(4,max(2,120//(z*2+4)))
-  lanes=[-1e9]*lane_count
-  placed=[]
-  for a,b in G:
-   mid=(X(a)+X(b))//2
-   txt=f'{a//3600:02}:{a//60%60:02}'; mins=f'{round((b-a)/60)} min'
-   half=max(tw(txt,z,True),tw(mins,z-1))/2+5
-   center=max(195+half,min(1145-half,mid))
-   options=[(max(center,end+half),i) for i,end in enumerate(lanes)]
-   cx,lane=min(options,key=lambda k:(abs(k[0]-center),k[1]))
-   if cx+half>1150 or abs(cx-mid)>60:break
-   lanes[lane]=cx+half
-   placed.append((a,b,cx,lane,txt,mins))
-  if len(placed)==len(G):label_rows=placed;break
- if not label_rows and G:
-  # On extremely dense days keep every gap visible, using four staggered lanes.
-  z=13; label_rows=[(a,b,(X(a)+X(b))//2,i%4,f'{a//3600:02}:{a//60%60:02}',f'{round((b-a)/60)} min') for i,(a,b) in enumerate(G)]
- for a,b,cx,lane,txt,mins in label_rows:
-  l,r=X(a),X(b);g.rectangle((l,492,r,737),fill='#61503c')
-  for start in range(l-245,r+1,9):
-   x1=max(l,start);x2=min(r,start+245)
-   if x2>=x1:g.line((x1,737-(x1-start),x2,737-(x2-start)),fill='#bc8a45',width=2)
-  yy=370+lane*(z*2+4)
-  g.line((cx,yy+2*z+1,(l+r)//2,488),fill='#bd8c48')
- # Put text above the leader lines so dense gap labels remain readable.
- for a,b,cx,lane,txt,mins in label_rows:
-  yy=370+lane*(z*2+4)
-  half=max(tw(txt,z,True),tw(mins,z-1))/2+2
-  g.rectangle((cx-half,yy-1,cx+half,yy+2*z+1),fill='#132d4a')
-  T(cx,yy,txt,z,True,Y,'mt');T(cx,yy+z+1,mins,z-1,c=Y,anc='mt')
  pt=[(X((max(h*3600,ts[0][0])+min((h+1)*3600,ts[-1][0]))/2),V(n)) for h,n in sorted(H.items())]
  if len(pt)>1:g.line(pt,fill=C,width=4)
  for (x,y),n in zip(pt,[H[h] for h in sorted(H)]):
-  g.ellipse((x-5,y-5,x+5,y+5),fill='#173956',outline='#b8d5fa',width=2); T(x,y-27,f'{n:.0f}€',21,True,anc='mt')
-else:T(660,565,'Sin tickets registrados',28,True,M,'mm')
-g.line((193,739,1145,739),fill='#82a3c4',width=2)
+  g.ellipse((x-5,y-5,x+5,y+5),fill='#173956',outline='#b8d5fa',width=2)
+  amount=f'{n:.0f}€';half=tw(amount,21,True)/2
+  g.rounded_rectangle((x-half-6,y-32,x+half+6,y-3),radius=6,fill='#132d4a')
+  T(x,y-27,amount,21,True,anc='mt')
+else:T(660,630,'Sin tickets registrados',28,True,M,'mm')
+g.line((193,660,1145,660),fill='#82a3c4',width=2)
+if gaps:
+ T(1180,493,'min',13,c='#e0a25d',anc='rt')
+ for value in (0,gap_ceiling//2,gap_ceiling):
+  T(1180,660-round(value*gap_scale),f"{value}'",14,c='#e0a25d',anc='rt')
+# Each gap has one compact label. Four heights leave room for crowded periods.
+labels=[(f'{a//3600:02}:{a//60%60:02}',f" ({mins}')") for _,a,mins in marks]
+label_half=[(tw(hour,18,True)+tw(duration,18))/2 for hour,duration in labels]
+lanes=[];last_x=[-1000]*4;lane_count=[0]*4
+for x,_,mins in marks:
+ preferred=2 if mins>=35 else 1 if mins>=25 else 3 if mins<=18 else 0
+ lane=min(range(4),key=lambda j:3*max(0,120-(x-last_x[j]))+(14 if j!=preferred else 0)+lane_count[j]*2)
+ lanes.append(lane);last_x[lane]=x;lane_count[lane]+=1
+label_x=[float(x) for x,_,_ in marks]
+for lane in range(4):
+ ids=[i for i,j in enumerate(lanes) if j==lane]
+ for _ in range(40):
+  for left,right in zip(ids,ids[1:]):
+   overlap=label_half[left]+label_half[right]+10-(label_x[right]-label_x[left])
+   if overlap>0:label_x[left]-=overlap/2;label_x[right]+=overlap/2
+  if ids:
+   shift=max(0,193+label_half[ids[0]]-label_x[ids[0]])-max(0,label_x[ids[-1]]-(1145-label_half[ids[-1]]))
+   for i in ids:label_x[i]+=shift
+for (x,_,_),top,lx,lane in zip(marks,bar_tops,label_x,lanes):
+ ly=(414,447,480,680)[lane]
+ if lane==3:
+  if abs(lx-x)>5:g.line((x,663,lx,ly-3),fill='#a97842',width=1)
+ else:
+  if top>ly+24 or abs(lx-x)>5:g.line((lx,ly+25,x,top-4),fill='#a97842',width=1)
+for lx,lane,(hour,duration) in zip(label_x,lanes,labels):
+ ly=(414,447,480,680)[lane]
+ half=(tw(hour,18,True)+tw(duration,18))/2
+ g.rounded_rectangle((lx-half-6,ly-3,lx+half+6,ly+25),radius=6,fill='#132d4a')
+ start=lx-half
+ T(start,ly,hour,18,True,W)
+ T(start+tw(hour,18,True),ly,duration,18,c=W)
+# The hour row remains below the integrated chart.
 for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
- x=X(h*3600);g.line((x,740,x,746),fill=M);T(x,749,f'{h:02}:00',19,c=M,anc='mt')
-if ts:
- for t in (ts[0][0],ts[-1][0]):T(X(t),777,f'{t//3600:02}:{t//60%60:02}',19,c=M,anc='mt')
+ x=X(h*3600)
+ T(x,740,f'{h:02}:00',18,c=W,anc='mt')
 # Maintain a separate interval for each real shift. Manual entries are marked.
 for i,s in enumerate(shifts):
- y=817+min(49,169/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
- T(70,y+4,s['first_name']+('*' if s.get('manual') else ''),23,True,maxw=116)
+ y=790+min(50,200/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
+ T(70,y+4,s['first_name'],23,True,maxw=116)
  g.rounded_rectangle((a,y,b,y+30),radius=15,fill='#237982',outline='#7adbcc')
  if b-a>=120:
   T(a+11,y+4,s['a'][:5],20,True);T(b-11,y+4,s['b'][:5],20,True,anc='rt')

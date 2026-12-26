@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Marbella daily audit at 08:00 Europe/Madrid
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 Europe/Madrid
+Persistent=true
+AccuracySec=1min
+Unit=marbella-daily-audit.service
+
+[Install]
+WantedBy=timers.target

@@ -20,6 +20,7 @@ Procedimientos que se ejecutan sobre el sistema en funcionamiento: despliegues, 
 |---|---|
 | [Despliegue del puente con el punto de venta](./RUNBOOK-BDP-VENTAS.md) | Al actualizar el extractor o el receptor de ventas, y tras un hueco de datos |
 | [Mistral y actor técnico de recepción](./RUNBOOK-ALBARANES-MISTRAL.md) | Al preparar un entorno o investigar un bloqueo K4 automático |
+| [Auditoría diaria](./RUNBOOK-AUDITORIA-DIARIA.md) | Al ejecutar, recuperar o verificar el informe PNG diario |
 
 ## Pendientes
 

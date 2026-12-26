@@ -1,5 +1,5 @@
-<!-- Generado desde 47 documentos de marbella-os/.
-     Huella del origen: 3dce3a6095f58f8d
+<!-- Generado desde 48 documentos de marbella-os/.
+     Huella del origen: c55037aba8044cce
      NO EDITAR A MANO: se regenera con `npm run generate:corpus`, y
      `npm run validate:corpus` compara este fichero con lo que produce
      el generador. Cualquier edición manual se detecta. -->
@@ -36,6 +36,7 @@ siendo verdad y dejar constancia de la revisión en el cambio que la hace.
 | 2027-03-15 | `marbella-os/3-ingenieria/albaranes-proveedores/README.md` | 2026-09-15 | 6 meses | propiedad del producto |
 | 2027-03-17 | `marbella-os/3-ingenieria/operacion/RUNBOOK-BDP-VENTAS.md` | 2026-09-17 | 6 meses | propiedad del producto |
 | 2027-03-18 | `marbella-os/2-diseno/CONTENIDO-Y-TONO.md` | 2026-09-18 | 6 meses | propiedad del producto |
+| 2027-03-24 | `marbella-os/3-ingenieria/operacion/RUNBOOK-AUDITORIA-DIARIA.md` | 2026-12-24 | 3 meses | propiedad del producto |
 | 2027-03-27 | `marbella-os/3-ingenieria/dominio/HORAS.md` | 2026-09-27 | 6 meses | propiedad del producto |
 | 2027-04-03 | `marbella-os/1-producto/ACTORES-Y-ROLES.md` | 2026-10-03 | 6 meses | propiedad del producto |
 | 2027-04-03 | `marbella-os/3-ingenieria/operacion/README.md` | 2026-10-03 | 6 meses | propiedad del producto |

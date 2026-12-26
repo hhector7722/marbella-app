@@ -1,0 +1,16 @@
+[Unit]
+Description=Generate and archive Marbella daily audit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/marbella-audit
+ExecStart=/usr/bin/python3 /opt/marbella-audit/run-marbella-daily-audit.py
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/marbella-audit

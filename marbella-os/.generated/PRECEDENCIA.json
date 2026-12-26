@@ -1,6 +1,6 @@
 {
   "_generado": "Derivado de marbella-os/. No editar a mano: se regenera con `npm run generate:corpus`.",
-  "_huella": "066755d09d889c42",
+  "_huella": "7232c1f2f87a15ad",
   "_citable": "normativo === true && estado === \"vigente\"",
   "documentos": [
     {
@@ -699,6 +699,18 @@
         "ADR-0023",
         "SEGURIDAD"
       ]
+    },
+    {
+      "ruta": "marbella-os/3-ingenieria/operacion/RUNBOOK-AUDITORIA-DIARIA.md",
+      "documento": "RUNBOOK-AUDITORIA-DIARIA",
+      "clase": "vivo",
+      "estado": "vigente",
+      "capa": "ingenieria",
+      "normativo": true,
+      "citable": true,
+      "precedencia": 20,
+      "vence": "2027-03-24",
+      "depende_de": []
     },
     {
       "ruta": "marbella-os/3-ingenieria/operacion/RUNBOOK-BDP-VENTAS.md",
