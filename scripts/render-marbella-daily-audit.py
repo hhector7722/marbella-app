@@ -131,12 +131,14 @@ for lane in range(4):
   if ids:
    shift=max(0,193+label_half[ids[0]]-label_x[ids[0]])-max(0,label_x[ids[-1]]-(1145-label_half[ids[-1]]))
    for i in ids:label_x[i]+=shift
-for (x,_,_),top,lx,lane,(hour,duration) in zip(marks,bar_tops,label_x,lanes,labels):
+for (x,_,_),top,lx,lane in zip(marks,bar_tops,label_x,lanes):
  ly=(414,447,480,680)[lane]
  if lane==3:
   if abs(lx-x)>5:g.line((x,663,lx,ly-3),fill='#a97842',width=1)
  else:
   if top>ly+24 or abs(lx-x)>5:g.line((lx,ly+25,x,top-4),fill='#a97842',width=1)
+for lx,lane,(hour,duration) in zip(label_x,lanes,labels):
+ ly=(414,447,480,680)[lane]
  half=(tw(hour,18,True)+tw(duration,18))/2
  g.rounded_rectangle((lx-half-6,ly-3,lx+half+6,ly+25),radius=6,fill='#132d4a')
  start=lx-half
