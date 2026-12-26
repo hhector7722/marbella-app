@@ -74,12 +74,9 @@ for j,(h,v,s) in enumerate(D['cards']):
  T(x+15,228,v,31,True,maxw=244-subw-(10 if s else 0))
  T(x+260,238,s,18,c=Y if j==0 else M,anc='rt')
 R(44,310,1196,1028);T(69,329,'Facturación por hora',35,True)
-T(70,381,'Azul: total de la hora, no venta instantánea · Naranja: minutos entre tickets',19,c=M,maxw=1060)
 ts=sorted((S(t),float(n)) for t,n in D['tickets'])
 shifts=[s for s in D['shifts'] if S(s['b'])>S(s['a'])]
-gaps=[(a,b) for (a,_),(b,_) in zip(ts,ts[1:]) if b-a>=600]; total=sum(b-a for a,b in gaps)
-minutes=round(total/60)
-T(1168,342,f'{len(gaps)} huecos sin tickets ≥10 min · {minutes//60} h {minutes%60:02d} min',20,c=M,anc='rt')
+gaps=[(a,b) for (a,_),(b,_) in zip(ts,ts[1:]) if b-a>=600]
 bounds=[t for t,_ in ts]+[S(s[k]) for s in shifts for k in ('a','b')]
 lo=min(bounds,default=8*3600);hi=max(bounds,default=21*3600)
 if hi<=lo: hi=lo+3600
