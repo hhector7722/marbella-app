@@ -1888,13 +1888,13 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         <div data-component="HistoryMobileWorkspace" data-page="ventas-consolidated" data-presentation={embeddedMode ? 'modal' : 'page'}
             className={cn("mx-auto flex w-full max-w-[640px] min-w-0 flex-col gap-3 px-2 pb-8 pt-2 text-white lg:hidden", previewMode && "!flex !max-w-none !px-2 !pb-3")}>
             {!previewMode && <header className="flex min-w-0 items-center justify-between gap-2 px-1">
-                <h1 className="min-w-0 text-base font-extrabold sm:text-lg">Ventas y cierres</h1>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <h1 className="min-w-0 whitespace-nowrap text-base font-extrabold sm:text-lg">Ventas y cierres</h1>
+                <div className="flex shrink-0 items-center gap-1 min-[440px]:gap-1.5">
                     <div className="relative">
                         <button type="button" aria-label="Informes TPV" aria-expanded={reportMenuOpen}
                             onClick={() => setReportMenuOpen(value => !value)}
                             className="inline-flex items-center gap-1 rounded-md border border-white/20 px-2 py-2 text-[10px] font-semibold">
-                            <FileText size={15}/> Informes TPV <ChevronDown size={12}/>
+                            <FileText size={15}/> <span className="hidden min-[440px]:inline">Informes TPV</span> <ChevronDown size={12}/>
                         </button>
                         {reportMenuOpen && (
                             <div className="absolute right-0 top-full z-[40] mt-1 min-w-[175px] space-y-1 rounded-lg border border-white/25 bg-[#192b52] p-1 shadow-xl">
