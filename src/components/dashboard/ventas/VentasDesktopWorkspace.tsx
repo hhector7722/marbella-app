@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, parseISO, startOfMonth, startOfWeek, subMonths, subWeeks } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Filter, FileText, CreditCard, Pencil, Plus, Minus, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Filter, FileText, CreditCard, Pencil, Plus, Minus, X, ChartNoAxesColumnIncreasing } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { requestBdpSalesRpc } from '@/lib/staff/bdp-sales-client';
 import { formatTicketTimeMadrid } from '@/utils/date-utils';
@@ -25,6 +25,7 @@ import { PinchZoomViewport } from '@/components/ui/PinchZoomViewport';
 import { getCashClosingPhotoUrlsAction } from '@/app/actions/cash-closing-photos';
 import { getProductMarginRanking } from '@/app/dashboard/insights/actions';
 import { ProductRankingThumbnail } from './ProductRankingThumbnail';
+import ProductSalesModal from './ProductSalesModal';
 import { SalesLaborKpi, useSalesLaborRatio } from '@/components/dashboards/SalesLaborKpi';
 import RadarSala from '@/components/dashboards/RadarSala';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -994,13 +995,18 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
     const supabase = useMemo(() => createClient(), []);
     const salesRpc = useMemo(() => embeddedBdpSales ? requestBdpSalesRpc as unknown as typeof supabase.rpc : supabase.rpc.bind(supabase), [supabase, embeddedBdpSales]);
     const [canEditClosings, setCanEditClosings] = useState(false);
+    const [canConsultProductStats, setCanConsultProductStats] = useState(false);
+    const [productStatsOpen, setProductStatsOpen] = useState(false);
     useEffect(() => {
         let alive = true;
         void (async () => {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
             const { data } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
-            if (alive) setCanEditClosings(data?.role === 'manager');
+            if (alive) {
+                setCanEditClosings(data?.role === 'manager');
+                setCanConsultProductStats(data?.role === 'manager' || data?.role === 'admin');
+            }
         })();
         return () => { alive = false; };
     }, [supabase]);
@@ -1882,7 +1888,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
         <div data-component="HistoryMobileWorkspace" data-page="ventas-consolidated" data-presentation={embeddedMode ? 'modal' : 'page'}
             className={cn("mx-auto flex w-full max-w-[640px] min-w-0 flex-col gap-3 px-2 pb-8 pt-2 text-white lg:hidden", previewMode && "!flex !max-w-none !px-2 !pb-3")}>
             {!previewMode && <header className="flex min-w-0 items-center justify-between gap-2 px-1">
-                <h1 className="text-lg font-extrabold">Ventas y cierres</h1>
+                <h1 className="min-w-0 text-base font-extrabold sm:text-lg">Ventas y cierres</h1>
                 <div className="flex shrink-0 items-center gap-1.5">
                     <div className="relative">
                         <button type="button" aria-label="Informes TPV" aria-expanded={reportMenuOpen}
@@ -1909,6 +1915,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                         className="rounded-md border border-white/20 p-2"><Filter size={17}/></button>
                     {activeFilter && <button type="button" aria-label="Quitar filtro" onClick={clearAllFilters}
                         className="rounded-md border border-white/20 p-2"><X size={17}/></button>}
+                    {canConsultProductStats && <button type="button" title="Estadísticas de productos" aria-label="Estadísticas de productos" onClick={() => setProductStatsOpen(true)} className="rounded-md p-2 text-white/85 hover:bg-white/10"><ChartNoAxesColumnIncreasing size={18}/></button>}
                 </div>
             </header>}
             {embeddedSalesOnly ? (
@@ -2291,11 +2298,12 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                     </section>
                 </div>
                 <div data-element="calendar-column" className="flex min-h-0 min-w-0 flex-col">
-                    <nav data-element="calendar-navigation" className="relative flex shrink-0 items-center justify-center gap-0.5 text-white" aria-label="Cambiar mes de ventas">
-                        <button type="button" onClick={() => navigateMonth(-1)} aria-label="Mes anterior" className="rounded p-1.5 hover:bg-white/10"><ChevronLeft size={19}/></button>
-                        <strong className="whitespace-nowrap text-center text-sm font-semibold capitalize">{calendarMonthLabel}</strong>
-                        <button type="button" onClick={() => navigateMonth(1)} aria-label="Mes siguiente" className="rounded p-1.5 hover:bg-white/10"><ChevronRight size={19}/></button>
-                        <div className="absolute right-0 top-0 inline-flex pr-2 pt-1">
+                    <nav data-element="calendar-navigation" className="relative flex shrink-0 items-center justify-between gap-1 text-white" aria-label="Cambiar mes de ventas">
+                        <div className="flex min-w-0 flex-1 items-center justify-center gap-0.5"><button type="button" onClick={() => navigateMonth(-1)} aria-label="Mes anterior" className="rounded p-1.5 hover:bg-white/10"><ChevronLeft size={19}/></button>
+                        <strong className="min-w-0 truncate text-center text-xs font-semibold capitalize xl:text-sm" title={calendarMonthLabel}>{calendarMonthLabel}</strong>
+                        <button type="button" onClick={() => navigateMonth(1)} aria-label="Mes siguiente" className="rounded p-1.5 hover:bg-white/10"><ChevronRight size={19}/></button></div>
+                        <div className="relative inline-flex shrink-0 items-center gap-1 pr-1">
+                            {canConsultProductStats && <button type="button" onClick={() => setProductStatsOpen(true)} className="rounded border border-white/30 px-2 py-1 text-[11px] hover:bg-white/10" aria-label="Estadísticas de productos">Producto</button>}
                             <button type="button" onClick={() => setFilterOpen(true)}
                                 className="inline-flex items-center gap-1 rounded border border-white/30 px-2 py-1 text-[11px] hover:bg-white/10"
                                 aria-label="Filtrar por fecha">
@@ -2513,6 +2521,7 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                 ))}
             </div>
         </Modal>
+        {productStatsOpen && canConsultProductStats && <ProductSalesModal onClose={() => setProductStatsOpen(false)} initial={{ start: period.start === period.end ? format(startOfMonth(parseISO(period.start)), 'yyyy-MM-dd') : period.start, end: period.end > currentSalesDate ? currentSalesDate : period.end }} latestDate={currentSalesDate} thumbnails={productThumbnails}/>}
         <VentasClosingEditor closingId={editingClosingId} onClose={() => setEditingClosingId(null)}
             onSaved={() => setClosingRefresh(value => value + 1)}/>
         <TimeFilterModal

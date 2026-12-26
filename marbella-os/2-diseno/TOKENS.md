@@ -96,6 +96,10 @@ El detalle semanal de horas extra de Admin y Master comparte exactamente la supe
 | `ventas.a4.cierre` | escritorio mínimo 29 px; etiqueta 9 px; cifra 11–13 px; smartphone mínimo 46 px, etiqueta 10 px, cifra 12 px | Densidad de la tercera fila, tres tarjetas alineadas | adoptado |
 | `ventas.a4.contorno` | mensual `rgb(188 206 231 / 0.30)`; diaria `rgb(152 200 245 / 0.36)` | Contorno tenue de paneles | adoptado |
 
+### Consulta de estadísticas por producto
+
+En la página Ventas y cierres, acceso discreto «Producto» junto a Filtro del calendario en escritorio, e icono de estadísticas sin texto en la cabecera de smartphone, solo para Manager/Admin. Ambos abren la misma consulta en Modal de trabajo oscuro, con superficies del envolvente y miniaturas de productos existentes; no se añade otra ruta ni cambia la retícula A4.
+
 ### Fondo contextual compartido de la carta
 
 La carta pública (/carta) y la carta del personal (/staff/carta) usan el mismo
