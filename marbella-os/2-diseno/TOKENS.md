@@ -83,7 +83,7 @@ El detalle semanal de horas extra de Admin y Master comparte exactamente la supe
 
 ### Excepción local: Ventas y cierres en escritorio (A4)
 
-**Alcance estricto:** `HistoryDesktopWorkspace[data-page='ventas-consolidated'][data-presentation='page']`, desde 1024 px. Sustituye la excepción anterior del mensual violeta Fire TV por decisión explícita de propiedad. No modifica móvil, modales de detalle, calendario, facturas, datos, filtros ni la distribución de las tres columnas. Pendiente, Cobros y Diferencia son tres tarjetas independientes en cada periodo, con concepto arriba, valor debajo, y Pendiente conserva el filtro. Los vacíos mantienen su semántica original.
+**Alcance estricto:** `HistoryDesktopWorkspace[data-page='ventas-consolidated'][data-presentation='page']`, desde 1024 px. Sustituye la excepción anterior del mensual violeta Fire TV por decisión explícita de propiedad. El color A4 no modifica móvil, modales de detalle, calendario, facturas, datos, filtros ni la distribución de las tres columnas. Pendiente, Cobros y Diferencia son tres tarjetas independientes en cada periodo tanto en escritorio como en smartphone y los detalles de Ventas que reutilizan el workspace, con concepto arriba, valor debajo, y Pendiente conserva el filtro del periodo activo. Los vacíos mantienen su semántica original.
 
 | Token local | Valor | Papel | Estado |
 |---|---|---|---|
@@ -93,7 +93,7 @@ El detalle semanal de horas extra de Admin y Master comparte exactamente la supe
 | `ventas.a4.diaria.zonas` | KPIs `#315C8D → #234871`; productos `#2B5486 → #234A76`; horas `#285489 → #18385E` | Subpaneles diarios | adoptado |
 | `ventas.a4.tarjetas` | mensual `#1D2949`; diaria `#1A3562` | Indicadores secundarios y tarjetas de cierre | adoptado |
 | `ventas.a4.principales` | ventas `#1C6FA0 → #195280`; neta `#009D76 → #007E68` | Indicadores semánticos, mano de obra sin cambios | adoptado |
-| `ventas.a4.cierre` | mínimo 29 px; etiqueta 9 px; cifra 11–13 px | Densidad de la tercera fila, excepción local escritorio | adoptado |
+| `ventas.a4.cierre` | escritorio mínimo 29 px; etiqueta 9 px; cifra 11–13 px; smartphone mínimo 46 px, etiqueta 10 px, cifra 12 px | Densidad de la tercera fila, tres tarjetas alineadas | adoptado |
 | `ventas.a4.contorno` | mensual `rgb(188 206 231 / 0.30)`; diaria `rgb(152 200 245 / 0.36)` | Contorno tenue de paneles | adoptado |
 
 ### Fondo contextual compartido de la carta

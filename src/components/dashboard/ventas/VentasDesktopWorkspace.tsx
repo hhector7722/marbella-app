@@ -2014,33 +2014,28 @@ export default function VentasDesktopWorkspace({ embeddedMode, embeddedDate, emb
                                 className={tone}>{body}</button>
                         ) : <div key={item.label} className={tone}>{body}</div>;
                     })}
-                    <div data-element="financial-settlement-card"
-                        className="col-span-3 grid h-fit min-w-0 grid-cols-subgrid items-center rounded-lg border border-white/20 bg-transparent py-0.5">
-                        {mobileFinancialItems.slice(3).map(item => {
-                            const pending = item.payment === 'pending';
-                            const selected = pending && mobileActiveSelection?.kind === 'payment' &&
-                                mobileActiveSelection.payment === 'pending';
-                            const content = <>
-                                <span className="shrink-0 whitespace-nowrap text-[clamp(9px,2.3vw,11px)] font-medium leading-tight text-white/75">
-                                    {item.label}
-                                </span>
-                                <strong className="ml-auto min-w-0 whitespace-nowrap text-right text-[clamp(9px,2.65vw,13px)] font-bold leading-tight tabular-nums text-white">
-                                    {mobileKpisLoading ? <LoadingSpinner size="sm" className="text-white/85"/> : item.value || ' '}
-                                </strong>
-                            </>;
-                            const cellClass = 'flex w-full min-w-0 items-baseline justify-between gap-1 px-1.5 py-0.5 text-left';
-                            return pending ? (
-                                <button key={item.label} type="button" data-crossfilter-trigger
-                                    aria-pressed={selected}
-                                    onClick={() => onChooseCross({ kind: 'payment', payment: 'pending', scope: 'period' })}
-                                    className={cn(cellClass, 'rounded-md', selected && 'ring-1 ring-inset ring-white/75')}>
-                                    {content}
-                                </button>
-                            ) : (
-                                <div key={item.label} className={cellClass}>{content}</div>
-                            );
-                        })}
-                    </div>
+                    {mobileFinancialItems.slice(3).map(item => {
+                        const pending = item.payment === 'pending';
+                        const selected = pending && mobileActiveSelection?.kind === 'payment' &&
+                            mobileActiveSelection.payment === 'pending';
+                        const content = <>
+                            <span className="text-[10px] font-medium leading-tight text-white/75">{item.label}</span>
+                            <strong className="mt-0.5 min-h-[16px] min-w-0 text-[12px] font-semibold leading-tight tabular-nums text-white [overflow-wrap:anywhere]">
+                                {mobileKpisLoading ? <LoadingSpinner size="sm" className="text-white/85"/> : item.value || ' '}
+                            </strong>
+                        </>;
+                        const cellClass = 'ventas-settlement-kpi flex min-h-[46px] w-full min-w-0 flex-col items-start justify-center rounded-md border px-1.5 py-1 text-left';
+                        return pending ? (
+                            <button key={item.label} type="button" data-element="financial-settlement-item" data-crossfilter-trigger
+                                aria-pressed={selected}
+                                onClick={() => onChooseCross({ kind: 'payment', payment: 'pending', scope: mobileScope })}
+                                className={cn(cellClass, selected && 'ring-1 ring-inset ring-white/75')}>
+                                {content}
+                            </button>
+                        ) : (
+                            <div key={item.label} data-element="financial-settlement-item" className={cellClass}>{content}</div>
+                        );
+                    })}
                 </div>
                 }
             </section>
