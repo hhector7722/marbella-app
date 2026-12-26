@@ -826,7 +826,7 @@ function FinancialKpiHeader({ sales, net, items, scope, selection, onSelect, cas
                 ))}
                 {labor}
             </div>
-            <div data-element="financial-kpi-grid" className="grid w-full min-w-0 grid-cols-3 grid-rows-[minmax(42px,auto)_minmax(26px,auto)] gap-x-2 gap-y-1">
+            <div data-element="financial-kpi-grid" className="grid w-full min-w-0 grid-cols-3 grid-rows-[minmax(42px,auto)_minmax(29px,auto)] gap-x-2 gap-y-1">
                 {items.slice(0, 3).map((item) => {
                     const actionable = Boolean(item.payment && item.payment !== 'collections');
                     const selected = actionable && selection?.scope === scope && selection.kind === 'payment' && selection.payment === item.payment;
@@ -871,33 +871,28 @@ function FinancialKpiHeader({ sales, net, items, scope, selection, onSelect, cas
                             tabIndex={hasHover ? 0 : undefined} {...hoverEvents}>{content}</div>
                     );
                 })}
-                <div data-element="financial-settlement-card"
-                    className="col-span-3 grid min-w-0 grid-cols-subgrid items-center rounded-lg border border-white/20 bg-transparent py-0.5">
-                    {items.slice(3).map((item) => {
-                        const pending = item.payment === 'pending';
-                        const selected = pending && selection?.scope === scope &&
-                            selection.kind === 'payment' && selection.payment === 'pending';
-                        const content = <>
-                            <span className="shrink-0 whitespace-nowrap text-[clamp(9px,0.82vw,12px)] font-medium leading-tight text-white/75">
-                                {item.label}
-                            </span>
-                            <strong className="ml-auto min-w-0 whitespace-nowrap text-right text-[clamp(9px,0.82vw,12px)] font-bold leading-tight tabular-nums text-white">
-                                {loading ? <LoadingSpinner size="sm" className="text-white/85"/> : item.value || ' '}
-                            </strong>
-                        </>;
-                        const cellClass = 'flex w-full min-w-0 items-baseline justify-between gap-1 px-2 py-0.5 text-left';
-                        return pending ? (
-                            <button key={item.label} type="button" data-crossfilter-trigger
-                                aria-pressed={selected}
-                                onClick={() => onSelect({ kind: 'payment', payment: 'pending', scope })}
-                                className={cn(cellClass, 'rounded-md', selected && 'ring-1 ring-inset ring-white/75')}>
-                                {content}
-                            </button>
-                        ) : (
-                            <div key={item.label} className={cellClass}>{content}</div>
-                        );
-                    })}
-                </div>
+                {items.slice(3).map((item) => {
+                    const pending = item.payment === 'pending';
+                    const selected = pending && selection?.scope === scope &&
+                        selection.kind === 'payment' && selection.payment === 'pending';
+                    const content = <>
+                        <span className="text-[9px] font-medium leading-tight text-white/75">{item.label}</span>
+                        <strong className="min-w-0 text-[clamp(11px,0.9vw,13px)] font-bold leading-tight tabular-nums text-white [overflow-wrap:anywhere]">
+                            {loading ? <LoadingSpinner size="sm" className="text-white/85"/> : item.value || ' '}
+                        </strong>
+                    </>;
+                    const cellClass = 'ventas-settlement-kpi flex min-h-[29px] w-full min-w-0 flex-col items-start justify-center rounded-md border px-2 py-0.5 text-left';
+                    return pending ? (
+                        <button key={item.label} type="button" data-element="financial-settlement-item" data-crossfilter-trigger
+                            aria-pressed={selected}
+                            onClick={() => onSelect({ kind: 'payment', payment: 'pending', scope })}
+                            className={cn(cellClass, 'cursor-pointer transition-colors hover:brightness-125', selected && 'ring-1 ring-inset ring-white/75')}>
+                            {content}
+                        </button>
+                    ) : (
+                        <div key={item.label} data-element="financial-settlement-item" className={cellClass}>{content}</div>
+                    );
+                })}
             </div>
             {hover && showHelp && typeof document !== 'undefined' && createPortal(
                 <div data-element="ventas-desktop-kpi-tooltip" role="tooltip"

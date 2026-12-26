@@ -14138,136 +14138,76 @@ body:has(.carta-shared-scene) [data-instance="menu-accordion-section"].carta-cat
   }
 }
 
-/* Ventas mensuales · escritorio · material Fire TV corregido.
-   Fondo violeta profundo y separación visible entre las superficies internas.
-   Contorno exterior fino y discreto, con la elevación de la ficha central.
-   Excepción cromática local: sin cambios de geometría, datos o interacción.
-   Contrato: marbella-os/2-diseno/TOKENS.md (ventas.firetv.mensual.*). */
+/* Ventas y cierres · A4, solo página de escritorio.
+   Pizarra mensual y azul diario; mismos tracks, indicadores, calendario y tickets.
+   Tokens locales: marbella-os/2-diseno/TOKENS.md (ventas.a4.*). */
 @media (min-width: 1024px) {
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
     .history-desktop-summary {
-    --ventas-tv-mensual-lavanda: #d8a7ff;
-    --ventas-tv-mensual-texto: #f6e7ff;
-    --ventas-tv-mensual-tenue: #d8b7ed;
-    --ventas-tv-mensual-menta: #9fffd7;
-    --ventas-tv-mensual-divisor: rgb(220 160 250 / 0.32);
-    position: relative;
-    isolation: isolate;
-    color: var(--ventas-tv-mensual-texto);
-    background:
-      linear-gradient(125deg, rgb(89 51 130 / 0.12), transparent 42%),
-      linear-gradient(155deg, #1d1032 0%, #10091f 57%, #160b2c 100%);
-    border-color: rgb(200 178 229 / 0.20);
-    outline: none;
-    box-shadow:
-      inset 0 1px 0 rgb(249 229 255 / 0.10),
-      0 9px 22px rgb(1 5 19 / 0.22);
+    --ventas-a4-panel: linear-gradient(145deg, #2c4062, #1d2b45);
+    --ventas-a4-financial: linear-gradient(145deg, #324565, #263956);
+    --ventas-a4-products: linear-gradient(145deg, #2c4062, #293c5e);
+    --ventas-a4-hours: linear-gradient(145deg, #293b58, #1c2b43);
+    --ventas-a4-mini: #1d2949;
+    --ventas-a4-edge: rgb(188 206 231 / 0.30);
   }
-
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='sales-desktop-header'] {
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    .history-desktop-day {
+    --ventas-a4-panel: linear-gradient(145deg, #285489, #173350);
+    --ventas-a4-financial: linear-gradient(145deg, #315c8d, #234871);
+    --ventas-a4-products: linear-gradient(145deg, #2b5486, #234a76);
+    --ventas-a4-hours: linear-gradient(145deg, #285489, #18385e);
+    --ventas-a4-mini: #1a3562;
+    --ventas-a4-edge: rgb(152 200 245 / 0.36);
+  }
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day) {
+    background: var(--ventas-a4-panel);
+    border-color: var(--ventas-a4-edge);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.10), 0 6px 16px rgb(1 5 19 / 0.16);
+  }
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day) [data-element='sales-desktop-header'] {
     background: transparent;
-    border-bottom-color: var(--ventas-tv-mensual-divisor);
   }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='sales-desktop-header-left'] {
-    color: #fff2ff;
-    text-shadow: 0 0 9px rgb(217 153 255 / 0.30);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='sales-desktop-header-center'] button:hover {
-    background: rgb(185 105 241 / 0.19);
-  }
-
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary :is([data-element='month-financials'],
-      [data-element='products-section'], [data-element='hours-section']) {
-    outline-color: rgb(207 154 250 / 0.34);
-    box-shadow:
-      inset 0 1px 0 rgb(241 207 255 / 0.12),
-      0 5px 14px rgb(5 2 18 / 0.23);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='month-financials'] {
-    background: linear-gradient(145deg, #3b2056 0%, #2b163f 100%);
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day)
+    :is([data-element='month-financials'], [data-element='day-financials'], [data-element='products-section'], [data-element='hours-section']) {
+    outline-color: var(--ventas-a4-edge);
     border-bottom-color: transparent;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.10), 0 5px 14px rgb(5 12 30 / 0.14);
   }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='products-section'] {
-    background: linear-gradient(145deg, #31194a 0%, #241137 100%);
-    border-bottom-color: transparent;
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day) :is([data-element='month-financials'], [data-element='day-financials']) {
+    background: var(--ventas-a4-financial);
   }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='hours-section'] {
-    background: linear-gradient(145deg, #34194c 0%, #261138 100%);
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day) [data-element='products-section'] {
+    background: var(--ventas-a4-products);
   }
-
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary .ventas-kpi-primary[data-kpi-tone] {
-    background: linear-gradient(145deg, #492662 0%, #301742 100%);
-    border-color: rgb(224 170 255 / 0.29);
-    box-shadow: inset 0 1px 0 rgb(255 224 255 / 0.11);
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day) [data-element='hours-section'] {
+    background: var(--ventas-a4-hours);
   }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary .ventas-kpi-primary[data-kpi-tone='net'] {
-    background: linear-gradient(145deg, #40235a 0%, #2d163f 100%);
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day) .ventas-kpi-primary[data-kpi-tone='sales'] {
+    background: linear-gradient(180deg, #1c6fa0, #195280);
+    border-color: rgb(118 190 234 / 0.42);
   }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='financial-kpi-grid'] > :nth-child(-n+3) {
-    background: rgb(155 98 207 / 0.22);
-    border-color: rgb(223 169 251 / 0.28);
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day) .ventas-kpi-primary[data-kpi-tone='net'] {
+    background: linear-gradient(180deg, #009d76, #007e68);
+    border-color: rgb(111 224 181 / 0.36);
   }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='financial-settlement-card'] {
-    background: rgb(128 65 178 / 0.20);
-    border-color: var(--ventas-tv-mensual-divisor);
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day)
+    [data-element='financial-kpi-grid'] > :is(:nth-child(-n+3), [data-element='financial-settlement-item']) {
+    background: var(--ventas-a4-mini);
+    border-color: rgb(182 207 240 / 0.13);
   }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [aria-pressed='true']:is(button, [data-crossfilter-trigger]) {
-    border-color: var(--ventas-tv-mensual-menta);
-    outline: 1px solid var(--ventas-tv-mensual-menta);
-    outline-offset: -1px;
-    box-shadow: 0 0 11px rgb(139 255 222 / 0.37);
-    background-color: rgb(166 95 209 / 0.34);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='products-section'] button {
-    border-bottom-color: var(--ventas-tv-mensual-divisor);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='products-section'] button:hover {
-    background-color: rgb(169 99 228 / 0.14);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='products-section'] [role='img'] > div {
-    background: linear-gradient(90deg, #985bdc, #e8b5ff);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='hours-plot'] svg {
-    color: var(--ventas-tv-mensual-lavanda);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='hours-plot'] > span[aria-hidden='true'] {
-    background: var(--ventas-tv-mensual-lavanda);
-    box-shadow: 0 0 9px rgb(211 148 255 / 0.58);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='hours-details'] {
-    background: rgb(132 70 185 / 0.19);
-    border-color: var(--ventas-tv-mensual-divisor);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='hours-details'] tr {
-    border-bottom-color: var(--ventas-tv-mensual-divisor);
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='hours-details'] td.text-teal-200 {
-    color: #ecc8ff;
-  }
-  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated']
-    .history-desktop-summary [data-element='hours-details'] tr[class*='bg-sky-300'] {
-    background: rgb(159 88 205 / 0.28);
-    color: #fff0ff;
+  [data-component='HistoryDesktopWorkspace'][data-page='ventas-consolidated'][data-presentation='page']
+    :is(.history-desktop-summary, .history-desktop-day) [data-element='financial-kpi-grid'] > [aria-pressed='true'] {
+    border-color: rgb(255 255 255 / 0.75);
   }
 }
 
