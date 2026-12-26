@@ -149,11 +149,9 @@ for h in range(math.ceil(lo/3600),math.floor(hi/3600)+1):
  x=X(h*3600)
  T(x,740,f'{h:02}:00',18,c=W,anc='mt')
 # Maintain a separate interval for each real shift. Manual entries are marked.
-T(70,761,'Fichajes',17,True,M)
-if any(s.get('manual') for s in shifts):T(1160,761,'* manual',15,c=M,anc='rt')
 for i,s in enumerate(shifts):
  y=790+min(50,200/max(1,len(shifts)-1))*i; a,b=X(S(s['a'])),X(S(s['b']))
- T(70,y+4,s['first_name']+('*' if s.get('manual') else ''),23,True,maxw=116)
+ T(70,y+4,s['first_name'],23,True,maxw=116)
  g.rounded_rectangle((a,y,b,y+30),radius=15,fill='#237982',outline='#7adbcc')
  if b-a>=120:
   T(a+11,y+4,s['a'][:5],20,True);T(b-11,y+4,s['b'][:5],20,True,anc='rt')
