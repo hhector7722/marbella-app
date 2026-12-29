@@ -4,6 +4,7 @@ import './order-summary-sales.css';
 import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { TABLE_COMPONENT_ID } from '@/lib/design-system';
 import type { WhatsappSupplierReview } from '@/lib/orders/whatsapp-supplier-client';
@@ -36,7 +37,8 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
     const reviewKey = (lines: {name:string;unit:string;quantity:number}[]) =>
         JSON.stringify(lines.map(row => JSON.stringify([row.name,row.unit,row.quantity])).sort());
     const reviewChanged = !!confirmation && reviewKey(confirmation.items) !== reviewKey(items);
-    const reviewOpen = isOpen && !!confirmation && canSend && !sending;
+    const preparing = isOpen && activeAction === 'send' && !sending;
+    const reviewOpen = isOpen && !!confirmation && canSend && !sending && !activeAction;
     const locked = !!activeAction || !!sending || reviewOpen;
     return (
         <>
@@ -62,7 +64,7 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                         instance={`order-summary-${id}`}
                         layout="hug"
                         disabled={locked || items.length === 0 || (id === 'send' && !canSend)}
-                        loading={activeAction === id}
+                        loading={activeAction === id && id !== 'send'}
                         onClick={() => onAction(id)}
                     >
                         {label}
@@ -100,11 +102,34 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                     {message && <p className="mt-3 text-sm text-ds-texto-invertido" role="status">{message}</p>}
                 </div>
             </Modal>
+            <Modal
+                open={preparing}
+                onClose={() => {}}
+                title="Preparando pedido"
+                variant="compact"
+                layer="system"
+                scheme="dark"
+                instance="order-summary-preparing"
+                containerClassName="order-sending-modal"
+                hideHeader
+                hideCloseButton
+                closeOnBackdrop={false}
+                fullBleedBody
+            >
+                <div className="flex min-h-36 w-full flex-col items-center justify-center gap-5 px-8 py-6 text-white" role="status" aria-live="polite">
+                    <LoadingSpinner size="xl" className="text-white" />
+                    <p className="text-center text-lg font-semibold">Preparando pedido…</p>
+                </div>
+            </Modal>
             <ConfirmModal
                 open={reviewOpen}
                 onClose={onCancelSend}
                 title="Confirmar envío"
-                confirmLabel="Confirmar envío"
+                confirmLabel="Sí"
+                cancelLabel="No"
+                hideHeader
+                hideCloseButton
+                buttonsStretch
                 confirmVariant="primary"
                 instance="order-summary-send-confirmation"
                 confirming={!!activeAction || !!sending}
@@ -113,7 +138,7 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
             >
                 {confirmation && (
                     <div className="space-y-3 text-sm text-ds-texto-invertido">
-                        <p>Se enviarán estas cantidades a {confirmation.supplier} por WhatsApp (número terminado en {confirmation.lastDigits}).</p>
+                        <p className="py-2 text-center text-base font-semibold">¿Deseas confirmar el envío?</p>
                         {reviewChanged && (
                             <>
                                 <p className="font-semibold">La revisión del servidor difiere del resumen. Comprueba las cantidades que se enviarán:</p>
