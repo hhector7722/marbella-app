@@ -41,7 +41,7 @@ interface DraftItem {
 import { OrderSummaryModal, type OrderSummaryAction } from '@/components/orders/OrderSummaryModal';
 import { createOrderOutput, type OrderOutput, type OrderOutputLine } from '@/lib/orders/create-order-output';
 import { isWhatsappSupplierReview, whatsappSupplierSend, whatsappSupplierStatus, type WhatsappSupplierReview } from '@/lib/orders/whatsapp-supplier-client';
-import { OrderSendingProgress, finishOrderProgress } from '@/components/orders/OrderSendingProgress';
+import { OrderSendingProgress, type OrderDispatchOutcome } from '@/components/orders/OrderSendingProgress';
 
 export default function NewOrderPage() {
     const supabase = createClient();
@@ -62,7 +62,7 @@ export default function NewOrderPage() {
     const [summaryMessage, setSummaryMessage] = useState<string | null>(null);
     const [confirmation, setConfirmation] = useState<{ orderId: string; review: WhatsappSupplierReview } | null>(null);
     const [sending, setSending] = useState(false);
-    const [sendComplete, setSendComplete] = useState(false);
+    const [dispatchOutcome, setDispatchOutcome] = useState<OrderDispatchOutcome | null>(null);
     const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
     const [lastDispatchThisWeek, setLastDispatchThisWeek] = useState<DispatchedWeekRow & { supplierId: string | null }>({ ...EMPTY_DISPATCHED_WEEK_ROW, supplierId: null });
     const outputRef = useRef<OrderOutput | null>(null);
@@ -227,23 +227,19 @@ export default function NewOrderPage() {
     };
 
     function showSendStatus(status:string) {
-        if (status === 'sent') {
-            setSummaryMessage(null);
-            setSendComplete(true);
-            return;
-        }
-        setSendComplete(false);
-        const messages: Record<string,string> = {
-            queued:'El envío está en espera. Pulsa «Enviar» para consultar el estado sin reenviarlo.',
-            claimed:'Se está comprobando el envío. Pulsa «Enviar» para consultar el estado sin reenviarlo.',
-            unknown:'No se pudo confirmar el envío. Comprueba el estado antes de enviarlo por otro medio.',
-            uncertain:'No se ha podido confirmar la entrega. No se reenviará automáticamente.',
-            expired:'La solicitud caducó sin enviarse.',
-            failed:'No se ha podido enviar el pedido. No se reenviará automáticamente.',
-            changed:'El pedido cambió. Vuelve a pulsar «Enviar» para revisar las cantidades.',
-            unavailable:'Pedido generado. El envío automático no está habilitado para este proveedor. No se ha enviado nada.',
+        const outcomes: Record<string,OrderDispatchOutcome> = {
+            sent:{title:'Enviado',message:'Pedido enviado al proveedor por WhatsApp.',sent:true},
+            queued:{title:'En espera',message:'El envío está en espera. Pulsa «Enviar» para consultar el estado sin reenviarlo.',sent:false},
+            claimed:{title:'Pendiente de confirmación',message:'Se está comprobando el envío. Pulsa «Enviar» para consultar el estado sin reenviarlo.',sent:false},
+            unknown:{title:'Envío sin confirmar',message:'No se pudo confirmar el envío. Comprueba el estado antes de enviarlo por otro medio.',sent:false},
+            uncertain:{title:'Envío sin confirmar',message:'No se ha podido confirmar el envío. No se reenviará automáticamente.',sent:false},
+            expired:{title:'No enviado',message:'La solicitud caducó sin enviarse.',sent:false},
+            failed:{title:'No enviado',message:'No se ha podido enviar el pedido. No se reenviará automáticamente.',sent:false},
+            changed:{title:'Pedido modificado',message:'El pedido cambió. Vuelve a pulsar «Enviar» para revisar las cantidades.',sent:false},
+            unavailable:{title:'Estado no disponible',message:'No se pudo consultar o iniciar el envío automático. Comprueba el estado antes de enviarlo por otro medio.',sent:false},
         };
-        setSummaryMessage(messages[status] ?? messages.unknown);
+        setSummaryMessage(null);
+        setDispatchOutcome(outcomes[status] ?? outcomes.unknown);
     }
 
     async function confirmWhatsapp() {
@@ -252,13 +248,12 @@ export default function NewOrderPage() {
         const { orderId, review }=confirmation;
         setConfirmation(null);
         setSummaryMessage(null);
-        setSendComplete(false);
+        setDispatchOutcome(null);
         setSending(true);
         try {
             const result=await whatsappSupplierSend(orderId,review.review);
+            showSendStatus(result.status);
             if(result.status==='sent'){
-                setSendComplete(true);
-                await finishOrderProgress().catch(() => { /* An animation failure cannot negate the provider acknowledgement. */ });
                 if (supplierId) {
                     const dispatchedSupplier=supplierId;
                     void (async () => {
@@ -267,7 +262,6 @@ export default function NewOrderPage() {
                     })().catch(() => { /* The provider acknowledgement remains authoritative. */ });
                 }
             }
-            showSendStatus(result.status);
         } catch {showSendStatus('unknown');}
         finally {setSending(false);actionLocked.current=false;}
     }
@@ -522,19 +516,20 @@ export default function NewOrderPage() {
                 canSend={canSend}
                 message={summaryMessage}
                 confirmation={confirmation?.review}
-                sending={sending || sendComplete}
+                sending={sending || dispatchOutcome !== null}
                 onCancelSend={() => setConfirmation(null)}
                 onConfirmSend={() => void confirmWhatsapp()}
             />
 
-            {(sending || sendComplete) && (
+            {(sending || dispatchOutcome) && (
                 <OrderSendingProgress
                     open
-                    complete={sendComplete}
+                    complete={dispatchOutcome?.sent === true}
                     instance="whatsapp-supplier-progress"
-                    onCompleteClose={sending ? undefined : () => {
-                        setSendComplete(false);
-                        setSummaryMessage('Pedido enviado al proveedor por WhatsApp.');
+                    outcome={dispatchOutcome}
+                    onResultClose={sending ? undefined : () => {
+                        setSummaryMessage(dispatchOutcome?.message ?? null);
+                        setDispatchOutcome(null);
                     }}
                 />
             )}

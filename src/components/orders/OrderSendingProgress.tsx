@@ -31,22 +31,22 @@ function SendingProgressBar({complete}:{complete:boolean}){
  );
 }
 
-export function OrderSendingProgress({open,complete,instance,onCompleteClose}:{open:boolean;complete:boolean;instance:string;onCompleteClose?:()=>void}){
- const canClose=complete&&!!onCompleteClose;
- const title=complete?'Enviado':'Enviando';
+export type OrderDispatchOutcome = {title:string;message:string;sent:boolean};
+
+export function OrderSendingProgress({open,complete,instance,outcome,onResultClose}:{open:boolean;complete:boolean;instance:string;outcome?:OrderDispatchOutcome|null;onResultClose?:()=>void}){
+ const canClose=!!outcome&&!!onResultClose;
+ const title=outcome?.title??(complete?'Enviado':'Enviando');
 
  return (
-  <Modal open={open} onClose={()=>{if(canClose)onCompleteClose?.();}} title={title} layer="system" instance={instance}
+  <Modal open={open} onClose={()=>{}} title={title} layer="system" instance={instance}
    containerClassName="order-sending-modal" dismissScope="self"
    hideHeader hideCloseButton closeOnBackdrop={false} fullBleedBody>
-   <div className="flex h-36 w-full flex-none flex-col items-center justify-center gap-5 px-8 text-white">
+   <div className="flex min-h-36 w-full flex-none flex-col items-center justify-center gap-5 px-8 py-6 text-white">
     <h2 className="text-center text-xl font-extrabold tracking-tight" role="status">{title}</h2>
-    {open&&<SendingProgressBar complete={complete} />}
+    {open&&(!outcome||outcome.sent)&&<SendingProgressBar complete={complete} />}
+    {outcome&&<p className="text-center text-sm">{outcome.message}</p>}
+    {canClose&&<Button type="button" variant="primary" instance={`${instance}-accept`} onClick={onResultClose}>Aceptar</Button>}
    </div>
-   {canClose&&<div className="flex flex-col items-center gap-3 px-5 pb-5 text-white">
-    <p className="text-center text-sm">Pedido enviado al proveedor por WhatsApp.</p>
-    <Button type="button" variant="primary" instance={`${instance}-accept`} onClick={onCompleteClose}>Aceptar</Button>
-   </div>}
   </Modal>
  );
 }

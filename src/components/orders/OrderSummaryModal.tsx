@@ -31,13 +31,11 @@ const ACTIONS = [
 ] as const;
 
 export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeAction, canSend, message, confirmation, sending, onCancelSend, onConfirmSend }: OrderSummaryModalProps) {
-    const displayedItems = confirmation && canSend
-        ? confirmation.items.map((row, i) => ({
-            ...row,
-            id: `review-${i}`,
-            image_url: items.find(item => item.name === row.name)?.image_url ?? null,
-        }))
-        : items;
+    // The summary is frozen. If the server review differs, show its actual lines
+    // inside the confirmation rather than silently changing the underlying order.
+    const reviewKey = (lines: {name:string;unit:string;quantity:number}[]) =>
+        JSON.stringify(lines.map(row => JSON.stringify([row.name,row.unit,row.quantity])).sort());
+    const reviewChanged = !!confirmation && reviewKey(confirmation.items) !== reviewKey(items);
     const reviewOpen = isOpen && !!confirmation && canSend && !sending;
     const locked = !!activeAction || !!sending || reviewOpen;
     return (
@@ -82,7 +80,7 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                                 </tr>
                             </thead>
                             <tbody>
-                                {displayedItems.map((item) => (
+                                {items.map((item) => (
                                     <tr key={item.id}>
                                         <td className="px-3 py-1.5 sm:py-2">
                                             <div className="flex items-center gap-2 sm:gap-3">
@@ -109,15 +107,27 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                 confirmLabel="Confirmar envío"
                 confirmVariant="primary"
                 instance="order-summary-send-confirmation"
-                parentInstance="order-summary"
                 confirming={!!activeAction || !!sending}
                 scheme="dark"
                 onConfirm={onConfirmSend}
             >
                 {confirmation && (
-                    <p className="text-sm text-ds-texto-invertido">
-                        Se enviarán estas cantidades a {confirmation.supplier} por WhatsApp (número terminado en {confirmation.lastDigits}).
-                    </p>
+                    <div className="space-y-3 text-sm text-ds-texto-invertido">
+                        <p>Se enviarán estas cantidades a {confirmation.supplier} por WhatsApp (número terminado en {confirmation.lastDigits}).</p>
+                        {reviewChanged && (
+                            <>
+                                <p className="font-semibold">La revisión del servidor difiere del resumen. Comprueba las cantidades que se enviarán:</p>
+                                <ul className="max-h-[40vh] overflow-y-auto divide-y divide-white/20">
+                                    {confirmation.items.map((row, index) => (
+                                        <li key={index} className="flex items-start justify-between gap-3 py-2">
+                                            <span>{row.name}</span>
+                                            <strong className="shrink-0">{row.quantity} {row.unit}</strong>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </>
+                        )}
+                    </div>
                 )}
             </ConfirmModal>
             <QuickCashTools calculator />
