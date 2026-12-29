@@ -138,7 +138,7 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
             >
                 {confirmation && (
                     <div className="space-y-3 text-sm text-ds-texto-invertido">
-                        <p className="py-2 text-center text-base font-semibold">Confirmar envío</p>
+                        <p className="py-2 text-left text-base font-semibold">Confirmar envío</p>
                         {reviewChanged && (
                             <>
                                 <p className="font-semibold">La revisión del servidor difiere del resumen. Comprueba las cantidades que se enviarán:</p>

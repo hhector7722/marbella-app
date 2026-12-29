@@ -49,6 +49,7 @@
 /* Confirmación de envío: centrar el conjunto, no solo el wrapper interior. */
 [data-component='Modal'][data-instance='order-summary-send-confirmation'] [data-element='footer'] {
   justify-content: center;
+  border-top: 0;
 }
 [data-component='Modal'][data-instance='order-summary-send-confirmation']
   [data-element='footer'] > [data-element='footer-actions'] {
