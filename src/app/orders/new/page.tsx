@@ -227,14 +227,19 @@ export default function NewOrderPage() {
     };
 
     function showSendStatus(status:string) {
+        if (status === 'sent') {
+            setSummaryMessage(null);
+            setSendComplete(true);
+            return;
+        }
+        setSendComplete(false);
         const messages: Record<string,string> = {
-            sent:'Pedido enviado al proveedor por WhatsApp.',
             queued:'El envío está en espera. Pulsa «Enviar» para consultar el estado sin reenviarlo.',
             claimed:'Se está comprobando el envío. Pulsa «Enviar» para consultar el estado sin reenviarlo.',
             unknown:'No se pudo confirmar el envío. Comprueba el estado antes de enviarlo por otro medio.',
             uncertain:'No se ha podido confirmar la entrega. No se reenviará automáticamente.',
             expired:'La solicitud caducó sin enviarse.',
-            failed:'El envío no se inició. No se reenviará automáticamente.',
+            failed:'No se ha podido enviar el pedido. No se reenviará automáticamente.',
             changed:'El pedido cambió. Vuelve a pulsar «Enviar» para revisar las cantidades.',
             unavailable:'Pedido generado. El envío automático no está habilitado para este proveedor. No se ha enviado nada.',
         };
@@ -253,7 +258,7 @@ export default function NewOrderPage() {
             const result=await whatsappSupplierSend(orderId,review.review);
             if(result.status==='sent'){
                 setSendComplete(true);
-                await finishOrderProgress();
+                await finishOrderProgress().catch(() => { /* An animation failure cannot negate the provider acknowledgement. */ });
                 if (supplierId) {
                     const dispatchedSupplier=supplierId;
                     void (async () => {
@@ -517,12 +522,22 @@ export default function NewOrderPage() {
                 canSend={canSend}
                 message={summaryMessage}
                 confirmation={confirmation?.review}
-                sending={sending}
+                sending={sending || sendComplete}
                 onCancelSend={() => setConfirmation(null)}
                 onConfirmSend={() => void confirmWhatsapp()}
             />
 
-            {sending && <OrderSendingProgress open complete={sendComplete} instance="whatsapp-supplier-progress" />}
+            {(sending || sendComplete) && (
+                <OrderSendingProgress
+                    open
+                    complete={sendComplete}
+                    instance="whatsapp-supplier-progress"
+                    onCompleteClose={sending ? undefined : () => {
+                        setSendComplete(false);
+                        setSummaryMessage('Pedido enviado al proveedor por WhatsApp.');
+                    }}
+                />
+            )}
 
             <ConfirmModal
                 open={resetConfirmOpen}

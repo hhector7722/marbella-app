@@ -4,6 +4,7 @@ import './order-summary-sales.css';
 import { QuickCashTools } from '@/components/ui/QuickCalculatorModal';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { TABLE_COMPONENT_ID } from '@/lib/design-system';
 import type { WhatsappSupplierReview } from '@/lib/orders/whatsapp-supplier-client';
 
@@ -37,7 +38,8 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
             image_url: items.find(item => item.name === row.name)?.image_url ?? null,
         }))
         : items;
-    const locked=!!activeAction || !!sending;
+    const reviewOpen = isOpen && !!confirmation && canSend && !sending;
+    const locked = !!activeAction || !!sending || reviewOpen;
     return (
         <>
             <Modal
@@ -54,10 +56,7 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                 scrollContent
                 hideCloseButton={locked}
                 closeOnBackdrop={!locked}
-                footer={confirmation && canSend ? [
-                    <Button key="cancel" type="button" variant="secondary" layout="hug" instance="order-summary-cancel-send" onClick={onCancelSend}>Cancelar</Button>,
-                    <Button key="confirm" type="button" variant="primary" layout="hug" instance="order-summary-confirm-send" onClick={onConfirmSend}>Confirmar envío</Button>,
-                ] : ACTIONS.map(({ id, label }) => (
+                footer={ACTIONS.map(({ id, label }) => (
                     <Button
                         key={id}
                         type="button"
@@ -100,12 +99,27 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                             </tbody>
                         </table>
                     </div>
-                    {confirmation && canSend && <p className="mt-3 text-sm text-ds-texto-invertido">
-                        Se enviarán estas cantidades a {confirmation.supplier} por WhatsApp (número terminado en {confirmation.lastDigits}).
-                    </p>}
                     {message && <p className="mt-3 text-sm text-ds-texto-invertido" role="status">{message}</p>}
                 </div>
             </Modal>
+            <ConfirmModal
+                open={reviewOpen}
+                onClose={onCancelSend}
+                title="Confirmar envío"
+                confirmLabel="Confirmar envío"
+                confirmVariant="primary"
+                instance="order-summary-send-confirmation"
+                parentInstance="order-summary"
+                confirming={!!activeAction || !!sending}
+                scheme="dark"
+                onConfirm={onConfirmSend}
+            >
+                {confirmation && (
+                    <p className="text-sm text-ds-texto-invertido">
+                        Se enviarán estas cantidades a {confirmation.supplier} por WhatsApp (número terminado en {confirmation.lastDigits}).
+                    </p>
+                )}
+            </ConfirmModal>
             <QuickCashTools calculator />
         </>
     );
