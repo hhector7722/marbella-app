@@ -45,3 +45,12 @@
   [data-instance='order-summary-lines'] tr > :is(th, td):last-child {
   padding-inline-end: clamp(1rem, 3vw, 1.25rem);
 }
+
+/* Confirmación de envío: centrar el conjunto, no solo el wrapper interior. */
+[data-component='Modal'][data-instance='order-summary-send-confirmation'] [data-element='footer'] {
+  justify-content: center;
+}
+[data-component='Modal'][data-instance='order-summary-send-confirmation']
+  [data-element='footer'] > [data-element='footer-actions'] {
+  margin-inline: auto;
+}

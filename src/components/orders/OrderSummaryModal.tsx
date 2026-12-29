@@ -125,11 +125,11 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
                 open={reviewOpen}
                 onClose={onCancelSend}
                 title="Confirmar envío"
-                confirmLabel="Sí"
-                cancelLabel="No"
+                confirmLabel="Confirmar"
+                cancelLabel="Cancelar"
                 hideHeader
                 hideCloseButton
-                buttonsStretch
+                buttonsAlign="center"
                 confirmVariant="primary"
                 instance="order-summary-send-confirmation"
                 confirming={!!activeAction || !!sending}
@@ -138,7 +138,7 @@ export function OrderSummaryModal({ isOpen, onClose, items, onAction, activeActi
             >
                 {confirmation && (
                     <div className="space-y-3 text-sm text-ds-texto-invertido">
-                        <p className="py-2 text-center text-base font-semibold">¿Deseas confirmar el envío?</p>
+                        <p className="py-2 text-center text-base font-semibold">Confirmar envío</p>
                         {reviewChanged && (
                             <>
                                 <p className="font-semibold">La revisión del servidor difiere del resumen. Comprueba las cantidades que se enviarán:</p>
