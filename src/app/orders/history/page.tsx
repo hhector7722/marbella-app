@@ -7,6 +7,7 @@ import { createClient } from '@/utils/supabase/client';
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { PermanentSantaTeresaDispatch } from '@/components/orders/PermanentSantaTeresaDispatch';
 import { SavedSantaTeresaDispatch } from '@/components/orders/SavedSantaTeresaDispatch';
 import { Modal } from '@/components/ui/modal';
 import { SearchField } from '@/components/ui/SearchField';
@@ -18,7 +19,7 @@ const BUSINESS_TIME_ZONE = 'Europe/Madrid';
 
 type OrderRow = Pick<
     Tables<'purchase_orders'>,
-    'id' | 'order_number' | 'supplier_name' | 'created_at' | 'order_date' |
+    'id' | 'order_number' | 'supplier_id' | 'supplier_name' | 'created_at' | 'order_date' |
     'total_items' | 'dispatched_at' | 'pdf_url' | 'created_by'
 >;
 
@@ -157,7 +158,7 @@ export default function OrdersHistoryPage() {
                 while (true) {
                     const { data, error: queryError } = await supabase
                         .from('purchase_orders')
-                        .select('id, order_number, supplier_name, created_at, order_date, total_items, dispatched_at, pdf_url, created_by')
+                        .select('id, order_number, supplier_id, supplier_name, created_at, order_date, total_items, dispatched_at, pdf_url, created_by')
                         .order('created_at', { ascending: false })
                         .range(offset, offset + FETCH_BATCH - 1);
                     if (queryError) throw queryError;
@@ -453,7 +454,11 @@ export default function OrdersHistoryPage() {
                             </div>
                         )}
 
-                        {process.env.NEXT_PUBLIC_SANTATERESA_DIRECT_ENABLED==='1' &&
+                        {process.env.NEXT_PUBLIC_SANTATERESA_PERMANENT_ENABLED==='1' && String(selected.supplier_id)==='7' &&
+                        !selected.dispatched_at && !detailLoading && !detailError && items.length>0 && (
+                            <PermanentSantaTeresaDispatch key={selected.id} orderId={selected.id} />
+                        )}
+                        {process.env.NEXT_PUBLIC_SANTATERESA_PERMANENT_ENABLED!=='1' && process.env.NEXT_PUBLIC_SANTATERESA_DIRECT_ENABLED==='1' &&
                         selected.id===process.env.NEXT_PUBLIC_SANTATERESA_PILOT_ORDER_ID &&
                         !selected.dispatched_at && !detailLoading && !detailError && items.length>0 && (
                             <SavedSantaTeresaDispatch key={selected.id} orderId={selected.id} />

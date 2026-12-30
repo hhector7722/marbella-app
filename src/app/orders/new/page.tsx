@@ -38,6 +38,7 @@ interface DraftItem {
     unit: string;
 }
 
+import { PermanentSantaTeresaDispatch } from '@/components/orders/PermanentSantaTeresaDispatch';
 import { OrderSummaryModal, type OrderSummaryAction } from '@/components/orders/OrderSummaryModal';
 import { createOrderOutput, type OrderOutput, type OrderOutputLine } from '@/lib/orders/create-order-output';
 import { isWhatsappSupplierReview, whatsappSupplierSend, whatsappSupplierStatus, type WhatsappSupplierReview } from '@/lib/orders/whatsapp-supplier-client';
@@ -59,6 +60,7 @@ export default function NewOrderPage() {
     const [summary, setSummary] = useState<{ supplier: { id: string; name: string }; items: OrderOutputLine[] } | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     const [activeAction, setActiveAction] = useState<OrderSummaryAction | null>(null);
+    const [directOrderId,setDirectOrderId]=useState<string|null>(null);
     const [summaryMessage, setSummaryMessage] = useState<string | null>(null);
     const [confirmation, setConfirmation] = useState<{ orderId: string; review: WhatsappSupplierReview } | null>(null);
     const [sending, setSending] = useState(false);
@@ -71,7 +73,8 @@ export default function NewOrderPage() {
     // supplierId for drafts (drafts are shared per supplier)
     const supplierId = selectedSupplier ? dbSuppliers.find(s => s.name === selectedSupplier)?.id ?? null : null;
 
-    const canSend = supplierId !== null && WhatsappSupplierIds.has(String(supplierId));
+    const santaTeresaDirect=process.env.NEXT_PUBLIC_SANTATERESA_PERMANENT_ENABLED==='1'&&String(supplierId)==='7';
+    const canSend = supplierId !== null && (santaTeresaDirect||WhatsappSupplierIds.has(String(supplierId)));
 
     useEffect(() => {
         const init = async () => {
@@ -310,6 +313,7 @@ export default function NewOrderPage() {
                     throw error;
                 }
             } else {
+                if(santaTeresaDirect){setDirectOrderId(result.orderId);setSummary(null);return;}
                 const review=await whatsappSupplierStatus(result.orderId);
                 if (isWhatsappSupplierReview(review)) setConfirmation({orderId:result.orderId,review});
                 else showSendStatus(review.status);
@@ -502,6 +506,7 @@ export default function NewOrderPage() {
 
 
             {/* MODALS */}
+            {santaTeresaDirect&&directOrderId&&<PermanentSantaTeresaDispatch key={directOrderId} orderId={directOrderId} autoOpen /> }
             <OrderSummaryModal
                 isOpen={summary !== null && summary.supplier.id === supplierId}
                 onClose={() => {

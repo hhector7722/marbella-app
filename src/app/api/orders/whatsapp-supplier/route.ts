@@ -41,7 +41,7 @@ export async function GET(req:Request) {
             return response({status});
         }
         const review=await currentReview(id,user);
-        if(!review || config.recipients.get(review.supplier_id)!==review.recipient)return response({status:'unavailable'},404);
+        if(!review || (process.env.SANTATERESA_PERMANENT_ENABLED==='1'&&String(review.supplier_id)==='7') || config.recipients.get(review.supplier_id)!==review.recipient)return response({status:'unavailable'},404);
         // Return only a masked destination, never expose the agent's approved directory.
         return response({status:'ready',review:review.review,supplier:review.supplier_name,lastDigits:review.recipient.slice(-4),items:review.items});
     } catch {return response({status:'unknown'},503);}
@@ -84,6 +84,7 @@ export async function POST(req:Request) {
             return response({status:existing.state});
         }
         const prepared=await currentReview(orderId,user);
+        if(prepared&&process.env.SANTATERESA_PERMANENT_ENABLED==='1'&&String(prepared.supplier_id)==='7')return response({status:'unavailable'},409);
         if(!prepared || config.recipients.get(prepared.supplier_id)!==prepared.recipient){
             await recordAttemptAlert(orderId,user,review,'blocked_recipient');return response({status:'unavailable'},404);
         }
