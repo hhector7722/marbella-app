@@ -26,6 +26,9 @@ const COMPANY_INFO = {
     email: 'fogotorrat@gmail.com'
 };
 
+// Product pictures are printed at 18 mm; 300 px retains ample detail at that size.
+const PRODUCT_IMAGE_MAX_SIDE = 300;
+
 const COLORS = {
     primary: [54, 96, 111] as [number, number, number], // #36606F
     secondaryLine: [120, 170, 190] as [number, number, number], // Lighter blue for wave line
@@ -109,6 +112,7 @@ export async function generateOrderPDF(data: OrderData): Promise<Blob> {
     const doc = new jsPDF({
         orientation: 'p',
         unit: 'mm',
+        compress: true,
         format: [210, Math.max(297, estimatedHeight)] // At least A4 height
     }) as any;
 
@@ -125,7 +129,7 @@ export async function generateOrderPDF(data: OrderData): Promise<Blob> {
         data.items.map(async (item) => {
             if (!item.image) return null;
             try {
-                return await loadImage(item.image);
+                return await loadImage(item.image, PRODUCT_IMAGE_MAX_SIDE);
             } catch (e) {
                 return null;
             }
@@ -263,18 +267,24 @@ export async function generateOrderPDF(data: OrderData): Promise<Blob> {
 }
 
 // Reuse helper
-function loadImage(url: string): Promise<string> {
+function loadImage(url: string, maxSide?: number): Promise<string> {
     return new Promise((resolve, reject) => {
         const img = new Image();
         img.crossOrigin = 'Anonymous';
         img.src = url;
         img.onload = () => {
             const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
+            const width = img.naturalWidth || img.width;
+            const height = img.naturalHeight || img.height;
+            if (width <= 0 || height <= 0) { reject('Invalid image dimensions'); return; }
+            const scale = maxSide ? Math.min(1, maxSide / Math.max(width, height)) : 1;
+            canvas.width = Math.max(1, Math.round(width * scale));
+            canvas.height = Math.max(1, Math.round(height * scale));
             const ctx = canvas.getContext('2d');
             if (!ctx) { reject('No canvas context'); return; }
-            ctx.drawImage(img, 0, 0);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             resolve(canvas.toDataURL('image/png'));
         };
         img.onerror = () => reject('Error loading image');
