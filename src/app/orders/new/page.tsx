@@ -38,7 +38,7 @@ interface DraftItem {
     unit: string;
 }
 
-import { PermanentSantaTeresaDispatch } from '@/components/orders/PermanentSantaTeresaDispatch';
+import { santaTeresaReview, santaTeresaSend } from '@/lib/orders/santateresa-permanent-client';
 import { OrderSummaryModal, type OrderSummaryAction } from '@/components/orders/OrderSummaryModal';
 import { createOrderOutput, type OrderOutput, type OrderOutputLine } from '@/lib/orders/create-order-output';
 import { isWhatsappSupplierReview, whatsappSupplierSend, whatsappSupplierStatus, type WhatsappSupplierReview } from '@/lib/orders/whatsapp-supplier-client';
@@ -60,9 +60,8 @@ export default function NewOrderPage() {
     const [summary, setSummary] = useState<{ supplier: { id: string; name: string }; items: OrderOutputLine[] } | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     const [activeAction, setActiveAction] = useState<OrderSummaryAction | null>(null);
-    const [directOrderId,setDirectOrderId]=useState<string|null>(null);
     const [summaryMessage, setSummaryMessage] = useState<string | null>(null);
-    const [confirmation, setConfirmation] = useState<{ orderId: string; review: WhatsappSupplierReview } | null>(null);
+    const [confirmation, setConfirmation] = useState<{ orderId: string; review: WhatsappSupplierReview; santaTeresa?:boolean } | null>(null);
     const [sending, setSending] = useState(false);
     const [dispatchOutcome, setDispatchOutcome] = useState<OrderDispatchOutcome | null>(null);
     const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -229,15 +228,18 @@ export default function NewOrderPage() {
         setConfirmation(null);
     };
 
-    function showSendStatus(status:string) {
+    function showSendStatus(status:string,direct=false,providerNumber?:string) {
         const outcomes: Record<string,OrderDispatchOutcome> = {
-            sent:{title:'Enviado',message:'Pedido enviado al proveedor por WhatsApp.',sent:true},
+            sent:{title:'Enviado',message:direct?'Pedido registrado en Santa Teresa.'+(providerNumber?' Nº '+providerNumber:''):'Pedido enviado al proveedor por WhatsApp.',sent:true},
             queued:{title:'En espera',message:'El envío está en espera. Pulsa «Enviar» para consultar el estado sin reenviarlo.',sent:false},
             claimed:{title:'Pendiente de confirmación',message:'Se está comprobando el envío. Pulsa «Enviar» para consultar el estado sin reenviarlo.',sent:false},
             unknown:{title:'Envío sin confirmar',message:'No se pudo confirmar el envío. Comprueba el estado antes de enviarlo por otro medio.',sent:false},
             uncertain:{title:'Envío sin confirmar',message:'No se ha podido confirmar el envío. No se reenviará automáticamente.',sent:false},
             expired:{title:'No enviado',message:'La solicitud caducó sin enviarse.',sent:false},
             failed:{title:'No enviado',message:'No se ha podido enviar el pedido. No se reenviará automáticamente.',sent:false},
+            blocked:{title:'No enviado',message:'No se han podido verificar las referencias o cantidades comerciales. No se ha enviado nada.',sent:false},
+            review_requested:{title:'Revisión pendiente',message:'La revisión sigue pendiente. Consulta el estado; no se ha enviado el pedido.',sent:false},
+            preview_claimed:{title:'Revisión pendiente',message:'La revisión sigue pendiente. Consulta el estado; no se ha enviado el pedido.',sent:false},
             changed:{title:'Pedido modificado',message:'El pedido cambió. Vuelve a pulsar «Enviar» para revisar las cantidades.',sent:false},
             unavailable:{title:'Estado no disponible',message:'No se pudo consultar o iniciar el envío automático. Comprueba el estado antes de enviarlo por otro medio.',sent:false},
         };
@@ -248,14 +250,14 @@ export default function NewOrderPage() {
     async function confirmWhatsapp() {
         if (!confirmation || !canSend || summary?.supplier.id !== supplierId || actionLocked.current) return;
         actionLocked.current=true;
-        const { orderId, review }=confirmation;
+        const { orderId, review, santaTeresa=false }=confirmation;
         setConfirmation(null);
         setSummaryMessage(null);
         setDispatchOutcome(null);
         setSending(true);
         try {
-            const result=await whatsappSupplierSend(orderId,review.review);
-            showSendStatus(result.status);
+            const result=santaTeresa?await santaTeresaSend(orderId,review.review):await whatsappSupplierSend(orderId,review.review);
+            showSendStatus(result.status,santaTeresa,'providerNumber' in result&&typeof result.providerNumber==='string'?result.providerNumber:undefined);
             if(result.status==='sent'){
                 if (supplierId) {
                     const dispatchedSupplier=supplierId;
@@ -265,7 +267,7 @@ export default function NewOrderPage() {
                     })().catch(() => { /* The provider acknowledgement remains authoritative. */ });
                 }
             }
-        } catch {showSendStatus('unknown');}
+        } catch {showSendStatus('unknown',santaTeresa);}
         finally {setSending(false);actionLocked.current=false;}
     }
 
@@ -313,7 +315,12 @@ export default function NewOrderPage() {
                     throw error;
                 }
             } else {
-                if(santaTeresaDirect){setDirectOrderId(result.orderId);setSummary(null);return;}
+                if(santaTeresaDirect){
+                    const review=await santaTeresaReview(result.orderId);
+                    if(review.status==='ready'&&review.review)setConfirmation({orderId:result.orderId,review:review.review,santaTeresa:true});
+                    else showSendStatus(review.status,true,review.providerNumber);
+                    return;
+                }
                 const review=await whatsappSupplierStatus(result.orderId);
                 if (isWhatsappSupplierReview(review)) setConfirmation({orderId:result.orderId,review});
                 else showSendStatus(review.status);
@@ -506,7 +513,6 @@ export default function NewOrderPage() {
 
 
             {/* MODALS */}
-            {santaTeresaDirect&&directOrderId&&<PermanentSantaTeresaDispatch key={directOrderId} orderId={directOrderId} autoOpen /> }
             <OrderSummaryModal
                 isOpen={summary !== null && summary.supplier.id === supplierId}
                 onClose={() => {

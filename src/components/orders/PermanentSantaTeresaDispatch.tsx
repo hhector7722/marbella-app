@@ -1,55 +1,66 @@
 'use client';
+import './order-summary-sales.css';
 import {useEffect,useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Modal} from '@/components/ui/modal';
-import {OrderSendingProgress,finishOrderProgress} from './OrderSendingProgress';
-type Manifest={fingerprint:string;delivery:string;lines:{product:string;quantity:string;unit:string}[]};
-type Result={status:string;manifest?:Manifest;provider_number?:string;error?:string};
-const path='/api/orders/santateresa/permanent';
-const pending=(s:string)=>['review_requested','preview_claimed','queued','claimed'].includes(s);
-const locked=(s:string)=>['queued','claimed','confirmed','uncertain','unknown'].includes(s);
-async function requestState(orderId:string,action?:'review'|'confirm',fingerprint?:string):Promise<Result>{
- const reply=await fetch(action?path:path+'?'+new URLSearchParams({orderId}),action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({orderId,action,fingerprint}),signal:AbortSignal.timeout(10000)}:{cache:'no-store',signal:AbortSignal.timeout(10000)});
- const body=await reply.json();
- if(!reply.ok)throw Error(typeof body.error==='string'?body.error:'Estado no disponible');
- return body;
-}
-export function PermanentSantaTeresaDispatch({orderId,autoOpen=false}:{orderId:string;autoOpen?:boolean}){
- const busyLock=useRef(false),mounted=useRef(true);
- const [result,setResult]=useState<Result>({status:'loading'});
- const [show,setShow]=useState(false),[busy,setBusy]=useState(false),[sending,setSending]=useState(false),[done,setDone]=useState(false),[error,setError]=useState('');
- useEffect(()=>{mounted.current=true;if(autoOpen){void act('review')}else{requestState(orderId).then(r=>{if(mounted.current)setResult(r)}).catch(()=>{if(mounted.current)setResult({status:'unknown'})})}return()=>{mounted.current=false}},[orderId,autoOpen]);
- async function act(action?:'review'|'confirm'){
-  if(busyLock.current)return;busyLock.current=true;setBusy(true);setError('');setDone(false);
-  if(action==='review')setShow(true);
-  if(action==='confirm'){setShow(false);setSending(true)}
-  try{
-   let r=await requestState(orderId,action,action==='confirm'?result.manifest?.fingerprint:undefined);
-   if(mounted.current)setResult(r);
-   for(let i=0;i<60&&pending(r.status)&&mounted.current;i++){
-    await new Promise(resolve=>setTimeout(resolve,3000));
-    if(!mounted.current)break;
-    r=await requestState(orderId);
-    if(mounted.current)setResult(r);
-   }
-   if(mounted.current&&r.status==='confirmed'&&r.provider_number&&action==='confirm'){setDone(true);await finishOrderProgress()}
-  }catch(e){if(mounted.current){setError(e instanceof Error?e.message:'Estado no disponible');setResult({status:'unknown'})}}
-  finally{busyLock.current=false;if(mounted.current){setBusy(false);setSending(false)}}
+import {LoadingSpinner} from '@/components/ui/LoadingSpinner';
+import {ConfirmModal} from '@/components/ui/ConfirmModal';
+import {OrderSendingProgress,type OrderDispatchOutcome} from './OrderSendingProgress';
+import {santaTeresaReview,santaTeresaSend,santaTeresaStatus} from '@/lib/orders/santateresa-permanent-client';
+import type {WhatsappSupplierReview} from '@/lib/orders/whatsapp-supplier-client';
+
+export function PermanentSantaTeresaDispatch({orderId}:{orderId:string}){
+ const lock=useRef(false),mounted=useRef(true);
+ const [status,setStatus]=useState('loading'),[review,setReview]=useState<WhatsappSupplierReview|null>(null);
+ const [preparing,setPreparing]=useState(false),[sending,setSending]=useState(false);
+ const [outcome,setOutcome]=useState<OrderDispatchOutcome|null>(null);
+ useEffect(()=>{mounted.current=true;santaTeresaStatus(orderId).then(r=>{if(mounted.current)setStatus(r.status)});return()=>{mounted.current=false}},[orderId]);
+ function present(s:string,number?:string){
+  const outcomes:Record<string,OrderDispatchOutcome>={
+   sent:{title:'Enviado',message:'Pedido registrado en Santa Teresa.'+(number?' Nº '+number:''),sent:true},
+   review_requested:{title:'Revisión pendiente',message:'El pedido todavía no se ha enviado.',sent:false},
+   preview_claimed:{title:'Revisión pendiente',message:'El pedido todavía no se ha enviado.',sent:false},
+   queued:{title:'En espera',message:'El pedido está en cola. Comprueba el estado antes de enviarlo por otro medio.',sent:false},
+   claimed:{title:'Pendiente de confirmación',message:'Comprueba el estado; no repitas el envío.',sent:false},
+   blocked:{title:'No enviado',message:'No se pudieron verificar todas las referencias o cantidades.',sent:false},
+   expired:{title:'No enviado',message:'La solicitud caducó sin enviarse.',sent:false},
+   changed:{title:'Pedido modificado',message:'Vuelve a revisar las cantidades antes de confirmar.',sent:false},
+   unavailable:{title:'No enviado',message:'No se pudo activar el agente de Santa Teresa.',sent:false},
+   uncertain:{title:'Envío sin confirmar',message:'No se reenviará automáticamente.',sent:false},
+   unknown:{title:'Estado no disponible',message:'Comprueba el estado antes de enviar por otro medio.',sent:false}
+  };
+  setOutcome(outcomes[s]??outcomes.unknown);
  }
- const status=result.status;
- const manifest=status==='ready'?result.manifest:undefined;
- const statusText:Record<string,string>={confirmed:'Enviado · Pedido '+(result.provider_number??''),uncertain:'Envío sin confirmar. No repetir.',queued:'En cola',claimed:'Enviando, comprueba el estado.',blocked:'No se pudieron verificar todas las referencias o cantidades.',expired:'La solicitud no se envió y ha caducado.',unknown:'Comprueba el estado antes de reenviar.'};
+ const checkOnly=['queued','claimed','uncertain','unknown','sent'].includes(status);
+ async function prepare(){
+  if(lock.current)return;lock.current=true;setPreparing(true);setOutcome(null);setReview(null);
+  try{
+   const r=checkOnly?await santaTeresaStatus(orderId):await santaTeresaReview(orderId);
+   if(!mounted.current)return;
+   setStatus(r.status);
+   if(r.status==='ready'&&r.review)setReview(r.review);
+   else if(r.status!=='not_requested')present(r.status,r.providerNumber);
+  }finally{if(mounted.current)setPreparing(false);lock.current=false;}
+ }
+ async function confirm(){
+  if(lock.current||!review)return;lock.current=true;const fingerprint=review.review;setReview(null);setOutcome(null);setSending(true);
+  try{
+   const r=await santaTeresaSend(orderId,fingerprint);
+   if(mounted.current){setStatus(r.status);present(r.status,r.providerNumber);}
+  }finally{if(mounted.current)setSending(false);lock.current=false;}
+ }
  return <>
- <Button type="button" variant="primary" instance="st-permanent-send" disabled={busy||status==='loading'||status==='confirmed'} onClick={()=>locked(status)?void act():void act('review')}>
- {busy?'Procesando…':locked(status)?'Comprobar estado':'Enviar a Santa Teresa'}
- </Button>
- {statusText[status]&&<p role="status">{statusText[status]}</p>}
- {error&&<p role="alert">{error}</p>}
- {sending&&<OrderSendingProgress open complete={done} instance="st-permanent-progress"/>}
- <Modal open={show} onClose={()=>setShow(false)} title="Confirmar envío" layer="derived">
- <p className="p-3 text-sm">Revisa las cantidades y unidades comerciales. Se enviará un pedido real.</p>
- {manifest?<><p className="px-3 text-xs">Entrega: {manifest.delivery}</p><ul className="mx-3 max-h-[45vh] overflow-auto divide-y rounded border p-2 text-sm">{manifest.lines.map((l,i)=><li className="flex items-center justify-between gap-2 py-1" key={i}><span>{l.product}</span><strong>{l.quantity} {l.unit}</strong></li>)}</ul></>:<p className="p-3" role="status">{error||statusText[status]||(busy?'Comprobando referencias…':'No hay una revisión válida.')}</p>}
- <div className="flex justify-center gap-2 p-3"><Button type="button" variant="secondary" instance="st-permanent-cancel" onClick={()=>setShow(false)}>Cancelar</Button><Button type="button" variant="primary" instance="st-permanent-confirm" disabled={busy||!manifest} onClick={()=>void act('confirm')}>Confirmar</Button></div>
- </Modal>
+  <Button type="button" variant="primary" instance="st-permanent-send" disabled={preparing||sending||!!review||!!outcome||status==='loading'||status==='sent'} onClick={()=>void prepare()}>
+   {status==='sent'?'Enviado':checkOnly?'Comprobar estado':'Enviar'}
+  </Button>
+  <Modal open={preparing} onClose={()=>{}} title="Preparando pedido" variant="compact" layer="system" scheme="dark" instance="st-history-preparing" containerClassName="order-sending-modal" hideHeader hideCloseButton closeOnBackdrop={false} fullBleedBody>
+   <div className="flex min-h-36 w-full flex-col items-center justify-center gap-5 px-8 py-6 text-white" role="status" aria-live="polite">
+    <LoadingSpinner size="xl" className="text-white"/><p className="text-center text-lg font-semibold">Preparando pedido…</p>
+   </div>
+  </Modal>
+  <ConfirmModal open={!!review&&!preparing&&!sending} onClose={()=>setReview(null)} title="Confirmar envío" confirmLabel="Confirmar" cancelLabel="Cancelar" hideHeader hideCloseButton buttonsAlign="center" confirmVariant="primary" instance="st-history-confirm" confirming={sending} scheme="dark" onConfirm={()=>void confirm()}>
+   {review&&<div className="space-y-3 text-sm text-ds-texto-invertido"><p className="py-2 text-left text-base font-semibold">Confirmar envío</p><ul className="max-h-[40vh] overflow-y-auto divide-y divide-white/20">{review.items.map((row,i)=><li key={i} className="flex items-start justify-between gap-3 py-2"><span>{row.name}</span><strong className="shrink-0">{row.quantity} {row.unit}</strong></li>)}</ul></div>}
+  </ConfirmModal>
+  {(sending||outcome)&&<OrderSendingProgress open complete={outcome?.sent===true} instance="st-history-progress" outcome={outcome} onResultClose={sending?undefined:()=>setOutcome(null)}/>}
  </>;
 }
