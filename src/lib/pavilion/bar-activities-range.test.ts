@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACTIVITY_OCCURRENCES_RANGE_SELECT, groupOccurrencesToByDate } from './bar-activities-range.ts';
+import { ACTIVITY_OCCURRENCES_RANGE_SELECT, groupOccurrencesToByDate, partitionActivitiesForDay } from './bar-activities-range.ts';
 
 const date = '2027-01-02';
 function row(source: string, codes: string[], active = true) {
@@ -45,4 +45,12 @@ test('dos reportes sin pista en fin de semana cruzando el año', () => {
   const out = groupOccurrencesToByDate([first,second]);
   assert.equal(out[date].totalCount, 1);
   assert.equal(out['2027-01-03'].totalCount, 1);
+});
+test('detalle: reportes se muestran como fichas sin depender del horario ni de las pistas', () => {
+  const input = [row('report', []), row('report', ['SALA']), row('report', ['P1','P2','P3','P4']), row('pdf', ['P1'])];
+  const day = groupOccurrencesToByDate(input)[date];
+  const { receptionReports, gridActivities } = partitionActivitiesForDay(day.barActivities);
+  assert.equal(receptionReports.length, 3);
+  assert.equal(gridActivities.length, 1);
+  assert.deepEqual(receptionReports.map(a => a.venueCodes), [[], ['SALA'], ['P1','P2','P3','P4']]);
 });

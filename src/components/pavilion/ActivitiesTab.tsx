@@ -2,6 +2,7 @@
 
 import { formatParticipantCount } from '@/lib/schedule/format-participants';
 import { useMemo } from 'react';
+import { partitionActivitiesForDay } from '@/lib/pavilion/bar-activities-range';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 
@@ -16,6 +17,7 @@ interface ActivityItem {
   totalParticipants?: number | null;
   categories?: string[];
   venueCodes: string[];
+  isReceptionReport?: boolean;
 }
 
 interface Props {
@@ -89,14 +91,15 @@ const ROW_H = 28;
 
 export function ActivitiesTab({ activities, date, isHector }: Props) {
   const router = useRouter();
+  const { receptionReports, gridActivities } = useMemo(() => partitionActivitiesForDay(activities), [activities]);
 
   const venues = useMemo(() => {
     const codes = new Set<string>();
-    for (const a of activities) {
+    for (const a of gridActivities) {
       for (const v of a.venueCodes) codes.add(v);
     }
     return VENUE_ORDER.filter((v) => codes.has(v));
-  }, [activities]);
+  }, [gridActivities]);
 
   const { hours, grid, hasAnyActivity } = useMemo(() => {
     const hrs: number[] = [];
@@ -106,7 +109,7 @@ export function ActivitiesTab({ activities, date, isHector }: Props) {
       venues.map(() => null as ActivityItem | null),
     );
 
-    for (const act of activities) {
+    for (const act of gridActivities) {
       const startH = Math.floor(hourNum(act.startTime));
       const endH = Math.ceil(hourNum(act.endTime));
       for (let ri = 0; ri < hrs.length; ri++) {
@@ -123,7 +126,7 @@ export function ActivitiesTab({ activities, date, isHector }: Props) {
     const anyAct = g.some((row) => row.some((c) => c !== null));
 
     return { hours: hrs, grid: g, hasAnyActivity: anyAct };
-  }, [activities, venues]);
+  }, [gridActivities, venues]);
 
   const renderedCells = useMemo(() => {
     if (!hasAnyActivity) return { rows: [] as React.ReactNode[], skip: new Set<string>() };
@@ -233,7 +236,7 @@ export function ActivitiesTab({ activities, date, isHector }: Props) {
     return { rows, skip };
   }, [hours, grid, venues, hasAnyActivity]);
 
-  if (!hasAnyActivity) {
+  if (!hasAnyActivity && receptionReports.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center px-4 h-full flex-1 day-modal-activities">
         <span className="text-2xl mb-2">{'🌞'}</span>
@@ -258,8 +261,24 @@ export function ActivitiesTab({ activities, date, isHector }: Props) {
   }
 
   return (
-    <div className="px-1 sm:px-2 py-1 w-full day-modal-activities">
-      <table className="w-full table-fixed border-collapse">
+    <div className="px-1 sm:px-2 py-1 w-full overflow-y-auto day-modal-activities">
+      {receptionReports.length > 0 && (
+        <section aria-label="Reportes de recepció" className="space-y-2 px-1 pb-2">
+          {receptionReports.map((act, index) => (
+            <article key={`${act.activityName}-${act.startTime}-${act.endTime}-${index}`} className="rounded-lg border border-zinc-200 bg-white p-3 text-zinc-800">
+              <div className="flex items-start gap-2">
+                <span aria-hidden="true" className="mt-1 h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: act.activityColor || stringToHslColor(act.activityName) }} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold break-words">{act.activityName}</div>
+                  <div className="mt-1 text-xs tabular-nums">{fmtHour(act.startTime)} - {fmtHour(act.endTime)}{act.totalParticipants != null ? ` · ${formatParticipantCount(act.totalParticipants)} pax` : ""}</div>
+                  <div className="mt-1 text-xs text-zinc-500">{act.venueCodes.length ? act.venueCodes.map(v => v.replace(/^P(\\d)$/, "PISTA $1")).join(", ") : "Sense espai assignat"}{act.categories?.length ? ` · ${act.categories.join(", ")}` : ""}</div>
+                </div>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+      {hasAnyActivity && <table className="w-full table-fixed border-collapse">
         <thead>
           <tr style={{ height: ROW_H }}>
             <th className="w-8 sm:w-10 border-b border-ds-borde pr-1 text-center text-[8px] font-medium uppercase tracking-wider text-zinc-400">
@@ -278,7 +297,7 @@ export function ActivitiesTab({ activities, date, isHector }: Props) {
         <tbody>
           {renderedCells.rows}
         </tbody>
-      </table>
+      </table>}
     </div>
   );
 }

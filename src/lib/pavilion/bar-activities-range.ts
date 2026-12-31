@@ -17,6 +17,7 @@ export type BarActivity = {
   totalParticipants: number | null;
   categories: string[];
   venueCodes: string[];
+  isReceptionReport?: boolean;
 };
 
 export type DayCalendarData = {
@@ -98,6 +99,7 @@ export function groupOccurrencesToByDate(
         totalParticipants,
         categories,
         venueCodes: barVenues.map((v) => v.code),
+        isReceptionReport,
       });
     }
   }
@@ -132,5 +134,13 @@ export async function fetchBarActivitiesForRangeClient(
   return {
     success: true,
     byDate: groupOccurrencesToByDate((data ?? []) as Record<string, unknown>[]),
+  };
+}
+
+/** Reports have no obligatory venue or grid slot: render separately, once. */
+export function partitionActivitiesForDay<T extends { isReceptionReport?: boolean }>(activities: readonly T[]) {
+  return {
+    receptionReports: activities.filter((activity) => activity.isReceptionReport === true),
+    gridActivities: activities.filter((activity) => activity.isReceptionReport !== true),
   };
 }
