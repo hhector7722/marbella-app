@@ -27,6 +27,7 @@ export type DayCalendarData = {
 
 export const ACTIVITY_OCCURRENCES_RANGE_SELECT = `
   activity_date,
+  source_type,
   start_time,
   end_time,
   form_start_time,
@@ -62,10 +63,14 @@ export function groupOccurrencesToByDate(
           | undefined
       )?.map((ov) => ov.venues) ?? [];
 
-    // La actividad del bar solo existe si ocupa una de las pistas
-    // P1, P2, P3 o P4. Informes sin pista asignada no se cuentan.
-    const barVenues = venues.filter((v) => ['P1', 'P2', 'P3', 'P4'].includes(v.code));
-    if (barVenues.length > 0) {
+    // Recepción no asigna pistas en /reporte. Una actividad reportada es
+    // relevante para el bar independientemente de los espacios registrados.
+    // La importación de PDF conserva su filtro histórico de P1-P4.
+    const isReceptionReport = row.source_type === 'report';
+    const barVenues = isReceptionReport
+      ? venues.filter((v) => Boolean(v?.code))
+      : venues.filter((v) => v && ['P1', 'P2', 'P3', 'P4'].includes(v.code));
+    if (isReceptionReport || barVenues.length > 0) {
       byDate[d].totalCount++;
       const prefStart = row.preferred_start_time as string;
       const prefEnd = row.preferred_end_time as string;

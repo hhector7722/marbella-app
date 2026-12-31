@@ -263,22 +263,7 @@ export async function fetchDayDetailAction(params: {
 
   const { data: occData, error: occError } = await auth.supabase
     .from('activity_occurrences')
-    .select(
-      `
-      activity_date,
-      start_time,
-      end_time,
-      form_start_time,
-      form_end_time,
-      preferred_start_time,
-      preferred_end_time,
-      total_participants,
-      activities ( name, color, active ),
-      activity_kinds ( icon ),
-      occurrence_venues ( venues ( code, affects_bar ) ),
-      occurrence_groups ( participants, participant_categories ( name ) )
-    `,
-    )
+    .select(ACTIVITY_OCCURRENCES_RANGE_SELECT)
     .eq('activity_date', date)
     .order('start_time', { ascending: true });
 
@@ -286,47 +271,10 @@ export async function fetchDayDetailAction(params: {
     return { success: false, error: occError.message ?? 'Error al cargar el día.' };
   }
 
-  const allActivities: BarActivity[] = [];
-  let totalCount = 0;
-
-  for (const row of occData ?? []) {
-    const act = row.activities as unknown as { name: string; color: string | null; active: boolean | null } | null;
-    if (act && act.active === false) continue;
-    const venues =
-      (row.occurrence_venues as unknown as {
-        venues: { code: string; affects_bar: boolean };
-      }[])?.map((ov) => ov.venues) ?? [];
-
-    // Mostrar solo las ocupaciones de P1, P2, P3 y P4,
-    // independientemente de que existan horas de formulario.
-    const barVenues = venues.filter((v) => ['P1', 'P2', 'P3', 'P4'].includes(v.code));
-    if (barVenues.length > 0) {
-      totalCount++;
-      const prefStart = (row as any).preferred_start_time as string;
-      const prefEnd = (row as any).preferred_end_time as string;
-      const formStart = (row as any).form_start_time as string | null;
-      const formEnd = (row as any).form_end_time as string | null;
-      const totalParticipants = (row as any).total_participants as number | null;
-      const occurrenceGroups = (row as any).occurrence_groups as any[] || [];
-      const categories = occurrenceGroups.map((g: any) => g.participant_categories?.name).filter(Boolean);
-
-      const finalStart = (prefStart === 'form' && formStart) ? formStart : (row.start_time as string);
-      const finalEnd = (prefEnd === 'form' && formEnd) ? formEnd : (row.end_time as string);
-
-      allActivities.push({
-        activityName: (row.activities as unknown as { name: string; color: string | null }).name,
-        activityIcon: (row.activity_kinds as unknown as { icon: string | null } | null)?.icon ?? null,
-        activityColor: (row.activities as unknown as { name: string; color: string | null }).color ?? null,
-        startTime: finalStart,
-        endTime: finalEnd,
-        formStartTime: formStart,
-        formEndTime: formEnd,
-        totalParticipants,
-        categories,
-        venueCodes: barVenues.map((v) => v.code),
-      });
-    }
-  }
+  // El calendario, el widget y el detalle comparten la misma regla de visibilidad.
+  const day = groupOccurrencesToByDate((occData ?? []) as Record<string, unknown>[])[date];
+  const allActivities = day?.barActivities ?? [];
+  const totalCount = day?.totalCount ?? 0;
 
   const hourlyBreakdown = buildHourlyBreakdown(allActivities);
   const peakEntry = hourlyBreakdown.reduce(
