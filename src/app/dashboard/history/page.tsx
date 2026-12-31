@@ -635,14 +635,22 @@ export default function HistoryPage() {
         setSalesModalLoading(true);
         setSalesHistoryDetailNotice(null);
         try {
-            const { data: historicalClosing, error: historicalError } = await supabase
-                .from('cash_closings')
-                .select('tpv_terminal,tpv_sales,tickets_count')
-                .eq('closing_date', closingDate).maybeSingle();
-            if (historicalError) throw historicalError;
-            if (historicalClosing?.tpv_terminal === 'HIST_BDP_PDF') {
-                const gross = Number(historicalClosing.tpv_sales ?? 0);
-                const count = Number(historicalClosing.tickets_count ?? 0);
+            // The database selects the certified ticket detail or the PDF fallback.
+            // A historical closing remains immutable audit evidence, not a reason to hide recovered tickets.
+            const { data: dailyStats, error: dailyStatsError } = await supabase.rpc('get_daily_sales_stats', {
+                target_date: closingDate,
+            });
+            if (dailyStatsError) throw dailyStatsError;
+            const dailyReport = dailyStats as {
+                total_ventas?: number;
+                recuento_tickets?: number;
+                historicalSummaryOnly?: boolean;
+                error?: string;
+            } | null;
+            if (dailyReport?.error) throw new Error(dailyReport.error);
+            if (dailyReport?.historicalSummaryOnly) {
+                const gross = Number(dailyReport.total_ventas ?? 0);
+                const count = Number(dailyReport.recuento_tickets ?? 0);
                 setSalesSummary({ totalSales: gross, count, avgTicket: count > 0 ? gross / count : 0 });
                 setSalesProducts([]);
                 setSalesChartData([]);
