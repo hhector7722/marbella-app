@@ -37,6 +37,7 @@ import {
 } from '@/lib/carta-menu-i18n'
 import { postCartaNavigation } from '@/lib/carta-iframe-bridge'
 import { mergeEnteroMedioForCartaDisplay } from '@/lib/carta-medio-merge'
+import { applyNativeCartaVariants, nativeCartaRowKey, type CartaNativeVariant } from '@/lib/carta-native-variants'
 import { formatCartaPrice } from '@/lib/carta-price-display'
 import { PlatoMarbellaMenuView } from '@/components/carta/PlatoMarbellaMenuView'
 import { PlatoMarbellaModalSubheader } from '@/components/carta/PlatoMarbellaModalChrome'
@@ -70,6 +71,7 @@ import {
 
 export type DigitalMenuRow = {
     articulo_id: number
+    bdp_native_proportion?: number
     articulo_nombre: string
     /** Solo modo edición: si el producto está oculto en carta (`digital_menu_overrides.is_hidden`). */
     editor_is_hidden?: boolean
@@ -334,6 +336,7 @@ export function MenuAccordion({
     categoryCoverScaleById = {},
     homeCompact = false,
     catalogDisplay = false,
+    nativeVariants,
     eventOrder,
     eventEncargoEdit,
 }: {
@@ -368,6 +371,8 @@ export function MenuAccordion({
     homeCompact?: boolean
     /** Presentación de la carta pública, también para pedidos con selección de productos. */
     catalogDisplay?: boolean
+    /** Read-only catalogue projection; never use for ordering or editing. */
+    nativeVariants?: CartaNativeVariant[]
     /** Pedido por evento: misma carta con +/− por producto */
     eventOrder?: EventOrderCartaControl
     /** Configuración del encargo (productos/categorías/límites). */
@@ -390,13 +395,14 @@ export function MenuAccordion({
 
     const encargoEditActive = Boolean(eventEncargoEdit?.active)
     const showHiddenProducts = editMode || modalEditActive || encargoEditActive
-    const visibleItems = useMemo(
-        () =>
-            showHiddenProducts
-                ? items
-                : items.filter((row) => !(row.editor_is_hidden ?? false)),
-        [items, showHiddenProducts]
-    )
+    const visibleItems = useMemo(() => {
+        if (showHiddenProducts) return items
+        const visible = items.filter(row => !row.editor_is_hidden)
+        // The legacy edit/order paths still require a unique PLU. Never send variants there.
+        return catalogDisplay && !eventOrder && !eventEncargoEdit && nativeVariants?.length
+            ? applyNativeCartaVariants(visible, nativeVariants)
+            : visible
+    }, [items, showHiddenProducts, catalogDisplay, eventOrder, eventEncargoEdit, nativeVariants])
 
     const grouped = useMemo(() => {
         type Group = {
@@ -1867,7 +1873,7 @@ export function MenuAccordion({
                                                             reorderPick === String(row.articulo_id)
                                                         return (
                                                             <div
-                                                                key={row.articulo_id}
+                                                                key={nativeCartaRowKey(row)}
                                                                 role="presentation"
                                                                 className={cn(
                                                                     getCartaProductGridRowCellClass(
@@ -1961,7 +1967,7 @@ export function MenuAccordion({
                                                             >
                                                                 {chunk.map((row, cellIndex) => (
                                                         <div
-                                                            key={row.articulo_id}
+                                                            key={nativeCartaRowKey(row)}
                                                             className={cn(
                                                                 getCartaProductGridRowCellClass(
                                                                     cellIndex,

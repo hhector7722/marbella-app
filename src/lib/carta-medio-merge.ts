@@ -3,6 +3,7 @@ export const CARTA_MEDIO_MERGE_PARENT_NAMES = new Set(['Extras', 'Bocadillos'])
 
 export type CartaMedioMergeRow = {
   articulo_id: number
+  bdp_native_proportion?: number
   recipe_id?: string | null
   category_parent_name: string | null
   category_child_id: string | null
@@ -97,6 +98,10 @@ export function mergeEnteroMedioForCartaDisplay<T extends CartaMedioMergeRow>(ro
 
   for (let i = 0; i < rows.length; i++) {
     const a = rows[i]!
+    if (a.bdp_native_proportion != null) {
+      out.push(a as CartaMedioMerged<T>)
+      continue
+    }
     if (consumed.has(a.articulo_id)) continue
 
     const parent = (a.category_parent_name ?? '').trim()
@@ -111,7 +116,7 @@ export function mergeEnteroMedioForCartaDisplay<T extends CartaMedioMergeRow>(ro
       for (let j = 0; j < rows.length; j++) {
         if (j === i) continue
         const b = rows[j]!
-        if (consumed.has(b.articulo_id)) continue
+        if (b.bdp_native_proportion != null || consumed.has(b.articulo_id)) continue
         if ((b.category_parent_name ?? '').trim() !== parent) continue
         if (b.category_child_id !== a.category_child_id) continue
         const aKey = fallbackPairKey(a)
@@ -155,7 +160,7 @@ export function mergeEnteroMedioForCartaDisplay<T extends CartaMedioMergeRow>(ro
         for (let j = 0; j < rows.length; j++) {
           if (j === i) continue
           const b = rows[j]!
-          if (consumed.has(b.articulo_id)) continue
+          if (b.bdp_native_proportion != null || consumed.has(b.articulo_id)) continue
           if (!b.recipe_id || String(b.recipe_id).trim() === '') continue
           if (pairKey(b) !== pairKey(a)) continue
           if (isMedioFactor(b.tpv_factor_porcion)) {
@@ -167,7 +172,7 @@ export function mergeEnteroMedioForCartaDisplay<T extends CartaMedioMergeRow>(ro
         for (let j = 0; j < rows.length; j++) {
           if (j === i) continue
           const b = rows[j]!
-          if (consumed.has(b.articulo_id)) continue
+          if (b.bdp_native_proportion != null || consumed.has(b.articulo_id)) continue
           if (!b.recipe_id || String(b.recipe_id).trim() === '') continue
           if (pairKey(b) !== pairKey(a)) continue
           if (isEnteroFactor(b.tpv_factor_porcion)) {
@@ -185,7 +190,7 @@ export function mergeEnteroMedioForCartaDisplay<T extends CartaMedioMergeRow>(ro
         for (let j = 0; j < rows.length; j++) {
           if (j === i) continue
           const b = rows[j]!
-          if (consumed.has(b.articulo_id)) continue
+          if (b.bdp_native_proportion != null || consumed.has(b.articulo_id)) continue
 
           const bIsEntero = isEnteroFactor(b.tpv_factor_porcion)
           const bIsMedio = isMedioFactor(b.tpv_factor_porcion)

@@ -12,6 +12,7 @@ import type { MenuCategoryCatalogEntry } from '@/lib/carta-plato-marbella'
 import { resolvePlatoMarbellaCategoryId } from '@/lib/carta-plato-marbella'
 import type { EventEncargoEditControl, EventOrderCartaControl } from '@/lib/event-order-carta'
 import { cn } from '@/lib/utils'
+import type { CartaNativeVariant } from '@/lib/carta-native-variants'
 
 export type PublicMenuRow = {
   articulo_id: number
@@ -122,6 +123,7 @@ export function PublicCarta({
   footer,
   hideEmptyMenuCategories = false,
   catalogDisplay = false,
+  nativeVariants,
   webControls = false,
 }: {
   items: PublicMenuRow[]
@@ -142,6 +144,7 @@ export function PublicCarta({
   hideEmptyMenuCategories?: boolean
   /** Vista de carta completa; no activar para encargos/eventos. */
   catalogDisplay?: boolean
+  nativeVariants?: CartaNativeVariant[]
   /** Espacio para los controles superpuestos de la web pública. */
   webControls?: boolean
 }) {
@@ -223,6 +226,7 @@ export function PublicCarta({
             showEmptyMenuChildCategories={!hideEmptyMenuCategories}
             homeCompact
             catalogDisplay={catalogDisplay}
+            nativeVariants={nativeVariants}
             eventOrder={eventOrder}
             eventEncargoEdit={eventEncargoEdit}
           />

@@ -10,6 +10,7 @@ import { setMenuCategorySortOrders, upsertMenuOverride } from '@/app/dashboard/c
 import { PLATO_MARBELLA_CHILD_SLUG, type PlatoMarbellaSlot } from '@/lib/carta-plato-marbella'
 import { normalizeCartaPhotoScale, type CartaPhotoScale } from '@/lib/carta-product-photo'
 import { MenuAccordion, type DigitalMenuRow } from '@/components/staff/MenuAccordion'
+import type { CartaNativeVariant } from '@/lib/carta-native-variants'
 import { MenuCategoryEditModal } from '@/components/carta/MenuCategoryEditModal'
 import { MenuItemEditModal } from '@/components/carta/MenuItemEditModal'
 
@@ -90,6 +91,7 @@ export function StaffCartaInlineEditor({
   globalEditMode = true,
   homeCompact = false,
   catalogDisplay = false,
+  nativeVariants,
   lang = DEFAULT_CARTA_LANG,
   onLangChange,
 }: {
@@ -98,6 +100,7 @@ export function StaffCartaInlineEditor({
   globalEditMode?: boolean
   homeCompact?: boolean
   catalogDisplay?: boolean
+  nativeVariants?: CartaNativeVariant[]
   lang?: CartaLang
   onLangChange?: (next: CartaLang) => void
 }) {
@@ -579,6 +582,7 @@ export function StaffCartaInlineEditor({
       <div className="flex min-h-0 flex-1 flex-col">
         <MenuAccordion
           items={digitalRows}
+          nativeVariants={nativeVariants}
           {...(onLangChange ? { lang, onLangChange } : {})}
           hideLangPicker
           homeCompact={homeCompact}

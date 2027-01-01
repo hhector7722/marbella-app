@@ -2,6 +2,7 @@ import { createClient } from '@/utils/supabase/server'
 import { canEditCartaMenu } from '@/lib/carta-permissions'
 import { PublicCarta, type PublicMenuRow } from '@/components/public/PublicCarta'
 import { isCartaDualRacionColumnError } from '@/lib/carta-dual-racion'
+import { CARTA_NATIVE_VARIANTS_COLUMNS, type CartaNativeVariant } from '@/lib/carta-native-variants'
 import {
   resolveMenuCategoryCoverById,
   resolveMenuCategoryCoverForPublicCarta,
@@ -119,6 +120,10 @@ export default async function PublicCartaPage({
   }
 
   const menuRows = (data ?? []) as unknown as PublicMenuRow[]
+  const nativeRes = await supabase.from('bdp_native_recipe_variants')
+    .select(CARTA_NATIVE_VARIANTS_COLUMNS).eq('published', true)
+  if (nativeRes.error) console.error('Native catalogue variants:', nativeRes.error.message)
+  const nativeVariants = (nativeRes.data ?? []) as unknown as CartaNativeVariant[]
   const catalogFromDb = menuCategories.map((c) => ({
     id: c.id,
     name: c.name,
@@ -176,6 +181,7 @@ export default async function PublicCartaPage({
   return (
     <PublicCarta
       items={menuRows}
+      nativeVariants={nativeVariants}
       menuCategories={menuCatalog}
       categoryCoverById={categoryCoverById}
       categoryCoverScaleById={categoryCoverScaleById}

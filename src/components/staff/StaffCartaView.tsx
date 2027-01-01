@@ -10,9 +10,11 @@ import { platoMarbellaCategoryIdFromCatalog } from '@/lib/carta-plato-marbella'
 import Link from 'next/link'
 import { ChevronLeft, Pencil, RefreshCw, X } from 'lucide-react'
 import { StaffCartaInlineEditor } from '@/components/staff/StaffCartaInlineEditor'
+import type { CartaNativeVariant } from '@/lib/carta-native-variants'
 
 export function StaffCartaView({
   items,
+  nativeVariants,
   menuCategories = [],
   categoryCoverById = {},
   categoryCoverScaleById = {},
@@ -20,6 +22,7 @@ export function StaffCartaView({
   canOpenMapeo,
 }: {
   items: DigitalMenuRow[]
+  nativeVariants?: CartaNativeVariant[]
   menuCategories?: MenuCategoryCatalogEntry[]
   categoryCoverById?: Record<string, string | null>
   categoryCoverScaleById?: Record<string, 's' | 'm' | 'l'>
@@ -98,6 +101,7 @@ export function StaffCartaView({
               globalEditMode={editing}
               homeCompact={!editing}
               catalogDisplay
+              nativeVariants={nativeVariants}
               lang={lang}
               onLangChange={setLang}
             />
@@ -105,6 +109,7 @@ export function StaffCartaView({
             <div className="flex min-h-0 flex-1 flex-col">
               <MenuAccordion
                 items={items}
+                nativeVariants={nativeVariants}
                 lang={lang}
                 onLangChange={setLang}
                 hideLangPicker

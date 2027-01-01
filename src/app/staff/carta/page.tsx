@@ -4,6 +4,7 @@ import { createClient } from '@/utils/supabase/server';
 import { canEditCartaMenu } from '@/lib/carta-permissions';
 
 import { StaffCartaView } from '@/components/staff/StaffCartaView';
+import { CARTA_NATIVE_VARIANTS_COLUMNS, type CartaNativeVariant } from '@/lib/carta-native-variants';
 
 import type { DigitalMenuRow } from '@/components/staff/MenuAccordion';
 
@@ -181,11 +182,17 @@ export default async function StaffCartaPage() {
 
 
 
+    const nativeRes = await supabase.from('bdp_native_recipe_variants')
+        .select(CARTA_NATIVE_VARIANTS_COLUMNS).eq('published', true);
+    if (nativeRes.error) console.error('Native catalogue variants:', nativeRes.error.message);
+    const nativeVariants = (nativeRes.data ?? []) as unknown as CartaNativeVariant[];
+
     return (
 
         <StaffCartaView
 
             items={(data ?? []) as unknown as DigitalMenuRow[]}
+            nativeVariants={nativeVariants}
 
             menuCategories={menuCategories.map((c) => ({
 
