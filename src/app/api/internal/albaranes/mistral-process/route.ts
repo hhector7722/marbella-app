@@ -256,6 +256,16 @@ export async function POST(request: Request) {
     const auto = autoAllowed
       ? await autoApplyFromJob(request, job, leaseToken, extractionId)
       : null
+    // Monthly financial evidence updates only the canonical purchase cost,
+    // never stock. The database validates source, mapping, freshness and locks.
+    let nativeCosts: Record<string, unknown> | null = null
+    if (nativeFinancial && job.replay_mode === 'live' && !proposals.skipped) {
+      const { data: result, error: resultError } = await db.rpc('apply_native_invoice_costs', {
+        p_invoice_id: job.invoice_id, p_extraction_id: extractionId, p_dry_run: false,
+      })
+      if (resultError || result?.ok !== true) throw new Error('native_cost_write_unavailable')
+      nativeCosts = result
+    }
     metrics = { ...metrics, duration_ms: Date.now() - started,
       line_count: canonical.lines.length, mapped_line_count: proposals.ready,
       auto_applied_line_count: Number(auto?.applied ?? 0),
@@ -263,7 +273,8 @@ export async function POST(request: Request) {
         ? auto.largePriceChanges.length : 0,
       exception_count: Array.isArray(auto?.blocked) ? auto.blocked.length : proposals.exceptions,
       auto_block_reason: typeof auto?.reason === 'string' ? auto.reason : null,
-      proposal_count: proposals.created, skipped: proposals.skipped ?? null }
+      proposal_count: proposals.created, skipped: proposals.skipped ?? null,
+      native_costs: nativeCosts }
     const { error: completeError } = await db.rpc('complete_mistral_evidence_job', {
       p_job_id: job.job_id, p_lease_token: leaseToken,
       p_evidence_extraction_id: extractionId, p_succeeded: true,
