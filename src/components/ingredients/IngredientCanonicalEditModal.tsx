@@ -87,6 +87,9 @@ export function IngredientCanonicalEditModal({
   const stagedBlobRef = useRef<string | null>(null)
   const [newName, setNewName] = useState(ingredient.name)
   const [newPrice, setNewPrice] = useState(() => priceInputValue(ingredient.current_price))
+  const [packagePriceMode, setPackagePriceMode] = useState(false)
+  const [packagePriceInput, setPackagePriceInput] = useState('')
+  const [packageCountInput, setPackageCountInput] = useState('')
   const [newUnit, setNewUnit] = useState(() => ingredient.purchase_unit || 'ud')
   const [newRecipeUnit, setNewRecipeUnit] = useState(() => ingredient.recipe_unit || ingredient.purchase_unit || 'ud')
   const [packContentInput, setPackContentInput] = useState(() =>
@@ -121,7 +124,17 @@ export function IngredientCanonicalEditModal({
   const [archiving, setArchiving] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
 
-  const parsedPrice = Number(newPrice.trim().replace(',', '.'))
+  // A package is an input format, never a second authority for ingredient prices.
+  const packageMode = packagePriceMode && newUnit === 'ud'
+  const packagePrice = Number(packagePriceInput.trim().replace(',', '.'))
+  const packageCount = Number(packageCountInput.trim())
+  const validPackage = /^\d+(?:[.,]\d{1,8})?$/.test(packagePriceInput.trim())
+    && Number.isFinite(packagePrice) && packagePrice > 0
+    && /^\d+$/.test(packageCountInput.trim())
+    && Number.isSafeInteger(packageCount) && packageCount > 0 && packageCount <= 100000
+  const parsedPrice = packageMode
+    ? (validPackage ? Number((packagePrice / packageCount).toFixed(8)) : NaN)
+    : Number(newPrice.trim().replace(',', '.'))
   const validPrice = Number.isFinite(parsedPrice) && parsedPrice > 0
   const parsedDensity = densityInput.trim() === '' ? null : Number(densityInput.trim().replace(',', '.'))
   const validDensity = parsedDensity == null || (Number.isFinite(parsedDensity) && parsedDensity > 0)
@@ -132,7 +145,7 @@ export function IngredientCanonicalEditModal({
   const priceChanged =
     baselinePrice != null
       ? !(Number.isFinite(parsedPrice) && Math.abs(parsedPrice - baselinePrice) < 1e-9)
-      : newPrice.trim() !== ''
+      : packageMode || newPrice.trim() !== ''
   const unitChanged = newUnit !== (ingredient.purchase_unit || 'ud')
   const recipeUnitChanged = newRecipeUnit !== baselineRecipeUnit
   const densityChanged =
@@ -164,7 +177,7 @@ export function IngredientCanonicalEditModal({
     nameChanged || suppliersChanged || imageChanged || canonicalChanged || packChanged
   ) && (!canonicalChanged || (validPrice && validDensity
       && (!requiresUnitTransition || validOpeningMeters)))
-    && validPackContent && validName
+    && (!packageMode || (validPackage && validPrice)) && validPackContent && validName
   const unit = newUnit || 'ud'
   const isArchived = Boolean(ingredient.archived_at)
   const displayImageSrc = previewBlobUrl ?? baselineImageUrl
@@ -531,6 +544,7 @@ export function IngredientCanonicalEditModal({
                     onChange={(event) => {
                        const chosen = event.target.value
                        setNewUnit(chosen)
+                       if (chosen !== 'ud') setPackagePriceMode(false)
                        if (chosen === 'm') {
                          setNewRecipeUnit('m')
                          if (baselineBaseUnit !== 'm') {
@@ -556,6 +570,45 @@ export function IngredientCanonicalEditModal({
                   </select>
                 </Field>
 
+                {newUnit === 'ud' && (
+                  <Field instance="ingredient-price-format" label="Formato del precio" htmlFor="ingredient-price-format">
+                    <select id="ingredient-price-format"
+                      value={packageMode ? 'package' : 'unit'}
+                      disabled={saving || configLoading}
+                      onChange={(event) => {
+                        if (event.target.value === 'unit' && packageMode && validPrice) {
+                          setNewPrice(priceInputValue(parsedPrice))
+                        }
+                        setPackagePriceMode(event.target.value === 'package')
+                      }}>
+                      <option value="unit">Por unidad</option>
+                      <option value="package">Por caja o paquete</option>
+                    </select>
+                  </Field>
+                )}
+                {packageMode ? (
+                  <div className="space-y-3 sm:col-span-2 rounded-ds-superficie border border-ds-borde p-3">
+                    <Field instance="ingredient-package-price" label="Precio de la caja o paquete (€)" htmlFor="ingredient-package-price">
+                      <input id="ingredient-package-price" inputMode="decimal" autoComplete="off"
+                        value={packagePriceInput} placeholder="Ej.: 3,15" disabled={saving || configLoading}
+                        onChange={(event) => setPackagePriceInput(event.target.value)} />
+                    </Field>
+                    <Field instance="ingredient-package-count" label="Unidades por caja o paquete" htmlFor="ingredient-package-count">
+                      <input id="ingredient-package-count" inputMode="numeric" autoComplete="off"
+                        value={packageCountInput} placeholder="Ej.: 25" disabled={saving || configLoading}
+                        onChange={(event) => setPackageCountInput(event.target.value)} />
+                    </Field>
+                    <div className="rounded-lg bg-zinc-50 p-3" aria-live="polite">
+                      <p className="text-xs font-semibold text-zinc-500">Precio por unidad que se guardará</p>
+                      <p className="font-mono text-lg font-bold tabular-nums text-zinc-950">
+                        {validPrice ? parsedPrice.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 8 }) + ' €/ud' : '—'}
+                      </p>
+                    </div>
+                    <p className="text-xs leading-snug text-zinc-500">
+                      Se guarda el coste por unidad para recetas. Para que los próximos albaranes usen el mismo formato, revisa el contenido de cada unidad facturada en el mapeo del proveedor.
+                    </p>
+                  </div>
+                ) : (
                 <Field
                   instance="ingredient-canonical-new-price"
                   label="Precio"
@@ -577,6 +630,7 @@ export function IngredientCanonicalEditModal({
                     </span>
                   </div>
                 </Field>
+                )}
               </div>
             </section>
 
@@ -646,6 +700,7 @@ export function IngredientCanonicalEditModal({
                   </select>
                 </Field>
 
+                {(newUnit !== 'ud' || newRecipeUnit !== 'ud' || densityInput.trim() !== '') && (
                 <Field
                   instance="ingredient-canonical-density"
                   label="Densidad"
@@ -667,6 +722,7 @@ export function IngredientCanonicalEditModal({
                     <span className="shrink-0 text-sm font-bold text-zinc-500">g</span>
                   </div>
                 </Field>
+                )}
                 {newUnit === 'ud' ? (
                   <div className="sm:col-span-2 space-y-2 border-t border-zinc-100 pt-3">
                     <label htmlFor="ingredient-pack-content" className="text-xs font-bold text-zinc-700">
