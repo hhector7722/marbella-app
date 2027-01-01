@@ -1,10 +1,10 @@
 type FacturaeLine = {description:string;quantity:string;unitPrice:string;netAmount:string;vatRate:string;deliveryNoteNumber:string;deliveryNoteDate:string}
 import type { CanonicalDocument } from './canonical.ts'
 export type SourceRow = FacturaeLine & {supplierProductCode: string; billingUnit: string; pageIndex: number; bruto: string}
-function decimal(s:string) {if(!/^\d{1,12}(?:\.\d{1,6})?$/.test(s))throw Error('ametller_invalid_decimal');const [w,f='']=s.split('.');return BigInt(w!)*1000000n+BigInt(f.padEnd(6,'0'))}
-function cents(s:string) {const v=decimal(s);if(v%10000n)throw Error('ametller_invalid_money');return v/10000n}
-function money(c:bigint){return (c/100n).toString()+'.'+(c%100n).toString().padStart(2,'0')}
-function abs(s:bigint){return s<0n?-s:s}
+function decimal(s:string) {if(!/^\d{1,12}(?:\.\d{1,6})?$/.test(s))throw Error('ametller_invalid_decimal');const [w,f='']=s.split('.');return BigInt(w!)*BigInt(1000000)+BigInt(f.padEnd(6,'0'))}
+function cents(s:string) {const v=decimal(s);if(v%BigInt(10000))throw Error('ametller_invalid_money');return v/BigInt(10000)}
+function money(c:bigint){return (c/BigInt(100)).toString()+'.'+(c%BigInt(100)).toString().padStart(2,'0')}
+function abs(s:bigint){return s<BigInt(0)?-s:s}
 function date(s:string){const [d,m,y]=s.split('/');const iso=y+'-'+m+'-'+d;if(!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso)throw Error('ametller_date');return iso}
 function key(line: FacturaeLine) {
   const name=line.description.normalize('NFKC').trim().toLocaleLowerCase('es').replace(/\s+/g,' ')
@@ -23,7 +23,7 @@ export function parseAmetllerNativeInvoice(text:string, parties:{sellerTaxId:str
   let note:string|null=null, deliveryDate:string|null=null, invoiceNumber:string|null=null, invoiceDate:string|null=null
   const noteAmounts=new Map<string,bigint>(), noteSummaries=new Map<string,bigint>(), vatBases=new Map<string,bigint>()
   const rowPattern=/^\s*([A-Z0-9]+)\s+(.+?)\s+(\d+\.\d{3})\s+([A-Z]+)\s+(\d+\.\d{3})\s+(\d+\.\d{2})\s+(?:(\d+(?:\.\d+)?)\s+)?(\d+\.\d{2})\s*\((\d+\.\d{2})%\)\s*$/
-  let fullBase:bigint|null=null,total:bigint|null=null,tax=0n,footer=false
+  let fullBase:bigint|null=null,total:bigint|null=null,tax=BigInt(0),footer=false
   const taxSeen=new Set<string>()
   for(const [pageIndex,page] of pages.entries()){
     if(!/^AMETLLER\s+ORIGEN\s+HORECA/im.test(page)||!/^FACTURA\s*$/m.test(page)
@@ -50,7 +50,7 @@ export function parseAmetllerNativeInvoice(text:string, parties:{sellerTaxId:str
           if(full){if(fullBase!=null)throw Error('ametller_multiple_base');fullBase=cents(full[1]!)}
           const b=full?full[2]!:band![1]!,r=full?full[3]!:band![2]!,v=full?full[4]!:band![3]!
           const key=decimal(r).toString(),base=cents(b),vat=cents(v)
-          if(taxSeen.has(key)||vatBases.get(key)!==base||abs(vat*100000000n-base*decimal(r))>100000000n)
+          if(taxSeen.has(key)||vatBases.get(key)!==base||abs(vat*BigInt(100000000)-base*decimal(r))>BigInt(100000000))
             throw Error('ametller_tax_mismatch')
           taxSeen.add(key);tax+=vat;continue
         }
@@ -64,19 +64,19 @@ export function parseAmetllerNativeInvoice(text:string, parties:{sellerTaxId:str
       if(m){
         if(!note || !deliveryDate || m[7] || noteSummaries.has(note))throw Error('ametller_pdf_row_unverified')
         const amount=cents(m[8]!),bruto=cents(m[6]!),qty=decimal(m[3]!),unitPrice=decimal(m[5]!),rate=decimal(m[9]!)
-        if(qty<=0n||unitPrice<=0n||abs(amount-bruto)>1n
-          ||abs(qty*unitPrice-amount*10000000000n)>10000000000n
-          ||![4000000n,10000000n,21000000n].includes(rate))throw Error('ametller_math')
+        if(qty<=BigInt(0)||unitPrice<=BigInt(0)||abs(amount-bruto)>BigInt(1)
+          ||abs(qty*unitPrice-amount*BigInt(10000000000))>BigInt(10000000000)
+          ||![BigInt(4000000),BigInt(10000000),BigInt(21000000)].includes(rate))throw Error('ametller_math')
         rows.push({supplierProductCode:m[1]!,description:m[2]!,quantity:m[3]!,billingUnit:m[4]!,unitPrice:m[5]!,bruto:m[6]!,netAmount:m[8]!,vatRate:m[9]!,deliveryNoteNumber:note,deliveryNoteDate:deliveryDate,pageIndex})
-        noteAmounts.set(note,(noteAmounts.get(note)??0n)+amount)
-        vatBases.set(rate.toString(),(vatBases.get(rate.toString())??0n)+amount)
+        noteAmounts.set(note,(noteAmounts.get(note)??BigInt(0))+amount)
+        vatBases.set(rate.toString(),(vatBases.get(rate.toString())??BigInt(0))+amount)
         continue
       }
       const summary=line.match(/^\s*\d+\.\d{3}\s+(\d+\.\d{2}) EUR\s*$/)
       if(summary){if(!note||noteSummaries.has(note)||noteAmounts.get(note)!==cents(summary[1]!))throw Error('ametller_delivery_subtotal');noteSummaries.set(note,cents(summary[1]!))}
     }
   }
-  const sum=rows.reduce((s,r)=>s+cents(r.netAmount),0n)
+  const sum=rows.reduce((s,r)=>s+cents(r.netAmount),BigInt(0))
   if(!invoiceNumber||!invoiceDate||!rows.length||rows.length>10000||!footer||fullBase!==sum||total!==sum+tax
     ||noteAmounts.size!==noteSummaries.size||vatBases.size!==taxSeen.size)
     throw Error('ametller_invoice_reconciliation')
