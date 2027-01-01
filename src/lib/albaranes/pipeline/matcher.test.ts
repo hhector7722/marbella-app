@@ -91,3 +91,15 @@ test('detecta conflicto real entre alias simple y alias con lote técnico', () =
   assert.equal(match.source, 'ambiguous')
   assert.equal(match.ingredientId, null)
 })
+
+test('factured format selects only a confirmed presentation of the same ingredient', () => {
+  const rows = [
+    {supplierId:1,ingredientId:'eggs',supplierProductCode:'A0803',observedName:'Huevos Camperos 12 uds',mappingVersionId:'unit',trustedPresentation:true,presentationSignature:'12|ud|12|ud',lineBillingUnit:'ud'},
+    {supplierId:1,ingredientId:'eggs',supplierProductCode:'A0803',observedName:'Huevos Camperos 12 uds',mappingVersionId:'pack',trustedPresentation:true,presentationSignature:'12|pack|12|ud',lineBillingUnit:'pack'},
+  ]
+  const input={supplierId:1,productCode:'A0803',description:'Huevos Camperos 12 uds',memory:rows}
+  assert.equal(matchSupplierProduct({...input,billedUnit:'PAC'}).mappingVersionId,'pack')
+  assert.equal(matchSupplierProduct({...input,billedUnit:'UNI'}).mappingVersionId,'unit')
+  assert.equal(matchSupplierProduct({...input,billedUnit:'KG'}).mappingVersionId,null)
+  assert.equal(matchSupplierProduct({...input,billedUnit:'PAC',memory:[...rows,{...rows[1],ingredientId:'other'}]}).ingredientId,null)
+})

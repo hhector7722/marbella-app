@@ -3,6 +3,7 @@ import { buildExactMappedSnapshot, type ExactMappingInput } from '../k5/mapped-s
 import { matchSupplierProduct, normalizeSupplierText, supplierNameKey, type SupplierProductMemory } from './matcher.ts'
 import {
   isMisreadDiscountAmount,
+  interpretAmetllerLine,
   reconcileFixedDiscountedUnitPrice,
   reconcilePercentageDiscountedUnitPrice,
   reconcileRoundedDisplayedUnitPrice,
@@ -62,8 +63,9 @@ export function assessDocument(params: {
   memory: SupplierProductMemory[]
   presentations: PresentationMemory[]
   verifiedSkuRules?: VerifiedSkuRule[]
+  verifiedBillingUnits?: boolean
 }): { lines: LineAssessment[]; documentReasons: string[]; readyCount: number } {
-  const validation = validateObservedDocument(params.document)
+  const validation = validateObservedDocument(params.document, params.supplierId)
   const lines = params.document.lines.flatMap((line, rowIndex): LineAssessment[] => {
     if (isAdministrativeNonProductRow({
       name: line.description_raw,
@@ -75,6 +77,7 @@ export function assessDocument(params: {
       discount: line.discount_raw,
     })) return []
     const check = validation.lines[rowIndex]!
+    const economicLine = interpretAmetllerLine(params.document, params.supplierId, line)
     const code = normalizeSupplierText(line.supplier_product_code_raw ?? '').replaceAll(' ', '')
     const verifiedRule = code && (params.verifiedSkuRules ?? []).find((rule) =>
       normalizeSupplierText(rule.supplier_code).replaceAll(' ', '') === code
@@ -92,7 +95,7 @@ export function assessDocument(params: {
           trustedPresentation: true }
       : matchSupplierProduct({ supplierId: params.supplierId,
           productCode: line.supplier_product_code_raw,
-          description: line.description_raw, memory: params.memory })
+          description: line.description_raw, memory: params.memory, billedUnit: params.verifiedBillingUnits === true ? line.billing_unit_raw : null })
     const reasons = [...check.reasons]
     if (!match.ingredientId) reasons.push(match.source === 'ambiguous' ? 'varios_ingredientes_posibles' : 'producto_sin_mapping')
     if (match.ingredientId && match.source === 'fuzzy') reasons.push('mapping_requires_human_review')
@@ -116,11 +119,11 @@ export function assessDocument(params: {
     // falte confirmar la presentación, pero solo con aritmética probada.
     let effectiveUnitPrice: string | null = check.priceBasis === 'billing_quantity'
       && !check.reasons.length
-      ? reconcileFixedDiscountedUnitPrice(line)
-        ?? (check.discountPercent != null ? reconcilePercentageDiscountedUnitPrice(line) : null)
-        ?? reconcileUnadjustedNetUnitPrice(line)
-        ?? ((!line.discount_raw || isMisreadDiscountAmount(line)) && !line.net_unit_price_raw
-          ? reconcileRoundedDisplayedUnitPrice(line.quantity_raw, line.unit_price_raw, line.line_total_raw)
+      ? reconcileFixedDiscountedUnitPrice(economicLine)
+        ?? (check.discountPercent != null ? reconcilePercentageDiscountedUnitPrice(economicLine) : null)
+        ?? reconcileUnadjustedNetUnitPrice(economicLine)
+        ?? ((!economicLine.discount_raw || isMisreadDiscountAmount(economicLine)) && !economicLine.net_unit_price_raw
+          ? reconcileRoundedDisplayedUnitPrice(economicLine.quantity_raw, economicLine.unit_price_raw, economicLine.line_total_raw)
           : null)
       : null
     if (presentation && check.quantity != null && check.quantity > 0

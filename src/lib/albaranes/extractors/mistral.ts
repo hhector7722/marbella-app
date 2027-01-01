@@ -82,6 +82,7 @@ export async function extractWithMistral(params: {
         'No copies el importe total de la fila en discount_raw: si cantidad por precio ya da ese importe y no se ve una cifra propia bajo DTO, usa null para discount_raw.',
         'En tablas con columnas DTO., P.UN y % IVA, DTO. es el descuento monetario, P.UN es el precio neto y % IVA es el tipo impositivo. Nunca copies % IVA a discount_raw ni DTO. a net_unit_price_raw.',
         'net_unit_price_raw solo corresponde a una columna explícita de precio unitario neto, nunca a un porcentaje de descuento ni al importe total.',
+        'Ametller Origen Horeca: en tablas Artículo / Descripción / Cantidad / Tipo Unidad / Precio / Importe / Dto. / Neto / % IVA, Precio es unitario, Importe es bruto de línea, Neto es total neto de línea. Copia Neto en line_total_raw y usa net_unit_price_raw null; conserva los descuentos visibles y no inventes un precio neto unitario.',
         'Si se factura una caja o bulto pero el precio es por kg o unidad, separa cantidad de cajas, contenido y unidad física cuando sean visibles.',
         'subtotal_raw es la base neta antes de IVA, tax_raw la cuota de IVA y total_raw el importe final a pagar; no intercambies estas cifras.',
         'Incluye una fila impresa sin cantidad solo si tiene nombre de producto; deja quantity_raw null para que se distinga de una entrega real.',

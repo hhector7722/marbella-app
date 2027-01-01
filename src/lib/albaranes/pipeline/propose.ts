@@ -15,7 +15,9 @@ type AdminClient = ReturnType<typeof createClient<any>>
 export const MISTRAL_PIPELINE_VERSION = 'mistral-pipeline-v3'
 const PROFILE_ID = 'mistral-canonical'
 const PROFILE_VERSION = '6'
+const AMETLLER_PROFILE_VERSION = '7'
 const PROFILE_HASH = createHash('sha256').update('mistral-canonical|6|schema-v2|math-v4|verified-sku-v1|vat-partial-base-v1').digest('hex')
+const AMETLLER_PROFILE_HASH = createHash('sha256').update('mistral-canonical|7|schema-v2|math-v4|verified-sku-v1|vat-partial-base-v1|ametller-row-net-v1').digest('hex')
 
 function fingerprint(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -28,6 +30,7 @@ export async function proposeMistralExtraction(params: {
   sourceHash: string
   canonical: CanonicalDocument
   correlationId: string | null
+  sourceKind?: 'ametller_native_pdf' | 'mistral_canonical'
 }): Promise<{ created: number; materialized: number; ready: number; exceptions: number;
   skipped?: string; requiresHumanReview?: boolean }> {
   const { db } = params
@@ -155,6 +158,8 @@ export async function proposeMistralExtraction(params: {
   }
 
   const supplierId = Number(invoice.supplier_id)
+  const profileVersion = supplierId === 1 ? AMETLLER_PROFILE_VERSION : PROFILE_VERSION
+  const profileHash = supplierId === 1 ? AMETLLER_PROFILE_HASH : PROFILE_HASH
   const [legacyResult, versionsResult, receiptsResult] = await Promise.all([
     db.from('supplier_item_mappings').select('id,supplier_id,supplier_item_name,ingredient_id')
       .eq('supplier_id', supplierId),
@@ -203,7 +208,8 @@ export async function proposeMistralExtraction(params: {
   if (verifiedRulesError) throw new Error('mistral_verified_sku_rules_unavailable')
   const assessment = assessDocument({ document: params.canonical, supplierId,
     memory: memory.identities, presentations: memory.presentations,
-    verifiedSkuRules: verifiedRules ?? [] })
+    verifiedSkuRules: verifiedRules ?? [],
+    verifiedBillingUnits: params.sourceKind === "ametller_native_pdf" })
 
   const { data: existing, error: existingError } = await db.from('purchase_interpretation_proposals')
     .select('id,source_row_index,supplier_profile_hash,created_at,provenance').eq('document_extraction_id', params.extractionId)
@@ -220,7 +226,7 @@ export async function proposeMistralExtraction(params: {
   const alreadyRevised = new Set((successors.data ?? []).map((row) => row.supersedes_proposal_id))
   const { currentByRow: byRow, previousByRow: previousVersionByRow } = selectReplayProposals(
     (existing ?? []) as Array<{ id: string; source_row_index: number | null;
-      supplier_profile_hash: string | null; provenance: unknown }>, PROFILE_HASH, alreadyRevised)
+      supplier_profile_hash: string | null; provenance: unknown }>, profileHash, alreadyRevised)
   const { data: supersededRows, error: supersededError } = await db.from('purchase_interpretation_proposals')
     .select('id,source_row_index').eq('document_extraction_id', params.extractionId)
     .eq('normalizer_version', 'mistral-pipeline-v2')
@@ -285,8 +291,8 @@ export async function proposeMistralExtraction(params: {
         document_extraction_id: params.extractionId,
         supplier_id: supplierId,
         supplier_profile_id: PROFILE_ID,
-        supplier_profile_version: PROFILE_VERSION,
-        supplier_profile_hash: PROFILE_HASH,
+        supplier_profile_version: profileVersion,
+        supplier_profile_hash: profileHash,
         normalizer_version: MISTRAL_PIPELINE_VERSION,
         source_file_hash: params.sourceHash,
         input_fingerprint: fingerprint([params.extractionId, rowIndex, assessmentLine, observed]),
@@ -319,7 +325,7 @@ export async function proposeMistralExtraction(params: {
         purchase_unit: assessmentLine.normalized?.purchaseUnit ?? null,
         normalized_unit_price: assessmentLine.normalized?.normalizedUnitPrice ?? null,
         created_by: invoice.created_by,
-        provenance: { schema_version: MISTRAL_PIPELINE_VERSION, source: 'mistral_canonical',
+        provenance: { schema_version: MISTRAL_PIPELINE_VERSION, source: params.sourceKind ?? 'mistral_canonical',
           trigger: 'mistral_job_completion', correlation_id: params.correlationId,
           economic_effects: false,
           legacy_line_match: legacyMatchByRow.get(rowIndex) ?? null },

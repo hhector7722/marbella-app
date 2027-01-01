@@ -562,12 +562,28 @@ export function validateObservedLine(line: CanonicalDocument['lines'][number]): 
   return { quantity, unitPrice, lineTotal, netUnitPrice, discountPercent, packageContent, priceBasis, reasons }
 }
 
-export function validateObservedDocument(document: CanonicalDocument): {
+/** Interpret only verified Ametller copies of the NETO line amount.
+ * Keep the canonical OCR evidence immutable; never waive discounts, charges or
+ * arithmetic errors. The supplier must agree with the database identity.
+ */
+export function interpretAmetllerLine(
+  document: CanonicalDocument,
+  supplierId: number | undefined,
+  line: CanonicalDocument['lines'][number],
+): CanonicalDocument['lines'][number] {
+  const name = (document.supplier_name_raw ?? '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').trim()
+  if (supplierId !== 1 || !/^AMETLLER\s+ORIGEN\s+HORECA(?:[\s,.]|$)/i.test(name)
+      || !isMisreadNetAmount(line)) return line
+  return { ...line, net_unit_price_raw: null }
+}
+
+export function validateObservedDocument(document: CanonicalDocument, supplierId?: number): {
   lines: LineCheck[]
   reasons: string[]
   lineSum: number | null
 } {
-  const lines = document.lines.map(validateObservedLine)
+  const lines = document.lines.map((line) => validateObservedLine(interpretAmetllerLine(document, supplierId, line)))
   const economicIndexes = document.lines.flatMap((source, index) =>
     isAdministrativeNonProductRow({
       name: source.description_raw,

@@ -1,5 +1,6 @@
 import { isK5ReusableMappingVersion, isTrustedLegacyImportedMappingVersion } from '../k5/trusted-mapping.ts'
-import type { SupplierProductMemory } from './matcher.ts'
+import { billingUnitKey, type SupplierProductMemory } from './matcher.ts'
+import { parseExactDecimal, toFiniteDecimalString } from '../k5/exact-decimal.ts'
 import type { PresentationMemory } from './assess.ts'
 
 export type LegacyMappingRow = {
@@ -74,8 +75,11 @@ export function buildSupplierMemory(input: {
     if (!ingredient?.purchase_unit || !ingredient.base_unit ||
         !version.line_billing_unit || !version.line_content_unit ||
         version.line_content_qty == null || version.conversion_factor == null) continue
-    const signature = [version.conversion_factor, version.line_billing_unit,
-      version.line_content_qty, version.line_content_unit].map(String).join('|')
+    const factor = parseExactDecimal(String(version.conversion_factor))
+    const content = parseExactDecimal(String(version.line_content_qty))
+    const signature = [factor ? toFiniteDecimalString(factor) : String(version.conversion_factor),
+      billingUnitKey(version.line_billing_unit), content ? toFiniteDecimalString(content) : String(version.line_content_qty),
+      billingUnitKey(version.line_content_unit)].join('|')
     presentations.push({ supplierId: version.supplier_id, ingredientId: version.ingredient_id,
       supplierProductCode: codeFor(version), observedName: version.supplier_item_name,
       mappingVersionId: version.id, trustedPresentation: true,
@@ -105,6 +109,7 @@ export function buildSupplierMemory(input: {
         supplierProductCode: presentation?.supplierProductCode ?? null, observedName: row.supplier_item_name,
         mappingVersionId: presentation?.mappingVersionId ?? null,
         trustedPresentation: Boolean(presentation),
+        lineBillingUnit: presentation?.lineBillingUnit ?? null,
         presentationSignature: presentation?.presentationSignature ?? null }
     })
   // Las correcciones versionadas sin fila legacy también son memoria verificable.

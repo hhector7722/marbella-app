@@ -7,6 +7,7 @@ export type SupplierProductMemory = {
   mappingVersionId: string | null
   trustedPresentation: boolean
   presentationSignature?: string | null
+  lineBillingUnit?: string | null
 }
 
 export type ProductMatch = {
@@ -33,6 +34,28 @@ export function supplierNameKey(value: string): string {
   // Algunos documentos incluyen un lote técnico largo delante del nombre.
   return normalized.replace(/^[A-Z0-9]{8,}\s+(?=[A-Z])/, (prefix) =>
     /\d/.test(prefix) ? '' : prefix)
+}
+
+/** Unit labels describe billing format, not a physical conversion. */
+export function billingUnitKey(value: string | null | undefined): string {
+  const x = String(value ?? '').trim().toLowerCase()
+  if (['kg','kilo','kilos','quilo','quilos'].includes(x)) return 'kg'
+  if (['ud','uds','u','un','uni','unidad','unidades'].includes(x)) return 'ud'
+  if (['pac','pack','paquete','paquetes'].includes(x)) return 'pack'
+  if (['bol','bolsa','bolsas'].includes(x)) return 'bolsa'
+  if (['ban','bandeja','bandejas'].includes(x)) return 'bandeja'
+  if (['man','manojo','manojos'].includes(x)) return 'manojo'
+  if (['cj','caja','cajas'].includes(x)) return 'caja'
+  if (['bu','bulto','bultos'].includes(x)) return 'bulto'
+  return x
+}
+
+function preferBilledUnit(rows: SupplierProductMemory[], observed: string | null | undefined) {
+  const billed = billingUnitKey(observed)
+  if (!billed || new Set(rows.map(r => r.ingredientId)).size !== 1) return rows
+  const matching = rows.filter(r => r.trustedPresentation && r.mappingVersionId
+    && billingUnitKey(r.lineBillingUnit) === billed)
+  return matching.length ? matching : rows
 }
 
 function numericTokens(value: string): string {
@@ -81,6 +104,7 @@ export function matchSupplierProduct(input: {
   productCode: string | null
   description: string
   memory: SupplierProductMemory[]
+  billedUnit?: string | null
 }): ProductMatch {
   const code = normalizeSupplierText(input.productCode ?? '').replace(/ /g, '')
   const name = supplierNameKey(input.description)
@@ -94,14 +118,14 @@ export function matchSupplierProduct(input: {
     ({ ingredientId: row.ingredientId, score: 1, name: row.observedName })))
   if (codeIngredients.size === 1) {
     const exactCodeRows = codeRows.filter((row) => supplierNameKey(row.observedName) === name)
-    return resolved(exactCodeRows.length ? exactCodeRows : codeRows, 'code', 1)
+    return resolved(preferBilledUnit(exactCodeRows.length ? exactCodeRows : codeRows, input.billedUnit), 'code', 1)
   }
 
   const exact = name ? rows.filter((row) => supplierNameKey(row.observedName) === name) : []
   const exactIngredients = new Set(exact.map((row) => row.ingredientId))
   if (exactIngredients.size > 1) return unresolved('ambiguous', exact.map((row) =>
     ({ ingredientId: row.ingredientId, score: 1, name: row.observedName })))
-  if (exactIngredients.size === 1) return resolved(exact, 'exact_name', 1)
+  if (exactIngredients.size === 1) return resolved(preferBilledUnit(exact, input.billedUnit), 'exact_name', 1)
 
   const byIngredient = new Map<string, { row: SupplierProductMemory; score: number }>()
   for (const row of rows) {

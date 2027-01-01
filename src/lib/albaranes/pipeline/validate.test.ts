@@ -487,3 +487,26 @@ test('Sanilec: subtotal parcial con IVA 21% exacto no bloquea el documento', () 
   assert.ok(validateObservedDocument({...source,total_raw:'200,00'}).reasons
     .includes('lineas_subtotal_no_reconcilian'))
 })
+
+test('Ametller confirmado: descarta copia del importe neto sin modificar evidencia', () => {
+  const lines = [
+    row({ description_raw: 'Puerro Granel', quantity_raw: '1.120', unit_price_raw: '2.000', line_total_raw: '2.24', net_unit_price_raw: '2.24' }),
+    row({ description_raw: 'Patata Agria Saco Entero 10 Kg', quantity_raw: '10.000', unit_price_raw: '0.990', line_total_raw: '9.90', net_unit_price_raw: '9.90' }),
+    row({ description_raw: 'Zanahoria Gorda', quantity_raw: '0.640', unit_price_raw: '0.990', line_total_raw: '0.63', net_unit_price_raw: '0.63' }),
+  ]
+  const doc: CanonicalDocument = { supplier_name_raw: 'AMETLLER ORIGEN HORECA, S.L.', document_number_raw: null, document_date_raw: null, currency_raw: 'EUR', subtotal_raw: null, tax_raw: null, total_raw: null, lines }
+  const original = JSON.stringify(doc)
+  const checked = validateObservedDocument(doc, 1)
+  assert.ok(checked.lines.every((line) => !line.reasons.includes('precio_neto_contradictorio')))
+  assert.ok(checked.reasons.includes('total_documento_no_verificable'))
+  assert.equal(JSON.stringify(doc), original)
+  for (const foreign of [validateObservedDocument(doc, 2), validateObservedDocument(doc), validateObservedDocument({ ...doc, supplier_name_raw: 'Otro proveedor' }, 1)]) {
+    assert.ok(foreign.lines.every((line) => line.reasons.includes('precio_neto_contradictorio')))
+  }
+  for (const line of [
+    { ...lines[0], discount_raw: '5' },
+    { ...lines[0], other_charge_raw: '1' },
+    { ...lines[0], line_total_raw: '3.50', net_unit_price_raw: '3.50' },
+    { ...lines[0], net_unit_price_raw: '3.00' },
+  ]) assert.ok(validateObservedDocument({ ...doc, lines: [line] }, 1).lines[0].reasons.includes('precio_neto_contradictorio'))
+})

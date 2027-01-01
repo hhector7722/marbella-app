@@ -5,6 +5,8 @@ import { canonicalDocumentSchema, type CanonicalDocument } from '@/lib/albaranes
 import { fileSha256, MISTRAL_EXTRACTOR_VERSION,
   MISTRAL_OCR_MODEL } from '@/lib/albaranes/extractors/mistral'
 import { extractWithMistralPageBounded } from '@/lib/albaranes/extractors/mistral-pages'
+import { nativePdfLayout } from '@/lib/albaranes/extractors/native-pdf-text'
+import { parseAmetllerNativeInvoice } from '@/lib/albaranes/extractors/ametller-native-pair'
 import { proposeMistralExtraction } from '@/lib/albaranes/pipeline/propose'
 import { documentedInvoiceDate, financialEvidence } from '@/lib/albaranes/email-financial'
 import { documentStockFullyRegistered } from '@/lib/albaranes/k5/fully-processed'
@@ -98,7 +100,9 @@ export async function POST(request: Request) {
     if (previousError) throw new Error('extraction_cache_unavailable')
 
     let canonical: CanonicalDocument
+    let nativeFinancial = false
     if (previous?.status === 'success') {
+      nativeFinancial = (previous.raw_json_artifact as Record<string, unknown>)?.extractor === 'ametller_native_pdf'
       extractionId = previous.id
       canonical = canonicalDocumentSchema.parse(
         (previous.raw_json_artifact as Record<string, unknown>)?.canonical)
@@ -110,8 +114,36 @@ export async function POST(request: Request) {
         .eq('status', 'success').order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (shadowError) throw new Error('shadow_cache_unavailable')
       let response: unknown
-      let model = MISTRAL_OCR_MODEL
-      if (shadow) {
+      let model: string = MISTRAL_OCR_MODEL
+      let native: ReturnType<typeof parseAmetllerNativeInvoice> | null = null
+      // Only a new email PDF for the confirmed Ametller supplier may use this
+      // profile. A malformed native layout falls back to the existing reader.
+      // Never replace an existing extraction or silently re-post receipts.
+      if (mimeType === 'application/pdf') {
+        const { data: candidate, error: candidateError } = await db
+          .from('purchase_invoices').select('supplier_id,source,document_kind')
+          .eq('id',job.invoice_id).single()
+        if (candidateError) throw new Error('native_supplier_unavailable')
+        if (candidate?.supplier_id === 1 && candidate?.source === 'email') {
+          try {
+            native = parseAmetllerNativeInvoice(await nativePdfLayout(Buffer.from(bytes)), {
+              sellerTaxId: 'B67875112', buyerTaxId: 'B09761628',
+            })
+          } catch { metrics.native_fallback = true }
+          if (native && candidate.document_kind && candidate.document_kind !== 'monthly_invoice')
+            throw new Error('native_document_kind_conflict')
+        }
+      }
+      if (native) {
+        nativeFinancial = true
+        canonical = native.canonical
+        model = 'pdf2json-native-ametller-v1'
+        response = { source: 'ametller_native_pdf', rows: native.rows,
+          page_count: native.pageCount, delivery_count: native.deliveryCount,
+          inventory_effects: false, original_document_sha256: hash }
+        metrics = { ...metrics, extractor: 'ametller_native_pdf', model,
+          cached:false, page_count:native.pageCount, delivery_count:native.deliveryCount }
+      } else if (shadow) {
         canonical = canonicalDocumentSchema.parse(shadow.canonical_json)
         response = shadow.raw_json_artifact
         model = shadow.model
@@ -132,15 +164,17 @@ export async function POST(request: Request) {
       const { data: inserted, error: insertError } = await db.from('document_extractions')
         .insert({ invoice_id: job.invoice_id, file_version_hash: hash,
           extractor_version: MISTRAL_EXTRACTOR_VERSION,
-          raw_json_artifact: { extractor: 'mistral', model, canonical, response },
+          raw_json_artifact: { extractor: nativeFinancial ? 'ametller_native_pdf' : 'mistral', model, canonical, response },
           status: 'success' }).select('id').single()
       if (insertError || !inserted) throw new Error('extraction_insert_failed')
       extractionId = inserted.id
     }
 
     if (!extractionId) throw new Error('extraction_missing')
-    const proposals = await proposeMistralExtraction({ db, invoiceId: job.invoice_id,
-      extractionId, sourceHash: hash, canonical, correlationId: job.correlation_id })
+    const propose = () => proposeMistralExtraction({ db, invoiceId: job.invoice_id,
+      extractionId: extractionId!, sourceHash: hash, canonical, correlationId: job.correlation_id,
+      sourceKind: nativeFinancial ? 'ametller_native_pdf' : 'mistral_canonical' })
+    const earlierProposals = nativeFinancial ? null : await propose()
     // Independently read the economic total: receipt-to-stock is NOT expense
     // accounting, especially for the dedicated supplier "Otros".
     const { data: invoiceRow, error: invoiceLookupError } = await db
@@ -156,6 +190,12 @@ export async function POST(request: Request) {
     const evidence = financialEvidence(canonical)
     if (job.replay_mode === 'live' && invoiceRow.status !== 'discarded') {
       const patch: Record<string, unknown> = {}
+      if (nativeFinancial) {
+        if (invoiceRow.supplier_id !== 1 || invoiceRow.source !== 'email'
+          || (invoiceRow.document_kind && invoiceRow.document_kind !== 'monthly_invoice'))
+          throw new Error('native_document_kind_conflict')
+        patch.document_kind='monthly_invoice'
+      }
       if (evidence && Number(invoiceRow.total_amount ?? 0) <= 0) {
         patch.total_amount = evidence.total_amount
         patch.base_amount = evidence.base_amount
@@ -183,11 +223,20 @@ export async function POST(request: Request) {
         patch.invoice_date = documentedDate
       }
       if (Object.keys(patch).length) {
-        const { error: patchError } = await db.from('purchase_invoices')
+        let patchQuery = db.from('purchase_invoices')
           .update(patch).eq('id',job.invoice_id).neq('status','discarded')
-        if (patchError) throw new Error('financial_evidence_save_failed')
+        if (nativeFinancial) {
+          patchQuery = patchQuery.eq('supplier_id',1).eq('source','email')
+          patchQuery = invoiceRow.document_kind == null
+            ? patchQuery.is('document_kind',null) : patchQuery.eq('document_kind','monthly_invoice')
+        }
+        const { data: patched, error: patchError } = await patchQuery.select('id')
+        if (patchError || (nativeFinancial && patched?.length !== 1))
+          throw new Error('financial_evidence_save_failed')
       }
     }
+
+    const proposals = earlierProposals ?? await propose()
 
     // Business rule: a received email delivery note represents goods already
     // delivered. Once OCR, supplier identity and stock units are verified,
@@ -198,6 +247,9 @@ export async function POST(request: Request) {
       && invoiceRow.document_kind === 'delivery_note'
     const autoAllowed = job.replay_mode === 'live'
       && !isOtherExpense
+      && !nativeFinancial
+      && invoiceRow.document_kind !== 'monthly_invoice'
+      && invoiceRow.document_kind !== 'other'
       && (emailDelivery || process.env.ALBARAN_AUTO_RECEIPT_MISTRAL === 'enabled')
       && !proposals.requiresHumanReview
       && (proposals.skipped == null || proposals.skipped === 'already_received')
