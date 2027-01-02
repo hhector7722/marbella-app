@@ -396,7 +396,7 @@ export function MenuAccordion({
     const encargoEditActive = Boolean(eventEncargoEdit?.active)
     const showHiddenProducts = editMode || modalEditActive || encargoEditActive
     const visibleItems = useMemo(() => {
-        if (showHiddenProducts) return items
+        if (showHiddenProducts) return eventEncargoEdit ? items : items.filter(row=>!nativeVariants?.some(v=>v.legacy_articulo_id===row.articulo_id))
         const visible = items.filter(row => !row.editor_is_hidden)
         // The legacy edit/order paths still require a unique PLU. Never send variants there.
         return catalogDisplay && !eventOrder && !eventEncargoEdit && nativeVariants?.length
@@ -968,7 +968,7 @@ export function MenuAccordion({
             if (!eventEncargoEdit) return true
             for (const sub of group._subList) {
                 for (const row of sub.rows) {
-                    if (eventEncargoEdit.enabledProductIds.has(String(row.articulo_id))) return true
+                    if (eventEncargoEdit.enabledProductIds.has(nativeCartaRowKey(row))) return true
                 }
             }
             return false
@@ -979,7 +979,7 @@ export function MenuAccordion({
     const encargoSubIsActive = useCallback(
         (sub: GroupedSub) => {
             if (!eventEncargoEdit) return true
-            return sub.rows.some((row) => eventEncargoEdit.enabledProductIds.has(String(row.articulo_id)))
+            return sub.rows.some((row) => eventEncargoEdit.enabledProductIds.has(nativeCartaRowKey(row)))
         },
         [eventEncargoEdit]
     )

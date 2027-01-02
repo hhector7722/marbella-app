@@ -1,5 +1,5 @@
 import type { PublicMenuRow } from '@/components/public/PublicCarta'
-import { eventOrderCartKey, eventOrderProductId } from '@/lib/event-order-carta'
+import { eventOrderCartKey, eventOrderProductId, legacyToastProductId } from '@/lib/event-order-carta'
 
 export type EventCategoryLimits = {
   parents?: Record<string, number>
@@ -36,11 +36,12 @@ export function parseEnabledProductIds(raw: unknown): string[] | null {
 
 export function isEventProductEnabled(productId: string, enabledIds: string[] | null): boolean {
   if (enabledIds === null) return true
-  return enabledIds.includes(productId)
+  const legacy = legacyToastProductId(productId)
+  return enabledIds.includes(productId) || (legacy != null && enabledIds.includes(legacy))
 }
 
 export function productIdsFromMenuItems(items: PublicMenuRow[]): string[] {
-  return items.map((r) => eventOrderProductId(r.articulo_id))
+  return items.map((r) => eventOrderProductId(r.articulo_id,r.bdp_native_proportion))
 }
 
 /** Si todos están activos, guardar `null` en BD. */
@@ -59,7 +60,7 @@ export function enabledSetFromStored(
   allProductIds: string[]
 ): Set<string> {
   if (enabledIds === null) return new Set(allProductIds)
-  return new Set(enabledIds)
+  return new Set(allProductIds.filter(id=>isEventProductEnabled(id,enabledIds)))
 }
 
 export function sumQtyInParent(
@@ -71,8 +72,8 @@ export function sumQtyInParent(
   for (const row of items) {
     const pk = row.category_parent_id ?? `__no_parent__:${(row.category_parent_name ?? '').trim()}`
     if (pk !== parentKey) continue
-    total += Math.max(0, Number(qtyById[eventOrderCartKey(row.articulo_id, 'entero')]) || 0)
-    total += Math.max(0, Number(qtyById[eventOrderCartKey(row.articulo_id, 'medio')]) || 0)
+    total += Math.max(0, Number(qtyById[eventOrderCartKey(row.articulo_id, 'entero',row.bdp_native_proportion)]) || 0)
+    if(row.bdp_native_proportion==null) total += Math.max(0, Number(qtyById[eventOrderCartKey(row.articulo_id, 'medio')]) || 0)
   }
   return total
 }
@@ -87,8 +88,8 @@ export function sumQtyInSub(
     const childTitleRaw = row.category_child_name?.trim() || ''
     const sk = row.category_child_id ?? `__no_child__:${childTitleRaw}`
     if (sk !== subKey) continue
-    total += Math.max(0, Number(qtyById[eventOrderCartKey(row.articulo_id, 'entero')]) || 0)
-    total += Math.max(0, Number(qtyById[eventOrderCartKey(row.articulo_id, 'medio')]) || 0)
+    total += Math.max(0, Number(qtyById[eventOrderCartKey(row.articulo_id, 'entero',row.bdp_native_proportion)]) || 0)
+    if(row.bdp_native_proportion==null) total += Math.max(0, Number(qtyById[eventOrderCartKey(row.articulo_id, 'medio')]) || 0)
   }
   return total
 }
@@ -101,7 +102,7 @@ export function validateEventOrderLimits(
 ): string[] {
   const warnings: string[] = []
   const activeItems = items.filter((r) =>
-    isEventProductEnabled(eventOrderProductId(r.articulo_id), enabledIds)
+    isEventProductEnabled(eventOrderProductId(r.articulo_id,r.bdp_native_proportion), enabledIds)
   )
 
   for (const [parentKey, max] of Object.entries(limits.parents ?? {})) {

@@ -9,7 +9,7 @@ import {
   parseEventCategoryLimits,
   type EventCategoryLimits,
 } from '@/lib/event-encargo-config'
-import { eventOrderProductId } from '@/lib/event-order-carta'
+import { eventOrderProductId, normalizeLegacyEventProductId } from '@/lib/event-order-carta'
 import { loadEventCartaMenu } from '@/lib/load-event-carta-menu'
 
 export type EncargoPageEvent = {
@@ -66,13 +66,13 @@ export async function loadEncargoPageById(
   const enabledIds = parseEnabledProductIds((event as { enabled_product_ids?: unknown }).enabled_product_ids)
   const categoryLimits = parseEventCategoryLimits((event as { category_limits?: unknown }).category_limits)
 
-  const cartaFull = await loadEventCartaMenu(supabase, [])
+  const cartaFull = await loadEventCartaMenu(supabase, [], true)
   if (!cartaFull.ok) return { ok: false, message: cartaFull.message }
 
   const allMenuItems = cartaFull.data.items
   const enabledWithMedio = expandEnabledIdsWithMedioPartners(enabledIds, allMenuItems)
   const clientMenuItems = allMenuItems.filter((row) =>
-    isEventProductEnabled(eventOrderProductId(row.articulo_id), enabledWithMedio)
+    isEventProductEnabled(eventOrderProductId(row.articulo_id,row.bdp_native_proportion), enabledWithMedio)
   )
   if (clientMenuItems.length === 0) {
     return { ok: false, message: 'No hay productos activos en este encargo.' }
@@ -87,8 +87,8 @@ export async function loadEncargoPageById(
     packItems = parsePackItems((dp as { items?: unknown })?.items)
   }
 
-  const clientIdSet = new Set(clientMenuItems.map((r) => eventOrderProductId(r.articulo_id)))
-  const startingPack = packItems.filter((it) => clientIdSet.has(it.product_id))
+  const clientIdSet = new Set(clientMenuItems.map((r) => eventOrderProductId(r.articulo_id,r.bdp_native_proportion)))
+  const startingPack = packItems.map(it=>({...it,product_id:normalizeLegacyEventProductId(it.product_id,Array.from(clientIdSet))})).filter(it=>clientIdSet.has(it.product_id))
 
   return {
     ok: true,

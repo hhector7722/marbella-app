@@ -55,7 +55,7 @@ export type EventOrderCartaControl = {
   onQuantityChange: (
     articuloId: number,
     quantity: number,
-    opts?: { portion?: EventOrderPortion }
+    opts?: { portion?: EventOrderPortion; nativeProportion?: number }
   ) => void
   /** Pulsa el producto para sumar 1 (sin +/− en la tarjeta). */
   tapToAdd?: boolean
@@ -75,7 +75,7 @@ export type EventOrderCartaControl = {
 export type EventEncargoEditControl = {
   active: boolean
   enabledProductIds: Set<string>
-  onToggleProduct: (articuloId: number) => void
+  onToggleProduct: (articuloId: number, nativeProportion?: number) => void
   onToggleParentCategory: (parentKey: string) => void
   onToggleSubCategory: (parentKey: string, subKey: string) => void
   categoryLimits: EventCategoryLimits
@@ -86,25 +86,39 @@ export type EventEncargoEditControl = {
 
 const MEDIO_SUFFIX = ':medio'
 
-export function eventOrderProductId(articuloId: number): string {
-  return String(articuloId)
+export function eventOrderProductId(articuloId: number, nativeProportion?: number): string {
+  return nativeProportion == null ? String(articuloId) : `${articuloId}:${nativeProportion}`
 }
+/** Existing event/pack IDs for the two formerly separate toast preparations. */
+export function legacyToastProductId(productId: string): string | null {
+  return productId === '21:1' ? '21' : productId === '21:2' ? '22' : null
+}
+export function normalizeLegacyEventProductId(productId: string, availableIds: readonly string[]): string {
+  if (availableIds.includes(productId)) return productId
+  return availableIds.find(id => legacyToastProductId(id) === productId) ?? productId
+}
+
 
 /** Clave de carrito: mismo artículo TPV, ración entero o medio (como en TPV). */
 export function eventOrderCartKey(
   articuloId: number,
-  portion: EventOrderPortion = 'entero'
+  portion: EventOrderPortion = 'entero',
+  nativeProportion?: number
 ): string {
-  const id = eventOrderProductId(articuloId)
+  const id = eventOrderProductId(articuloId,nativeProportion)
+  if (nativeProportion != null) return id
   return portion === 'medio' ? `${id}${MEDIO_SUFFIX}` : id
 }
 
 export function parseEventOrderCartKey(key: string): {
   articuloId: number
   portion: EventOrderPortion
+  nativeProportion?: number
 } | null {
   const raw = String(key ?? '').trim()
   if (!raw) return null
+  const native = /^([1-9]\d{0,5}):([1-9])$/.exec(raw)
+  if (native) return { articuloId: Number(native[1]), portion: 'entero', nativeProportion: Number(native[2]) }
   if (raw.endsWith(MEDIO_SUFFIX)) {
     const base = raw.slice(0, -MEDIO_SUFFIX.length)
     const articuloId = Number(base)
@@ -119,10 +133,11 @@ export function parseEventOrderCartKey(key: string): {
 export function eventOrderQtyFor(
   control: EventOrderCartaControl | undefined,
   articuloId: number,
-  portion: EventOrderPortion = 'entero'
+  portion: EventOrderPortion = 'entero',
+  nativeProportion?: number
 ): number {
   if (!control) return 0
-  return Math.max(0, Number(control.qtyByProductId[eventOrderCartKey(articuloId, portion)]) || 0)
+  return Math.max(0, Number(control.qtyByProductId[eventOrderCartKey(articuloId, portion,nativeProportion)]) || 0)
 }
 
 /** Línea lista para RPC / guardado (ración medio = mismo product_id + is_half). */
@@ -152,14 +167,14 @@ export function qtyByIdToSubmitItems(
     }
     if (parsed.portion === 'medio') {
       out.push({
-        product_id: eventOrderProductId(parsed.articuloId),
+        product_id: eventOrderProductId(parsed.articuloId,parsed.nativeProportion),
         quantity,
         is_half: true,
         ...(notes ? { notes } : {}),
       })
     } else {
       out.push({
-        product_id: eventOrderProductId(parsed.articuloId),
+        product_id: eventOrderProductId(parsed.articuloId,parsed.nativeProportion),
         quantity,
         ...(notes ? { notes } : {}),
       })

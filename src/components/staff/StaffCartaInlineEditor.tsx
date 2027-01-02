@@ -10,7 +10,8 @@ import { setMenuCategorySortOrders, upsertMenuOverride } from '@/app/dashboard/c
 import { PLATO_MARBELLA_CHILD_SLUG, type PlatoMarbellaSlot } from '@/lib/carta-plato-marbella'
 import { normalizeCartaPhotoScale, type CartaPhotoScale } from '@/lib/carta-product-photo'
 import { MenuAccordion, type DigitalMenuRow } from '@/components/staff/MenuAccordion'
-import type { CartaNativeVariant } from '@/lib/carta-native-variants'
+import { CARTA_NATIVE_VARIANTS_COLUMNS, type CartaNativeVariant } from '@/lib/carta-native-variants'
+import { NativeCartaVariantEditor } from '@/components/staff/NativeCartaVariantEditor'
 import { MenuCategoryEditModal } from '@/components/carta/MenuCategoryEditModal'
 import { MenuItemEditModal } from '@/components/carta/MenuItemEditModal'
 
@@ -111,6 +112,7 @@ export function StaffCartaInlineEditor({
   const [platoMarbellaSlotSavingId, setPlatoMarbellaSlotSavingId] = useState<number | null>(null)
   const [platoMarbellaHideNameBusyId, setPlatoMarbellaHideNameBusyId] = useState<number | null>(null)
 
+  const [currentNativeVariants,setCurrentNativeVariants]=useState<CartaNativeVariant[]>(nativeVariants??[])
   const [digitalRows, setDigitalRows] = useState<DigitalMenuRow[]>([])
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [categoryCoverById, setCategoryCoverById] = useState<Record<string, string | null>>({})
@@ -403,6 +405,9 @@ export function StaffCartaInlineEditor({
       }
 
       setDigitalRows(rows)
+      const native=await supabase.from('bdp_native_recipe_variants').select(CARTA_NATIVE_VARIANTS_COLUMNS).eq('published',true)
+      if(!native.error)setCurrentNativeVariants((native.data??[]) as unknown as CartaNativeVariant[])
+      else toast.error('No se pudieron cargar las preparaciones BDP.')
     } catch (e: any) {
       toast.error(e?.message ?? 'No se pudo cargar el editor de carta')
     } finally {
@@ -579,10 +584,11 @@ export function StaffCartaInlineEditor({
 
   return (
     <>
+      {globalEditMode&&<NativeCartaVariantEditor variants={currentNativeVariants} onSaved={updated=>setCurrentNativeVariants(rows=>rows.map(v=>v.articulo_id===updated.articulo_id&&v.native_proportion===updated.native_proportion?updated:v))}/>}
       <div className="flex min-h-0 flex-1 flex-col">
         <MenuAccordion
           items={digitalRows}
-          nativeVariants={nativeVariants}
+          nativeVariants={currentNativeVariants}
           {...(onLangChange ? { lang, onLangChange } : {})}
           hideLangPicker
           homeCompact={homeCompact}

@@ -35,3 +35,10 @@ test('fallback preserves existing items when variants unavailable',()=>{
   const rows=[row(21,'oil',2.5),row(22,'tomato',2.8)]
   assert.deepEqual(applyNativeCartaVariants(rows,[]),rows)
 })
+
+test('independent visibility never resurrects the legacy alias',()=>{
+  const rows=[row(21,'oil',2.5),row(22,'tomato',2.8),row(80,'bikini',4.8)]
+  assert.deepEqual(applyNativeCartaVariants(rows,variants.map(v=>({...v,visible_on_carta:v.native_proportion!==2}))).map(nativeCartaRowKey),['21:1','21:3','80'])
+  assert.deepEqual(applyNativeCartaVariants(rows,variants.map(v=>({...v,visible_on_carta:false}))).map(nativeCartaRowKey),['80'])
+  assert.deepEqual(applyNativeCartaVariants(rows.slice(1),variants).map(nativeCartaRowKey),['80'])
+})

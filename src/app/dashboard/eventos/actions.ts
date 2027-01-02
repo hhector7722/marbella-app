@@ -89,7 +89,8 @@ export async function upsertEventProductAvailabilityAction(input: unknown): Prom
   const { productId, isActive } = parsed.data
 
   // Fuente SSOT: `v_digital_menu_items` (carta)
-  const articuloId = Number(productId)
+  const nativeKey=/^([1-9]\d{0,5}):([1-9])$/.exec(productId)
+  const articuloId = Number(nativeKey?.[1]??productId)
   if (!Number.isFinite(articuloId) || articuloId <= 0) {
     return { success: false, message: 'Producto inválido' }
   }
@@ -103,8 +104,10 @@ export async function upsertEventProductAvailabilityAction(input: unknown): Prom
   if (error) return { success: false, message: error.message }
   if (!row) return { success: false, message: 'Producto no encontrado en la carta' }
 
-  const name = String((row as any).carta_nombre ?? '').trim()
-  const price = Number((row as any).precio)
+  const native=nativeKey?await gate.supabase.from('bdp_native_recipe_variants').select('title_es,price_carta').eq('articulo_id',articuloId).eq('native_proportion',Number(nativeKey[2])).eq('published',true).maybeSingle():null
+  if(nativeKey&&(!native?.data||native.error))return {success:false,message:'Preparación BDP no disponible'}
+  const name = String(native?.data?.title_es??(row as any).carta_nombre??'').trim()
+  const price = Number(native?.data?.price_carta??(row as any).precio)
   const parent = String((row as any).category_parent_name ?? '').trim()
   const child = String((row as any).category_child_name ?? '').trim()
   const category = [parent, child].filter(Boolean).join(' · ') || null
@@ -199,21 +202,30 @@ async function validateStaffPavelloPricing(
   const pavilionItems = items.filter((item) => item.price_mode === 'pavello')
   if (pavilionItems.length === 0) return null
 
-  const articleIds = [...new Set(pavilionItems.map((item) => Number(item.product_id)))]
+  const nativeItems = pavilionItems.filter(item=>item.product_id.includes(':'))
+  if(nativeItems.some(item=>!/^([1-9]\d{0,5}):[1-9]$/.test(item.product_id)||item.is_half))return 'Variante BDP inválida.'
+  const nativeIds = [...new Set(nativeItems.map(item=>Number(item.product_id.split(':')[0])))]
+  const {data:nativeMappings,error:nativeError}=nativeIds.length
+    ? await supabase.from('bdp_native_recipe_variants').select('articulo_id,native_proportion,recipe_id').in('articulo_id',nativeIds).eq('published',true)
+    : {data:[],error:null}
+  if(nativeError)return 'No se pudieron comprobar las variantes BDP.'
+  const nativeById=new Map((nativeMappings??[]).map(v=>[`${v.articulo_id}:${v.native_proportion}`,v.recipe_id]))
+  if(nativeItems.some(item=>!nativeById.has(item.product_id)))return 'Variante BDP no disponible.'
+  const articleIds = [...new Set(pavilionItems.filter(item=>!item.product_id.includes(':')).map((item) => Number(item.product_id)))]
   if (articleIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
     return 'Hay productos con identificadores inválidos para la tarifa de pabellón.'
   }
 
-  const { data: mappings, error: mappingError } = await supabase
+  const { data: mappings, error: mappingError } = articleIds.length ? await supabase
     .from('map_tpv_receta')
     .select('articulo_id, recipe_id')
-    .in('articulo_id', articleIds)
+    .in('articulo_id', articleIds) : {data:[],error:null}
   if (mappingError) return `No se pudo comprobar la tarifa de pabellón: ${mappingError.message}`
 
   const mappedRecipes = new Map(
     (mappings ?? []).map((mapping) => [Number(mapping.articulo_id), mapping.recipe_id])
   )
-  const recipeIds = [...new Set([...mappedRecipes.values()].filter((id): id is string => Boolean(id)))]
+  const recipeIds = [...new Set([...mappedRecipes.values(),...nativeById.values()].filter((id): id is string => Boolean(id)))]
   const { data: recipes, error: recipeError } = recipeIds.length > 0
     ? await supabase
         .from('recipes')
@@ -226,7 +238,7 @@ async function validateStaffPavelloPricing(
   const missing = new Set<string>()
 
   for (const item of pavilionItems) {
-    const recipe = byRecipeId.get(mappedRecipes.get(Number(item.product_id)) ?? '')
+    const recipe = byRecipeId.get(nativeById.get(item.product_id) ?? mappedRecipes.get(Number(item.product_id)) ?? '')
     const half = Boolean(item.is_half) ||
       /^(1\/2|½|medio|mitad|half)$/i.test(item.notes?.trim() ?? '')
     const price = half
@@ -684,9 +696,7 @@ export async function saveEventEncargoConfigAction(
   if (parsed.data.enabled_product_ids !== undefined) {
     const ids = parsed.data.enabled_product_ids
     patch.enabled_product_ids =
-      ids && ids.length > 0
-        ? Array.from(new Set(ids.map((x) => String(x).trim()).filter(Boolean)))
-        : []
+      ids === null ? null : Array.from(new Set((ids??[]).map((x) => String(x).trim()).filter(Boolean)))
   }
 
   if (parsed.data.category_limits !== undefined) {

@@ -16,6 +16,7 @@ import type { CartaNativeVariant } from '@/lib/carta-native-variants'
 
 export type PublicMenuRow = {
   articulo_id: number
+  bdp_native_proportion?: number
   editor_is_hidden?: boolean
   carta_nombre: string
   carta_nombre_es: string | null
@@ -60,6 +61,7 @@ export type PublicMenuRow = {
 export function publicMenuRowsToDigitalMenu(items: PublicMenuRow[]): DigitalMenuRow[] {
   return items.map((row) => ({
     articulo_id: row.articulo_id,
+    bdp_native_proportion: row.bdp_native_proportion,
     editor_is_hidden: row.editor_is_hidden,
     articulo_nombre: row.carta_nombre,
     carta_nombre: row.carta_nombre,

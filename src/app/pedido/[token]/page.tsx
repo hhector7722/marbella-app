@@ -116,13 +116,13 @@ export default async function ClientPedidoPage(props: { params: Promise<{ token:
   const enabledIds = parseEnabledProductIds(row.enabled_product_ids)
   const categoryLimits = parseEventCategoryLimits(row.category_limits)
 
-  const cartaFull = await loadEventCartaMenu(supabase, [])
+  const cartaFull = await loadEventCartaMenu(supabase, [], true)
   if (!cartaFull.ok) return <ErrorView message={cartaFull.message} />
 
   const allMenuItems = cartaFull.data.items
   const enabledWithMedio = expandEnabledIdsWithMedioPartners(enabledIds, allMenuItems)
   const clientMenuItems = allMenuItems.filter((r) =>
-    isEventProductEnabled(eventOrderProductId(r.articulo_id), enabledWithMedio)
+    isEventProductEnabled(eventOrderProductId(r.articulo_id,r.bdp_native_proportion), enabledWithMedio)
   )
   if (clientMenuItems.length === 0) {
     return <ErrorView message="No hay productos activos en este pedido." />

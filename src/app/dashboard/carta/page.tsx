@@ -47,7 +47,10 @@ export default async function CartaDashboardPage() {
     ...m,
     bdp_articulos: m.bdp_articulos ? withDeptNombre(m.bdp_articulos) : null,
   }))
+  const {data:nativeRows}=await supabase.from('bdp_native_recipe_variants').select('articulo_id,legacy_articulo_id').eq('published',true)
+  const nativeLegacy=new Set((nativeRows??[]).flatMap(v=>v.legacy_articulo_id!=null?[v.articulo_id,v.legacy_articulo_id]:[v.articulo_id]))
   const commercialMappings = enrichedMappings.flatMap((m) => {
+    if(nativeLegacy.has(m.articulo_id))return []
     const recipe = Array.isArray(m.recipes) ? m.recipes[0] : m.recipes
     if (recipe?.is_sellable !== true) return []
     return [{ ...m, recipes: recipe }]

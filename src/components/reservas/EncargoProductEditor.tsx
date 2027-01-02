@@ -16,7 +16,7 @@ import {
   deleteEncargoStaffAction,
   updateStaffEventOrderAction,
 } from '@/app/dashboard/eventos/actions'
-import { eventOrderProductId, parsePlatoMarbellaItemNotes } from '@/lib/event-order-carta'
+import { eventOrderProductId, normalizeLegacyEventProductId, parsePlatoMarbellaItemNotes } from '@/lib/event-order-carta'
 import { formatCartaOrderProductName } from '@/lib/carta-menu-i18n'
 import type { StaffEncargoLineItem } from '@/lib/encargo-staff-helpers'
 import {
@@ -32,6 +32,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { DashboardDetailLayout } from '@/components/dashboard/DashboardDetailLayout'
 import { createClient } from '@/utils/supabase/client'
 import { randomId } from '@/lib/random-id'
+import { CARTA_NATIVE_VARIANTS_COLUMNS, type CartaNativeVariant } from '@/lib/carta-native-variants'
 
 export type EncargoEditorMenuProduct = {
   product_id: string
@@ -189,7 +190,7 @@ function mapEncargoMenuRow(row: Record<string, unknown>): EncargoEditorMenuProdu
   const category = [parent, displayChild].filter(Boolean).join(' · ')
 
   return {
-    product_id: eventOrderProductId(row.articulo_id as number),
+    product_id: eventOrderProductId(row.articulo_id as number,row.bdp_native_proportion as number|undefined),
     name,
     category,
     parentName: parent,
@@ -533,11 +534,23 @@ export function EncargoProductEditor({
         return
       }
 
+      const native=await supabase.from('bdp_native_recipe_variants').select(CARTA_NATIVE_VARIANTS_COLUMNS).eq('published',true)
+      if(cancelled)return
+      if(native.error){toast.error('No se pudieron cargar las preparaciones BDP.');setLoadingMenu(false);return}
+      const variants=(native.data??[]) as unknown as CartaNativeVariant[]
+      const baseRows=(data??[]) as unknown as Record<string,unknown>[]
+      const legacyPlu=new Set(variants.map(v=>v.legacy_articulo_id).filter(v=>v!=null))
+      const projected=baseRows.flatMap(row=>{
+        const choices=variants.filter(v=>v.articulo_id===Number(row.articulo_id))
+        if(choices.length) return choices.map(v=>({...row,bdp_native_proportion:v.native_proportion,carta_nombre:v.title_es,precio:v.price_carta,is_carta_active:row.is_carta_active!==false&&v.visible_on_carta!==false}))
+        if(legacyPlu.has(Number(row.articulo_id)))return []
+        return [row]
+      })
       const active: EncargoEditorMenuProduct[] = []
       const inactive: EncargoEditorMenuProduct[] = []
       const allById = new Map<string, EncargoEditorMenuProduct>()
 
-      for (const row of data ?? []) {
+      for (const row of projected) {
         const product = mapEncargoMenuRow(row as Record<string, unknown>)
         if (!product) continue
         allById.set(product.product_id, product)
@@ -550,8 +563,9 @@ export function EncargoProductEditor({
 
       setLines((prev) =>
         prev.map((line) => {
-          const found = allById.get(line.product_id)
-          return found ? { ...line, name: found.name } : line
+          const pid=normalizeLegacyEventProductId(line.product_id,Array.from(allById.keys()))
+          const found = allById.get(pid)
+          return found ? { ...line, product_id:pid,name: found.name } : line
         })
       )
       setLoadingMenu(false)

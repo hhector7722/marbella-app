@@ -14,6 +14,7 @@ import { PublicCarta, type PublicMenuRow } from '@/components/public/PublicCarta
 import { DEFAULT_CARTA_LANG, getCartaDisplayName } from '@/lib/carta-menu-i18n'
 import {
   eventOrderProductId,
+  normalizeLegacyEventProductId,
   eventOrderCartKey,
   parseEventOrderCartKey,
   qtyByIdToSubmitItems,
@@ -134,7 +135,7 @@ export default function EventEncargoCartaClient({
   const [qtyById, setQtyById] = useState<Record<string, number>>(() => {
     const out: Record<string, number> = {}
     for (const it of startingPackItems ?? []) {
-      const pid = String(it.product_id ?? '').trim()
+      const pid = normalizeLegacyEventProductId(String(it.product_id ?? '').trim(), allProductIds)
       const qty = Number(it.quantity) || 0
       if (!pid || qty <= 0 || (isClientToken && parsePlatoMarbellaItemNotes(it.notes))) continue
       out[pid] = (out[pid] ?? 0) + qty
@@ -144,7 +145,7 @@ export default function EventEncargoCartaClient({
   const [lineNotesById, setLineNotesById] = useState<Record<string, string>>(() => {
     const out: Record<string, string> = {}
     for (const item of startingPackItems) {
-      const key = String(item.product_id ?? '').trim()
+      const key = normalizeLegacyEventProductId(String(item.product_id ?? '').trim(), allProductIds)
       const note = String(item.notes ?? '').trim()
       if (key && note && !(isClientToken && parsePlatoMarbellaItemNotes(note))) out[key] = note
     }
@@ -195,7 +196,7 @@ export default function EventEncargoCartaClient({
     if (editMode) {
       return allMenuItems.map((row) => ({
         ...row,
-        editor_is_hidden: !enabledSet.has(eventOrderProductId(row.articulo_id)),
+        editor_is_hidden: !enabledSet.has(eventOrderProductId(row.articulo_id,row.bdp_native_proportion)),
       }))
     }
     return clientMenuItems
@@ -245,9 +246,9 @@ export default function EventEncargoCartaClient({
   }, [])
 
   const onQuantityChange = useCallback(
-    (articuloId: number, quantity: number, opts?: { portion?: EventOrderPortion }) => {
+    (articuloId: number, quantity: number, opts?: { portion?: EventOrderPortion; nativeProportion?: number }) => {
       const portion = opts?.portion ?? 'entero'
-      const pid = eventOrderCartKey(articuloId, portion)
+      const pid = eventOrderCartKey(articuloId, portion, opts?.nativeProportion)
       setQtyById((curr) => {
         const next = Math.max(0, Math.min(999, Number(quantity) || 0))
         if (next <= 0) {
@@ -282,7 +283,7 @@ export default function EventEncargoCartaClient({
   )
 
   const cartLines = useMemo((): EventEncargoCartLine[] => {
-    const byArticulo = new Map(clientMenuItems.map((row) => [row.articulo_id, row]))
+    const byArticulo = new Map(clientMenuItems.map((row) => [eventOrderProductId(row.articulo_id,row.bdp_native_proportion), row]))
     const lines: EventEncargoCartLine[] = []
     for (const [key, quantityRaw] of Object.entries(qtyById)) {
       const quantity = Math.max(0, Number(quantityRaw) || 0)
@@ -290,7 +291,7 @@ export default function EventEncargoCartaClient({
       const parsed = parseEventOrderCartKey(key)
       const articuloId = parsed?.articuloId ?? Number(key)
       if (!Number.isFinite(articuloId) || articuloId <= 0) continue
-      const row = byArticulo.get(articuloId)
+      const row = byArticulo.get(eventOrderProductId(articuloId,parsed?.nativeProportion))
       if (!row) continue
       const baseName = getCartaDisplayName(row, DEFAULT_CARTA_LANG)
       const factor = Number(row.tpv_factor_porcion)
@@ -302,6 +303,7 @@ export default function EventEncargoCartaClient({
       lines.push({
         key,
         articuloId,
+        nativeProportion: parsed?.nativeProportion,
         name,
         quantity,
         unitPrice: cartLineUnitPrice(row, portion),
@@ -318,7 +320,7 @@ export default function EventEncargoCartaClient({
         byProductId.set(item.productId, current)
       }
       for (const [productId, entries] of byProductId) {
-        const product = byArticulo.get(productId)
+        const product = byArticulo.get(String(productId))
         if (!product) continue
         lines.push({
           key: `plato-marbella-${productId}`,
@@ -337,16 +339,16 @@ export default function EventEncargoCartaClient({
     return lines
   }, [clientMenuItems, qtyById, lineNotesById, isClientToken, platoMarbellaItems])
 
-  const addOneToCart = useCallback((articuloId: number, portion: EventOrderPortion = 'entero') => {
-    const pid = eventOrderCartKey(articuloId, portion)
+  const addOneToCart = useCallback((articuloId: number, portion: EventOrderPortion = 'entero', nativeProportion?: number) => {
+    const pid = eventOrderCartKey(articuloId, portion, nativeProportion)
     setQtyById((curr) => ({
       ...curr,
       [pid]: Math.min(999, (curr[pid] ?? 0) + 1),
     }))
   }, [])
 
-  const removeOneFromCart = useCallback((articuloId: number, portion: EventOrderPortion = 'entero') => {
-    const pid = eventOrderCartKey(articuloId, portion)
+  const removeOneFromCart = useCallback((articuloId: number, portion: EventOrderPortion = 'entero', nativeProportion?: number) => {
+    const pid = eventOrderCartKey(articuloId, portion, nativeProportion)
     setQtyById((curr) => {
       const nextQty = (curr[pid] ?? 0) - 1
       if (nextQty <= 0) {
@@ -375,8 +377,8 @@ export default function EventEncargoCartaClient({
   }, [])
 
   const onToggleProduct = useCallback(
-    (articuloId: number) => {
-      const pid = eventOrderProductId(articuloId)
+    (articuloId: number,nativeProportion?:number) => {
+      const pid = eventOrderProductId(articuloId,nativeProportion)
       setToggleBusyId(articuloId)
       setEnabledSet((prev) => {
         const next = new Set(prev)
@@ -392,7 +394,7 @@ export default function EventEncargoCartaClient({
   const onToggleParentCategory = useCallback(
     (parentKey: string) => {
       const rows = rowsForParent(allMenuItems, parentKey)
-      const ids = rows.map((r) => eventOrderProductId(r.articulo_id))
+      const ids = rows.map((r) => eventOrderProductId(r.articulo_id,r.bdp_native_proportion))
       const allOn = ids.length > 0 && ids.every((id) => enabledSet.has(id))
       toggleProductIds(ids, !allOn)
     },
@@ -402,7 +404,7 @@ export default function EventEncargoCartaClient({
   const onToggleSubCategory = useCallback(
     (_parentKey: string, subKey: string) => {
       const rows = rowsForSub(allMenuItems, subKey)
-      const ids = rows.map((r) => eventOrderProductId(r.articulo_id))
+      const ids = rows.map((r) => eventOrderProductId(r.articulo_id,r.bdp_native_proportion))
       const allOn = ids.length > 0 && ids.every((id) => enabledSet.has(id))
       toggleProductIds(ids, !allOn)
     },
@@ -607,6 +609,7 @@ export default function EventEncargoCartaClient({
             toast.success('Configuración guardada')
             trackEncargoConfigSave(event.name)
             setEditMode(false)
+            router.refresh()
           })
         }}
       >

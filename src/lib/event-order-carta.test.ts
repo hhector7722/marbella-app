@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { eventOrderItemsToStartingPack, qtyByIdToSubmitItems, formatPlatoMarbellaItemNotes, parsePlatoMarbellaItemNotes } from './event-order-carta.ts'
+import { eventOrderCartKey, parseEventOrderCartKey, normalizeLegacyEventProductId, eventOrderItemsToStartingPack, qtyByIdToSubmitItems, formatPlatoMarbellaItemNotes, parsePlatoMarbellaItemNotes } from './event-order-carta.ts'
 import { quantityForProduct } from './event-orders-matrix.ts'
 
 describe('notas del pedido cliente', () => {
@@ -70,5 +70,24 @@ describe('Plato Marbella personalizado', () => {
       name: it.name ?? 'Producto',
       unit_price: 12.9,
     })) }, '136'), 2)
+  })
+})
+
+
+describe('native BDP preparations in orders',()=>{
+  it('keeps the three variants separate across save and reopening',()=>{
+    const draft={'21:1':1,'21:2':2,'21:3':3,'80:medio':1}
+    const items=qtyByIdToSubmitItems(draft,{'21:3':'Sin sal'})
+    assert.deepEqual(items,[{product_id:'21:1',quantity:1},{product_id:'21:2',quantity:2},{product_id:'21:3',quantity:3,notes:'Sin sal'},{product_id:'80',quantity:1,is_half:true}])
+    const reopened=eventOrderItemsToStartingPack(items)
+    assert.deepEqual(reopened.map(x=>[x.product_id,x.quantity]),Object.entries(draft))
+    assert.deepEqual(parseEventOrderCartKey('21:3'),{articuloId:21,portion:'entero',nativeProportion:3})
+    assert.equal(eventOrderCartKey(21,'entero',3),'21:3')
+  })
+  it('only translates the verified legacy aliases, never grants ham implicitly',()=>{
+    assert.equal(normalizeLegacyEventProductId('21',['21:1','21:2','21:3']),'21:1')
+    assert.equal(normalizeLegacyEventProductId('22',['21:1','21:2','21:3']),'21:2')
+    assert.equal(normalizeLegacyEventProductId('21',['21:3']),'21')
+    assert.equal(normalizeLegacyEventProductId('80',['21:1']),'80')
   })
 })

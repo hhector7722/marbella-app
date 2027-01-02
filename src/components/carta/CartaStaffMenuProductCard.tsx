@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils'
 export type CartaStaffMenuProductRow = CartaNameRow &
   CartaDualRacionLabelFields & {
     articulo_id: number
+    bdp_native_proportion?: number
     category_parent_name?: string | null
     carta_photo_scale?: CartaPhotoScale | string | null
     photo_url?: string | null
@@ -68,7 +69,7 @@ export function CartaStaffMenuProductCard({
   editMode?: boolean
   productReorderMode?: boolean
   onEditProduct?: (articuloId: number) => void
-  onToggleProductActive?: (articuloId: number) => void
+  onToggleProductActive?: (articuloId: number,nativeProportion?:number) => void
   productToggleBusyId?: number | null
   onReorderTap?: (articuloId: number) => void
   rowDensity?: CartaProductGridRowDensity
@@ -102,14 +103,14 @@ export function CartaStaffMenuProductCard({
   const eventPhotoControls = eventOrderActive && Boolean(eventOrder?.photoControls)
   const eventTapToAdd = eventOrderActive && Boolean(eventOrder?.tapToAdd) && !eventPhotoControls
   const eventStepper = eventOrderActive && !eventOrder?.tapToAdd && !eventPhotoControls
-  const eventQty = eventOrderQtyFor(eventOrder, row.articulo_id, 'entero')
+  const eventQty = eventOrderQtyFor(eventOrder, row.articulo_id, 'entero',row.bdp_native_proportion)
   const eventQtyMedio = hasDualRacion
     ? medioArticuloId != null
       ? eventOrderQtyFor(eventOrder, medioArticuloId, 'entero')
       : eventOrderQtyFor(eventOrder, row.articulo_id, 'medio')
     : 0
   const eventQtyTotal = eventQty + eventQtyMedio
-  const productId = eventOrderProductId(row.articulo_id)
+  const productId = eventOrderProductId(row.articulo_id,row.bdp_native_proportion)
   const dualLabels = resolveCartaDualRacionLabels(row, lang)
   const priceEnteroLabel = formatCartaPrice(row.precio)
   const priceMedioLabel = formatCartaPrice(row.precio_medio_display)
@@ -117,7 +118,7 @@ export function CartaStaffMenuProductCard({
   const addEntero = () => {
     if (!eventOrder) return
     eventOrder.onQuantityChange(row.articulo_id, Math.min(999, eventQty + 1), {
-      portion: 'entero',
+      portion: 'entero', nativeProportion: row.bdp_native_proportion,
     })
   }
 
@@ -137,7 +138,7 @@ export function CartaStaffMenuProductCard({
   const removeEntero = () => {
     if (!eventOrder || eventQty <= 0) return
     eventOrder.onQuantityChange(row.articulo_id, Math.max(0, eventQty - 1), {
-      portion: 'entero',
+      portion: 'entero', nativeProportion: row.bdp_native_proportion,
     })
   }
 
@@ -372,7 +373,7 @@ export function CartaStaffMenuProductCard({
                   onClick={(e) => {
                     e.preventDefault()
                     e.stopPropagation()
-                    onToggleProductActive(row.articulo_id)
+                    onToggleProductActive(row.articulo_id,row.bdp_native_proportion)
                   }}
                 >
                   {busy ? (
@@ -494,16 +495,18 @@ export function CartaStaffMenuProductCard({
             onDecrement={() =>
               eventOrder.onQuantityChange(
                 row.articulo_id,
-                Math.max(0, (eventOrder.qtyByProductId[productId] ?? 0) - 1)
+                Math.max(0, (eventOrder.qtyByProductId[productId] ?? 0) - 1),
+                {nativeProportion:row.bdp_native_proportion}
               )
             }
             onIncrement={() =>
               eventOrder.onQuantityChange(
                 row.articulo_id,
-                Math.min(999, (eventOrder.qtyByProductId[productId] ?? 0) + 1)
+                Math.min(999, (eventOrder.qtyByProductId[productId] ?? 0) + 1),
+                {nativeProportion:row.bdp_native_proportion}
               )
             }
-            onChange={(qty) => eventOrder.onQuantityChange(row.articulo_id, qty)}
+            onChange={(qty) => eventOrder.onQuantityChange(row.articulo_id, qty,{nativeProportion:row.bdp_native_proportion})}
           />
         ) : null}
       </div>

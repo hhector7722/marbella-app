@@ -15,6 +15,7 @@ import type { PlatoMarbellaOrderEntry } from '@/lib/event-order-carta'
 export type EventEncargoCartLine = {
   key: string
   articuloId: number
+  nativeProportion?: number
   name: string
   quantity: number
   /** Precio unitario (€) de la ración (entero o medio). */
@@ -124,8 +125,8 @@ export function EventEncargoCartFooter({
   /** Unidades totales para el badge (estilo notificación). */
   totalUnits?: number
   limitWarnings?: string[]
-  onIncrement: (articuloId: number, portion?: 'entero' | 'medio') => void
-  onDecrement: (articuloId: number, portion?: 'entero' | 'medio') => void
+  onIncrement: (articuloId: number, portion?: 'entero' | 'medio', nativeProportion?:number) => void
+  onDecrement: (articuloId: number, portion?: 'entero' | 'medio', nativeProportion?:number) => void
   onSave: () => void
   saveDisabled?: boolean
   isPending?: boolean
@@ -356,9 +357,9 @@ export function EventEncargoCartFooter({
                       const delta = next - line.quantity
                       const portion = line.portion ?? 'entero'
                       if (delta > 0) {
-                        for (let i = 0; i < delta; i++) onIncrement(line.articuloId, portion)
+                        for (let i = 0; i < delta; i++) onIncrement(line.articuloId, portion,line.nativeProportion)
                       } else if (delta < 0) {
-                        for (let i = 0; i < -delta; i++) onDecrement(line.articuloId, portion)
+                        for (let i = 0; i < -delta; i++) onDecrement(line.articuloId, portion,line.nativeProportion)
                       }
                     }}
                     min={0}
@@ -450,11 +451,11 @@ export function EventEncargoCartFooter({
                             const delta = next - line.quantity
                             const portion = line.portion ?? 'entero'
                             if (delta > 0) {
-                              for (let i = 0; i < delta; i++) onIncrement(line.articuloId, portion)
+                              for (let i = 0; i < delta; i++) onIncrement(line.articuloId, portion,line.nativeProportion)
                             } else if (delta < 0) {
                               for (let i = 0; i < -delta; i++) {
                                 if (line.quantity - i === 1) setRemovalKey(line.key)
-                                else onDecrement(line.articuloId, portion)
+                                else onDecrement(line.articuloId, portion,line.nativeProportion)
                               }
                             }
                           }}
@@ -616,7 +617,7 @@ export function EventEncargoCartFooter({
         instance="event-encargo-cart-remove-confirm"
         parentInstance="event-encargo-cart"
         onConfirm={() => {
-          if (removalLine) onDecrement(removalLine.articuloId, removalLine.portion ?? 'entero')
+          if (removalLine) onDecrement(removalLine.articuloId, removalLine.portion ?? 'entero',removalLine.nativeProportion)
           setRemovalKey(null)
         }}
       >

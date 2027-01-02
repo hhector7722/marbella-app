@@ -3,6 +3,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { canEditCartaMenu } from '@/lib/carta-permissions'
+import { CARTA_NATIVE_VARIANTS_COLUMNS, type CartaNativeVariant } from '@/lib/carta-native-variants'
 import { normalizeCartaPhotoScale, type CartaPhotoScale } from '@/lib/carta-product-photo'
 
 /** Campos opcionales = solo se actualizan si van en el objeto (merge con fila existente). */
@@ -502,3 +503,33 @@ export async function setMenuItemSortOrders(input: MenuItemSortOrderInput[]) {
   return { success: true as const }
 }
 
+
+
+/** Edit presentation, never the canonical PLU, recipe, variant or BDP price. */
+export async function updateNativeCartaPresentation(input: {
+  articulo_id:number; native_proportion:number; title_es:string; title_ca:string; title_en:string;
+  photo_url:string|null; visible_on_carta:boolean
+}) {
+  const gate=await requireCartaEditor()
+  if(!gate.ok)return {success:false as const,error:gate.error}
+  if(!Number.isSafeInteger(input.articulo_id)||input.articulo_id<=0||!Number.isInteger(input.native_proportion)||input.native_proportion<1||input.native_proportion>9
+    ||typeof input.visible_on_carta!=='boolean')return {success:false as const,error:'Variante inválida'}
+  const titles=[input.title_es,input.title_ca,input.title_en].map(v=>typeof v==='string'?v.trim():'')
+  if(titles.some(t=>!t||t.length>120))return {success:false as const,error:'Introduce los tres nombres (máximo 120 caracteres).'}
+  let photo:string|null=null
+  if(input.photo_url!=null){
+    if(typeof input.photo_url!=='string')return {success:false as const,error:'URL inválida'}
+    photo=input.photo_url.trim()||null
+    if(photo){try{if(photo.length>2048||new URL(photo).protocol!=='https:')throw Error('invalid')}catch{return {success:false as const,error:'La fotografía debe tener una URL HTTPS válida.'}}}
+  }
+  const {data,error}=await gate.supabase.from('bdp_native_recipe_variants').update({
+    title_es:titles[0],title_ca:titles[1],title_en:titles[2],photo_url:photo,visible_on_carta:input.visible_on_carta
+  }).eq('articulo_id',input.articulo_id).eq('native_proportion',input.native_proportion).eq('published',true).select(CARTA_NATIVE_VARIANTS_COLUMNS).single()
+  if(error||!data)return {success:false as const,error:error?.message??'Variante no disponible'}
+  revalidatePath('/dashboard/carta')
+  revalidatePath('/staff/carta')
+  revalidatePath('/carta')
+  revalidatePath('/eventos/[slug]','page')
+  revalidatePath('/pedido/[token]','page')
+  return {success:true as const,variant:data as unknown as CartaNativeVariant}
+}

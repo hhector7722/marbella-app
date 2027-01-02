@@ -17,6 +17,9 @@ import {
   CARTA_PUBLIC_MENU_COLUMNS_WITH_LIGHTBOX,
   isCartaPhotoScaleColumnError,
 } from '@/lib/carta-menu-select'
+import { CARTA_NATIVE_VARIANTS_COLUMNS, applyNativeCartaVariants, type CartaNativeVariant } from '@/lib/carta-native-variants'
+import { eventOrderProductId } from '@/lib/event-order-carta'
+import { isEventProductEnabled } from '@/lib/event-encargo-config'
 import type { CartaPhotoScale } from '@/lib/carta-product-photo'
 
 type CartaMenuCategoryRow = {
@@ -39,7 +42,8 @@ export type EventCartaMenuPayload = {
 
 export async function loadEventCartaMenu(
   supabase: SupabaseClient,
-  enabledProductIds: string[]
+  enabledProductIds: string[],
+  includeNativeVariants = false
 ): Promise<{ ok: true; data: EventCartaMenuPayload } | { ok: false; message: string }> {
   const enabledSet = new Set(
     enabledProductIds.map((id) => String(id ?? '').trim()).filter(Boolean)
@@ -96,9 +100,14 @@ export async function loadEventCartaMenu(
     return { ok: false, message: `Error cargando carta: ${error.message}` }
   }
 
-  const allRows = (data ?? []) as unknown as PublicMenuRow[]
+  let allRows = (data ?? []) as unknown as PublicMenuRow[]
+  if (includeNativeVariants) {
+    const native = await supabase.from('bdp_native_recipe_variants').select(CARTA_NATIVE_VARIANTS_COLUMNS).eq('published',true)
+    if(native.error) return { ok:false, message:'No se pudieron cargar las preparaciones BDP de la carta.' }
+    allRows = applyNativeCartaVariants(allRows,(native.data??[]) as unknown as CartaNativeVariant[])
+  }
   const items = filterByEnabled
-    ? allRows.filter((row) => enabledSet.has(String(row.articulo_id)))
+    ? allRows.filter((row) => isEventProductEnabled(eventOrderProductId(row.articulo_id,row.bdp_native_proportion),Array.from(enabledSet)))
     : allRows
   if (items.length === 0) {
     return { ok: false, message: 'No hay productos en la carta para este encargo.' }
