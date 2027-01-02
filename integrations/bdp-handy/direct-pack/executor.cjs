@@ -5,6 +5,7 @@ const {assignHabitual,customerContext}=require('./habitual.cjs')
 const {safeSnapshot,verifyDelta,parseSubRows,parseHeader,rawHeader,compareExtras,expectedExtra,extraAck}=require('../direct-supplements-stage/supplements.cjs')
 const CAPABILITY='[direct-pack-v1]'
 const MIX_CAPABILITY='[direct-pack-mix-v1]'
+const MODIFIERS_CAPABILITY='[direct-modifiers-v1]'
 const norm=s=>String(s??'').normalize('NFC').trim().replace(/\s+/gu,' ').toUpperCase()
 const cents=n=>Math.round(Number(n)*100)
 const key=(plu,n)=>JSON.stringify([Number(plu),norm(n)])
@@ -142,7 +143,7 @@ function readOrder(frame){
  }
  return {mesa:Number(mesa),total:cents(amount.replace(',','.')),bag,lines}
 }
-function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeader,enableMix=false,enableHabitual=false,assignCustomer=assignHabitual,journalPath=path.join(__dirname,'..','direct-execution.json')}){
+function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeader,enableMix=false,enableHabitual=false,enableStandaloneModifiers=false,assignCustomer=assignHabitual,journalPath=path.join(__dirname,'..','direct-execution.json')}){
  return async job=>{
   let started=false
   try{
@@ -152,7 +153,8 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    const general=job.items[0]?.generalNote
    const customer=job.items[0]?.habitual
    if(customer){if(!enableHabitual)throw Error('Envío a cliente habitual no habilitado.');customerContext(customer,mesa)}
-   if(!customer&&!job.items.some(x=>x.pack)||!enableMix&&job.items.some(x=>x.generalNote||x.notes.length||x.extras.length)||job.items.some(x=>x.pack&&x.extras.length))throw Error('El TPV no admite esta combinación de modificadores del pack.')
+   const standaloneModifiers=enableStandaloneModifiers&&!!(general||job.items.some(x=>x.notes.length))
+   if(!customer&&!job.items.some(x=>x.pack)&&!standaloneModifiers||!enableMix&&job.items.some(x=>x.generalNote||x.notes.length||x.extras.length)||job.items.some(x=>x.pack&&x.extras.length))throw Error('El TPV no admite esta combinación de modificadores del pack.')
 
    const before=await snapshot(mesa)
    if(!safeSnapshot(before))throw Error('No se puede conciliar la cuenta actual.')
@@ -215,7 +217,7 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    if(!safeSnapshot(after)||customer&&(Number(after.headers[0]?.customerCode)!==customer.code||after.habitualTier!==customer.tier)||!verifyDelta(before,after,items)||cents(after.headers[0]?.total)!==total)throw Error('No coincide la conciliación de los platos en BDP.')
    if(JSON.parse(fs.readFileSync(journalPath,'utf8')).jobId!==job.id)throw Error('El registro de operación cambió.')
    fs.unlinkSync(journalPath)
-   return {status:'confirmed',detail:customer?'Comanda, mesa y ficha del cliente conciliadas en BDP.':'Plato Marbella y sus elecciones conciliados en BDP.'}
+   return {status:'confirmed',detail:customer?'Comanda, mesa y ficha del cliente conciliadas en BDP.':job.items.some(x=>x.pack)?'Plato Marbella y sus elecciones conciliados en BDP.':'Comanda, suplementos y comentarios conciliados en BDP.'}
   }catch(e){
    // Closing/resetting an incomplete BDP session may itself print. Retain the journal
    // and do not send a reset, accept, cancel, or automatic retry when in doubt.
@@ -224,4 +226,4 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
   }
  }
 }
-module.exports={CAPABILITY,MIX_CAPABILITY,makePackExecutor,readDefinition,configurePack,configureNotes}
+module.exports={CAPABILITY,MIX_CAPABILITY,MODIFIERS_CAPABILITY,makePackExecutor,readDefinition,configurePack,configureNotes}

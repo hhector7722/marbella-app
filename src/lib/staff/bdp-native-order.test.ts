@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parseNativeDraft,requiresNativeDraft,splitHandyNotes,nativeBasePrice,bdpPortionLabel,BDP_NATIVE_PORTIONS,parsePackChoices,BDP_EXTRA_HALF_PLU,bdpExtraPluForPortion,bdpExtraPluForParent,bdpExtraWholePlu,supportsDirectSupplementDraft} from './bdp-native-order.ts'
+import {parseNativeDraft,requiresNativeDraft,splitHandyNotes,nativeBasePrice,bdpPortionLabel,BDP_NATIVE_PORTIONS,parsePackChoices,BDP_EXTRA_HALF_PLU,bdpExtraPluForPortion,bdpExtraPluForParent,bdpExtraWholePlu,supportsDirectSupplementDraft,supportsDirectModifierDraft} from './bdp-native-order.ts'
 test('native half, notes, extras and general alert retain data',()=>{
  const d=parseNativeDraft([{plu:79,quantity:1,portion:'medio',note:'Sin tomáte',extras:[{plu:122,quantity:1}]}],'Para llevar')
  assert.equal(d.lines[0].portion,'medio')
@@ -73,4 +73,14 @@ test('third toast is distinct, never a sandwich half',()=>{
  assert.equal(bdpPortionLabel(21,'jamon'),'Jamón y tomate')
  assert.ok(requiresNativeDraft(draft))
  assert.throws(()=>parseNativeDraft([{plu:80,quantity:1,portion:'jamon'}],''))
+})
+
+test('ordinary modifiers use the explicit notes executor without changing supplement-only or pack paths',()=>{
+ const mixed=parseNativeDraft([{plu:80,quantity:1,portion:'medio',note:'Sin tomate',extras:[{plu:122,quantity:2}]}],'')
+ assert.equal(supportsDirectModifierDraft(mixed),true)
+ assert.equal(supportsDirectSupplementDraft(mixed),false)
+ assert.equal(supportsDirectModifierDraft(parseNativeDraft([{plu:80,quantity:1,extras:[{plu:115,quantity:1}]}],'')),false)
+ assert.equal(supportsDirectModifierDraft(parseNativeDraft([{plu:1,quantity:1}],'Para llevar')),true)
+ assert.equal(supportsDirectModifierDraft(parseNativeDraft([], 'Para llevar')),false)
+ assert.equal(supportsDirectModifierDraft(parseNativeDraft([{plu:136,quantity:1,choices:{entrante:[141,142],principal:[],guarnicion:[203]},note:'Sin sal'}],'')),false)
 })

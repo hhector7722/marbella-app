@@ -86,3 +86,51 @@ test('a verified virtual customer table sends a normal product and reconciles th
  assert.equal((await run({id:'fixture',table_number:mesa,items:[i]})).status,'confirmed')
  assert(sent);assert(!fs.existsSync(journalPath))
 })
+
+// Ordinary tables must use the exact same guarded native comment/extra protocol.
+// The transport is simulated; no physical BDP command is sent by these tests.
+function modifierFixture(t,{withExtra=false,general=false,enable=true,wrongReadback=false}={}){
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'modifier-exec-'));t.after(()=>fs.rmSync(temp,{recursive:true,force:true}))
+ const journalPath=path.join(temp,'journal'),mesa=206
+ const i={native:2,plu:1,quantity:1,unitPrice:1.6,name:'CAFE',nativeLabel:'CAFE',portion:'entero',portionDialog:false,notes:general?[]:['En got'],extras:withExtra?[{plu:216,quantity:1,name:'SUP LLET',unitPrice:.2}]:[],...(general?{generalNote:'Para llevar'}:{})}
+ const note=general?'GENERAL: Para llevar':'En got'
+ const before={mesa,headers:[],lines:[],packs:[],notes:[],extras:[],menus:[],paymentCount:0,catalog:[{plu:1,name:'CAFE',price:1.6,printRoute:'1'},{plu:216,name:'SUP LLET',price:.2,printRoute:'1'}],packOptions:[]}
+ let added=false,extra=false,comment=false,sends=0,opens=0
+ const amount=()=>added?(extra?'1,80':'1,60'):'0'
+ const extraRows=()=>frame(extra?f(1,c(f(1,1),f(2,'1,00'),f(3,'SUP LLET'))):Buffer.alloc(0))
+ const session={async ready(){return frame(f(1,f(1,mesa)))},async send(op,arg){
+  if(op===17){opens++;assert.equal(arg,'1,206');return ack([true,false],['1'])}
+  if(op===22)return frame(c(f(1,amount()),f(2,String(mesa)),...(added?[f(4,c(f(1,1),f(2,'1,000'),f(3,'CAFE'),f(5,'1')))]:[])))
+  if(op===25){added=true;return ack(Array(9).fill(false),['1,60','','0'])}
+  if(op===41){assert.equal(arg,'1');return ack([true])}
+  if(op===132)return extraRows()
+  if(op===136){assert.equal(arg,'216');extra=true;return ack([true,false],['1','1,00','SUP LLET','0,20 €'])}
+  if(op===134)return ack()
+  if(op===24){sends++;return ack()}
+  throw Error('Unexpected mocked command '+op)
+ }}
+ const packSend=async(op,arg,cmd,n)=>{
+  if(op===40){assert.equal(arg,'1');return ack([true])}
+  if(op===52)return frame(comment?f(1,c(f(1,1),f(2,'1,00'),f(3,wrongReadback?'OTHER':note))):Buffer.alloc(0))
+  if(op===56){assert.equal(n,note);comment=true;return ack([true],['1','1,00',note])}
+  if(op===54)return ack([false])
+  throw Error('Unexpected mocked comment command')
+ }
+ const total=withExtra?1.8:1.6
+ const after={...before,headers:[{reference:206,terminal:1,total}],lines:[{line:1,plu:1,qty:1,name:'CAFE',price:1.6,total,portion:1,printed:1}],notes:[{parent:1,line:1,code:0,name:note,qty:1,kind:0,subline:0}],extras:withExtra?[{parent:1,line:1,plu:216,name:'SUP LLET',qty:1,price:.2,total:.2,kind:0,subline:0}]:[]}
+ return {job:{id:'fixture',table_number:mesa,items:[i]},journalPath,sends:()=>sends,opens:()=>opens,run:makePackExecutor({snapshot:async()=>native.validateSnapshot(sends?after:before,mesa),session,packSend,header:async()=>`1,000 * CAFE|8|${extra?'0,20':'0,00'} €|1|1`,enableMix:true,enableStandaloneModifiers:enable,journalPath})}
+}
+for(const options of [{},{withExtra:true},{general:true}]){
+ test('ordinary table '+JSON.stringify(options)+' confirms exact native modifiers',async t=>{
+  const x=modifierFixture(t,options);const r=await x.run(x.job)
+  assert.equal(r.status,'confirmed',r.detail);assert.equal(x.sends(),1);assert(!fs.existsSync(x.journalPath))
+ })
+}
+test('ordinary modifiers require explicit executor capability',async t=>{
+ const x=modifierFixture(t,{enable:false});assert.equal((await x.run(x.job)).status,'rejected');assert.equal(x.opens(),0)
+})
+test('wrong comment readback never prints or retries',async t=>{
+ const x=modifierFixture(t,{withExtra:true,wrongReadback:true})
+ assert.equal((await x.run(x.job)).status,'uncertain');assert.equal(x.sends(),0);assert(fs.existsSync(x.journalPath))
+ assert.equal((await x.run(x.job)).status,'uncertain');assert.equal(x.opens(),1)
+})

@@ -3,7 +3,7 @@
 import { bdpOrderQueueBlock } from '@/lib/staff/bdp-order-queue'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { calculateBdpGrid, calculateBdpFourRowGrid } from '@/lib/staff/bdp-product-grid'
-import { bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
+import { supportsDirectModifierDraft, BDP_NATIVE_EXTRA_PRICES, bdpPortionLabel, normalizeHandyText, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft, splitHandyNotes, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, bdpExtraPluForParent, isBdpHalfExtra } from '@/lib/staff/bdp-native-order'
 import styles from './BdpOrderView.module.css'
 import { ArrowLeft, Check, LayoutGrid, Search, Trash2, X } from 'lucide-react'
 import { CartaSubcategoryPickerButton } from '@/components/carta/CartaSubcategoryPickerButton'
@@ -40,7 +40,7 @@ const plateFallbackPhotos:Partial<Record<number,string>>={
 }
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
 type ActiveJob={status:string;table_number:number}
-type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;thirdPortionReady?:boolean;supplementsReady?:boolean;packReady?:boolean;packMixReady?:boolean;habitualOrderReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:ActiveJob|null;tableActive?:ActiveJob|null;queueMultiple?:boolean;job:Job|null}
+type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;thirdPortionReady?:boolean;supplementsReady?:boolean;modifiersReady?:boolean;packReady?:boolean;packMixReady?:boolean;habitualOrderReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:ActiveJob|null;tableActive?:ActiveJob|null;queueMultiple?:boolean;job:Job|null}
 type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
@@ -202,12 +202,13 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   const needsThird=items.some(x=>x.portion==='jamon')
   let needsNative=false
   let directSupplementDraft=false
+  let directModifierDraft=false
   let directPackDraft=false
   let mixedPackDraft=false
-  try{const parsed=parseNativeDraft(items,generalNote);needsNative=requiresNativeDraft(parsed);directSupplementDraft=supportsDirectSupplementDraft(parsed);directPackDraft=supportsDirectPackDraft(parsed);mixedPackDraft=supportsMixedDirectPackDraft(parsed)}catch(e){nativeIssue=e instanceof Error?e.message:'Comanda inválida'}
+  try{const parsed=parseNativeDraft(items,generalNote);needsNative=requiresNativeDraft(parsed);directSupplementDraft=supportsDirectSupplementDraft(parsed);directModifierDraft=supportsDirectModifierDraft(parsed);directPackDraft=supportsDirectPackDraft(parsed);mixedPackDraft=supportsMixedDirectPackDraft(parsed)}catch(e){nativeIssue=e instanceof Error?e.message:'Comanda inválida'}
   const extrasRootIds=new Set(categories.filter(c=>c.parentId===null&&c.name.trim().toLocaleLowerCase('es')==='extras').map(c=>c.id))
   const extraIds=new Set(categories.filter(c=>extrasRootIds.has(c.id)||(c.parentId!==null&&extrasRootIds.has(c.parentId))).flatMap(c=>c.products))
-  const extraProducts=products.filter(p=>extraIds.has(p.id)&&!isBdpHalfExtra(p.id)&&Number(p.precio_base)>0)
+  const extraProducts=products.filter(p=>extraIds.has(p.id)&&BDP_NATIVE_EXTRA_PRICES[p.id]!==undefined&&!isBdpHalfExtra(p.id)&&Number(p.precio_base)>0)
   for(const p of extraProducts){const half=BDP_EXTRA_HALF_PLU[p.id];if(half&&byId.has(half))extraIds.add(half)}
   const roots=categories.filter(c=>c.parentId===null&&!c.hidden)
   const drinkRoots=new Set(categories.filter(c=>c.parentId===null&&isCartaDrinksSection(c.name)).map(c=>c.id))
@@ -267,7 +268,8 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     if(!operationAllowed){setEditGeneral(false);setEditLine(null);setExtraPicker(null);setPortionPicker(null);setPlatePicker(false)}
   },[operationAllowed])
   const queueBlock=bdpOrderQueueBlock(status?.queueMultiple,status?.active,status?.tableActive)
-  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!queueBlock&&units>0&&units<=20&&!busy&&!current&&!nativeIssue&&(!habitualClientCode||!!status?.habitualOrderReady)&&(!needsThird||!!status?.thirdPortionReady&&Number(byId.get(21)?.jamon_price)>0)&&(hasPlate?(!!status?.packReady&&(directPackDraft||mixedPackDraft&&!!status?.packMixReady)):(!needsNative||!!habitualClientCode||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady)))
+  if(!nativeIssue&&directModifierDraft&&!habitualClientCode&&status?.ready&&!status.modifiersReady&&!status.nativeReady)nativeIssue='El agente TPV1 no admite todavía comentarios en mesas normales.'
+  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!queueBlock&&units>0&&units<=20&&!busy&&!current&&!nativeIssue&&(!habitualClientCode||!!status?.habitualOrderReady)&&(!needsThird||!!status?.thirdPortionReady&&Number(byId.get(21)?.jamon_price)>0)&&(hasPlate?(!!status?.packReady&&(directPackDraft||mixedPackDraft&&!!status?.packMixReady)):(!needsNative||!!habitualClientCode||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady)||(directModifierDraft&&!!status?.modifiersReady)))
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
@@ -337,7 +339,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     if(!operationAllowed||requestKey||busy||units>=20)return
     const extras=(line.extras??[]).map(x=>({...x}))
     const plu=bdpExtraPluForParent(product.id,line.plu,line.portion??'entero')
-    if(!(Number(byId.get(plu)?.precio_base)>0))return
+    if(line.choices||line.plu===BDP_MARBELLA_PLU||BDP_NATIVE_EXTRA_PRICES[plu]===undefined||!(Number(byId.get(plu)?.precio_base)>0)){toast.error('Suplemento no validado para esta preparación.');return}
     const existing=extras.find(x=>x.plu===plu)
     if(existing)existing.quantity++;else extras.push({plu,quantity:1})
     vibrateOnQuantityChange()
@@ -394,7 +396,8 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
       if(!res.ok){
         if(data.code==='BDP_DIRECT_UNAVAILABLE'){
           if(!requestKey){try{localStorage.removeItem(storageKey)}catch{};setRequestKey(null)}
-          setStatus(old=>old?{...old,ready:false,nativeReady:false,supplementsReady:false,packReady:false,packMixReady:false,habitualOrderReady:false,inspectReady:false,manageReady:false,cancelProductReady:false,cancelLinePilotReady:false,tableOpsReady:false}:null)
+          setError(data.error??'TPV1 no admite esta combinación.')
+          setStatus(old=>old?{...old,ready:false,nativeReady:false,supplementsReady:false,modifiersReady:false,packReady:false,packMixReady:false,habitualOrderReady:false,inspectReady:false,manageReady:false,cancelProductReady:false,cancelLinePilotReady:false,tableOpsReady:false}:null)
           return
         }
         // 400 is a definitive validation rejection before the server inserts a job.
@@ -491,7 +494,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
       </button>
       {expanded&&<button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" data-action="delete" data-bdp-quick-actions="" className={styles.quickDelete} aria-label="Eliminar fila" title="Eliminar fila" disabled={locked} onClick={()=>removeDraftLine(lineKey(line))}><Trash2 size={17}/></button>}
       {expanded&&<div className={styles.quickActions} data-bdp-quick-actions="" role="group" aria-label={'Acciones de '+name}>
-        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked} onClick={()=>openLineEditor(line,'supplement')}><span>Suplemento</span></button>
+        <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir suplemento" title="Añadir suplemento" disabled={locked||!!line.choices||line.plu===BDP_MARBELLA_PLU} onClick={()=>openLineEditor(line,'supplement')}><span>Suplemento</span></button>
         <button type="button" data-design-exception="native-business-button:acción rápida compacta de una fila BDP" aria-label="Añadir comentario" title="Añadir comentario" disabled={locked} onClick={()=>openLineEditor(line,'comment')}><span>Comentario</span></button>
         <button type="button" aria-label="Restar una unidad" title="Restar una unidad" disabled={locked} data-action="decrease" onClick={()=>decreaseDraftLine(lineKey(line))}><span aria-hidden="true">−</span></button>
         <button type="button" aria-label="Sumar una unidad" title={canIncrementDraftLine(line)?'Sumar una unidad':'No se puede aumentar esta línea con los límites de envío de BDP'} disabled={locked||!canIncrementDraftLine(line)} data-action="increase" onClick={()=>incrementDraftLine(lineKey(line))}><span aria-hidden="true">+</span></button>
@@ -520,9 +523,10 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
               {status?.ready?<Check size={11} strokeWidth={3} aria-hidden/>:<X size={11} strokeWidth={3} aria-hidden/>}
             </span>
           </div>
-          {(status?.operationAllowed===false||error||current?.result?.detail||(!current&&queueBlock))&&(
+          {(status?.operationAllowed===false||error||nativeIssue||current?.result?.detail||(!current&&queueBlock))&&(
             <div className={styles.orderStatusOverlay} role="status">
               {status?.operationAllowed===false&&<p>Modo consulta · {status.operationMessage}</p>}
+              {nativeIssue&&<p role="alert">{nativeIssue}</p>}
               {!current&&queueBlock&&<p>{queueBlock==='reconciliation'?'Hay un envío pendiente de revisión en BDP.':queueBlock==='table'?'Esta mesa ya tiene una operación pendiente.':'Otra comanda ocupa el ejecutor.'}</p>}
               {current?.result?.detail&&<p>{current.result.detail}</p>}
               {error&&<p className="text-rose-200" role="alert">{error}</p>}
@@ -617,7 +621,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           </div>
         </footer>
       </div>
-      <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} open={accountOpen} onClose={()=>setAccountOpen(false)} refreshToken={accountRefresh} refreshPending={accountRefreshing} disabled={busy||!!requestKey} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={operationAllowed&&!requestKey&&!busy&&!accountRefreshing&&!!status?.manageReady} cancelLinePilotReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelLinePilotReady && tableNumber===11} extendedReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.tableOpsReady} cancelProductReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelProductReady} agentBusy={!!status?.active} products={byId} onInspection={setAccount} onBusyChange={setAccountBusy} onLoadingChange={setAccountLoading} draftRows={pendingRows} expandedLine={expandedLine} setExpandedLine={setExpandedLine} draftCount={items.length} draftTotal={total} draftStatus={<>{error&&<p role="alert" className={styles.manageError}>{error}</p>}{current?.result?.detail&&<p role="status">{current.result.detail}</p>}</>} draftNote={generalNote} onClearDraft={clearDraft} draftAllowed={operationAllowed&&!locked} onCancellationChange={setAccountCancelPending} draftActions={<button type="button" disabled={locked} className={styles.headerComment} data-design-exception="native-business-button:mismo estilo que comentario de fila BDP" title="Comentario general" aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><span>Comentario</span></button>} sendAction={sendAction('bdp-account-send')}/>
+      <BdpTableManager key={tableNumber} tableNumber={tableNumber} storageScope={storageScope} open={accountOpen} onClose={()=>setAccountOpen(false)} refreshToken={accountRefresh} refreshPending={accountRefreshing} disabled={busy||!!requestKey} inspectReady={!!(status?.inspectReady??status?.manageReady)} ready={operationAllowed&&!requestKey&&!busy&&!accountRefreshing&&!!status?.manageReady} cancelLinePilotReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelLinePilotReady && tableNumber===11} extendedReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.tableOpsReady} cancelProductReady={operationAllowed&&!locked&&!accountRefreshing&&!!status?.cancelProductReady} agentBusy={!!status?.active} products={byId} onInspection={setAccount} onBusyChange={setAccountBusy} onLoadingChange={setAccountLoading} draftRows={pendingRows} expandedLine={expandedLine} setExpandedLine={setExpandedLine} draftCount={items.length} draftTotal={total} draftStatus={<>{nativeIssue&&<p role="alert" className={styles.manageError}>{nativeIssue}</p>}{error&&<p role="alert" className={styles.manageError}>{error}</p>}{current?.result?.detail&&<p role="status">{current.result.detail}</p>}</>} draftNote={generalNote} onClearDraft={clearDraft} draftAllowed={operationAllowed&&!locked} onCancellationChange={setAccountCancelPending} draftActions={<button type="button" disabled={locked} className={styles.headerComment} data-design-exception="native-business-button:mismo estilo que comentario de fila BDP" title="Comentario general" aria-label="Comentario general de la comanda" onClick={()=>{setNoteDraft(generalNote);setEditGeneral(true)}}><span>Comentario</span></button>} sendAction={sendAction('bdp-account-send')}/>
       <Modal open={editGeneral} onClose={()=>setEditGeneral(false)} title="Comentario general" variant="compact" scheme="dark" hideHeaderDivider dismissScope="self" instance="bdp-general-note" parentInstance="bdp-table-management" footer={<Button type="button" variant="primary" instance="bdp-save-general-note" disabled={locked} onClick={()=>{const note=normalizeHandyText(noteDraft.replace(/\r?\n/g,' / '));try{parseNativeDraft([],note)}catch(e){toast.error(e instanceof Error?e.message:'Comentario incompatible');return}if(note!==noteDraft.trim())toast.message('Comentario adaptado a Handy');setGeneralNote(note);setEditGeneral(false)}}>Guardar</Button>}>
         <div className={styles.quickModifierEditor}><div className={styles.commentChips}>{catalog?.generalCommentOptions?.map(note=><button type="button" key={note} aria-pressed={noteDraft.split('\n').includes(note)} onClick={()=>setNoteDraft(old=>toggleComment(old,note,500))}>{note}</button>)}</div>
         <textarea className={styles.modifierInput} rows={4} maxLength={120} placeholder="Texto libre..." value={noteDraft} onChange={event=>setNoteDraft(event.target.value)}/>
@@ -650,7 +654,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
       <Modal open={extraPicker!==null} onClose={()=>setExtraPicker(null)} title={extraPicker?displayName(extraPicker):'Suplemento'} variant="compact" scheme="dark" hideHeaderDivider instance="bdp-extra-target">
         {extraPicker&&<div className={styles.quickModifierEditor}>
           <Button type="button" variant="secondary" instance="bdp-extra-general" disabled={locked} onClick={()=>{change(extraPicker.id,1);setExtraPicker(null)}}>A la cuenta general</Button>
-          {items.filter(line=>!extraIds.has(line.plu)).map(line=><Button key={lineKey(line)} type="button" variant="secondary" instance="bdp-extra-line" disabled={locked} onClick={()=>addExtraToLine(extraPicker,line)}>{line.quantity>1?'Una unidad de ':''}{byId.get(line.plu)?displayName(byId.get(line.plu)!):'PLU '+line.plu}{Number(byId.get(line.plu)?.medio_price)>0?' · '+bdpPortionLabel(line.plu,line.portion??'entero'):''}{line.note?' · '+line.note:''}{line.extras?.length?' · '+line.extras.map(e=>byId.get(e.plu)?displayName(byId.get(e.plu)!):'PLU '+e.plu).join(', '):''}</Button>)}
+          {items.filter(line=>!extraIds.has(line.plu)&&!line.choices&&line.plu!==BDP_MARBELLA_PLU&&BDP_NATIVE_EXTRA_PRICES[extraPicker.id]!==undefined).map(line=><Button key={lineKey(line)} type="button" variant="secondary" instance="bdp-extra-line" disabled={locked} onClick={()=>addExtraToLine(extraPicker,line)}>{line.quantity>1?'Una unidad de ':''}{byId.get(line.plu)?displayName(byId.get(line.plu)!):'PLU '+line.plu}{Number(byId.get(line.plu)?.medio_price)>0?' · '+bdpPortionLabel(line.plu,line.portion??'entero'):''}{line.note?' · '+line.note:''}{line.extras?.length?' · '+line.extras.map(e=>byId.get(e.plu)?displayName(byId.get(e.plu)!):'PLU '+e.plu).join(', '):''}</Button>)}
           <p className={styles.plateNotice}>El suplemento se registra como artículo asociado y su importe se suma a la línea.</p>
         </div>}
       </Modal>

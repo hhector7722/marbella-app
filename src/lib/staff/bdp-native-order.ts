@@ -126,6 +126,10 @@ export const requiresNativeDraft=(draft:NativeDraft)=>!!draft.generalNote||draft
 // Direct native supplements/portions are verified separately from notes and packs.
 export const supportsDirectSupplementDraft=(draft:NativeDraft)=>!draft.generalNote&&draft.lines.every(x=>!x.pack&&!x.notes.length)
 
+// A separate signed agent capability is required for ordinary tables with comments.
+export const DIRECT_MODIFIERS_CAPABILITY='[direct-modifiers-v1]'
+export const supportsDirectModifierDraft=(draft:NativeDraft)=>!draft.lines.some(x=>x.pack)&&draft.lines.length>0&&(!!draft.generalNote||draft.lines.some(x=>x.notes.length>0))
+
 export const supportsDirectPackDraft=(draft:NativeDraft)=>!draft.generalNote&&draft.lines.some(x=>!!x.pack)&&draft.lines.every(x=>!x.notes.length&&!x.extras.length)
 
 export const supportsMixedDirectPackDraft=(draft:NativeDraft)=>draft.lines.some(x=>!!x.pack)&&draft.lines.every(x=>!x.pack||!x.extras.length)

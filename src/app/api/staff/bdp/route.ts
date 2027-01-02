@@ -2,7 +2,7 @@ import { parseCustomerPriceSnapshot, customerArticlePrice } from '@/lib/staff/bd
 import { bdpCustomerTable, bdpDirectoryFresh, canPrepareDirectoryCustomer, parseBdpCustomerDirectory } from '@/lib/staff/bdp-customer-directory'
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { NATIVE_THIRD_CAPABILITY, BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft } from '@/lib/staff/bdp-native-order'
+import { DIRECT_MODIFIERS_CAPABILITY, supportsDirectModifierDraft, NATIVE_THIRD_CAPABILITY, BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft } from '@/lib/staff/bdp-native-order'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
@@ -148,7 +148,7 @@ export async function GET(req:Request) {
       tableParam!==null?pending().eq('table_number',Number(tableParam)).limit(1).maybeSingle():Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error||tableActive.error)throw new Error('BDP queue unavailable')
-    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),thirdPortionReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_THIRD_CAPABILITY),supplementsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-supplements-v1]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),habitualOrderReady:isFresh(state.data)&&String(state.data?.detail??'').includes(HABITUAL_ORDER),packMixReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-mix-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,tableActive:tableActive.data,queueMultiple:state.data?.multi_order_queue===true,job:job.data}
+    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),thirdPortionReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_THIRD_CAPABILITY),supplementsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-supplements-v1]'),modifiersReady:isFresh(state.data)&&String(state.data?.detail??'').split(/\s+/).includes(DIRECT_MODIFIERS_CAPABILITY),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),habitualOrderReady:isFresh(state.data)&&String(state.data?.detail??'').includes(HABITUAL_ORDER),packMixReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-mix-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,tableActive:tableActive.data,queueMultiple:state.data?.multi_order_queue===true,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -256,7 +256,7 @@ export async function POST(req:Request) {
     if(hasPack&&!capabilities.includes('[direct-pack-v1]'))return response({error:'TPV1 no admite este pack por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     if(hasPack&&!supportsMixedDirectPackDraft(draft))return response({error:'Selecciona los suplementos en su producto, no dentro del Plato Marbella.'},400)
     if(hasPack&&!supportsDirectPackDraft(draft)&&!capabilities.includes('[direct-pack-mix-v1]'))return response({error:'El TPV todavía no admite este envío combinado.',code:'BDP_DIRECT_UNAVAILABLE'},503)
-    if(native&&!clientOrder&&!hasPack&&!capabilities.includes('[direct-native-v2]')&&!(supportsDirectSupplementDraft(draft)&&capabilities.includes('[direct-supplements-v1]')))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+    if(native&&!clientOrder&&!hasPack&&!capabilities.includes('[direct-native-v2]')&&!(supportsDirectSupplementDraft(draft)&&capabilities.includes('[direct-supplements-v1]'))&&!(supportsDirectModifierDraft(draft)&&capabilities.split(/\s+/).includes(DIRECT_MODIFIERS_CAPABILITY)))return response({error:'TPV1 no admite esta combinación por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     const componentIds=[...new Set(draft.lines.flatMap(x=>(x.pack??[]).map(e=>e.plu)))]
     const components=componentIds.length?await database.from('bdp_articulos').select('id,nombre').eq('archivado_en_bdp',false).in('id',componentIds):{data:[],error:null}
     if(components.error)throw components.error
