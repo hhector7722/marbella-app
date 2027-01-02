@@ -8,7 +8,8 @@ export function parseSanilecNativeInvoice(pages:NativePage[]){
   if(!current)return
   const c=current;current=null
   if(!c.quantity&&!c.price&&!c.net){
-   if(/^Retirar para su postior abono\b/i.test(c.description??''))return
+   if(/^Retirar para su postior abono\b/i.test(c.description??'')
+      || /^Entrega de género pendiente correspondiente a n\/tro Alb\.\s*A\/\s*\d+\s+/i.test(c.description??''))return
    throw Error('sanilec_unpriced_row')
   }
   if(!c.quantity||!c.price||!c.net||!c.code||!c.description||!note)throw Error('sanilec_row_incomplete')
@@ -54,3 +55,4 @@ export function parseSanilecNativeInvoice(pages:NativePage[]){
  rows.forEach(r=>r.vatRate=String(taxRate));verifyVatBands(rows,new Map([[taxRate,{base,tax}]]),base,tax)
  return finishNative({profile:'sanilec_financial_v1',supplierId:9,kind:'monthly_invoice',supplier:'SANILEC, S.L.',number,date,rows,base,tax,gross,priceBasis:'listed',pageCount:pages.length})
 }
+

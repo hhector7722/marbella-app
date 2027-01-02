@@ -4,13 +4,13 @@ export type FinancialKind='monthly_invoice'|'other'
 export type NativeFinancialLine={
  supplierProductCode:string;description:string;quantity:string;billingUnit:string|null;
  unitPrice:string;netAmount:string;vatRate:string;deliveryNoteNumber:string|null;deliveryNoteDate:string|null;
- pageIndex:number;priceBasis:'listed'|'line_net';rawDiscount?:string|null;grossAmount?:string|null
+ pageIndex:number;priceBasis:'listed'|'line_net';rawDiscount?:string|null;rawDiscountIsPercent?:boolean;grossAmount?:string|null
 }
 export type VerifiedNativeFinancial={profile:string;supplierId:number;kind:FinancialKind;inventoryEffects:false;canonical:CanonicalDocument;rows:NativeFinancialLine[];pageCount:number;deliveryCount:number;priceBasis:'listed'|'line_net'}
 export function canonicalNativeLine(r:NativeFinancialLine):CanonicalLine{
  return {page_index:r.pageIndex,supplier_product_code_raw:r.supplierProductCode,description_raw:r.description,quantity_raw:r.quantity,
  billing_unit_raw:r.billingUnit,package_count_raw:null,units_per_package_raw:null,content_per_unit_raw:null,content_unit_raw:null,
- unit_price_raw:r.unitPrice,discount_raw:null,discount_header_raw:null,other_charge_raw:null,other_charge_header_raw:null,
+ unit_price_raw:r.unitPrice,discount_raw:r.rawDiscountIsPercent ? r.rawDiscount??null : null,discount_header_raw:r.rawDiscountIsPercent ? 'Dto. %' : null,other_charge_raw:null,other_charge_header_raw:null,
  net_unit_price_raw:null,line_total_raw:r.netAmount,tax_rate_raw:r.vatRate}
 }
 export const money=(c:number)=>(c/100).toFixed(2)
@@ -38,3 +38,4 @@ export function verifyVatBands(rows:NativeFinancialLine[],bands:Map<number,{base
  for(const [rate,net]of sums){const b=bands.get(rate);if(!b||b.base!==net||Math.abs(b.tax-Math.round(net*rate/100))>1)throw Error('native_vat_math')}
  if([...bands.values()].reduce((s,b)=>s+b.base,0)!==base||[...bands.values()].reduce((s,b)=>s+b.tax,0)!==tax)throw Error('native_vat_total')
 }
+

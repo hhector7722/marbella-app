@@ -34,3 +34,13 @@ test('Sanilec preserves a genuine credit and never treats it as inventory',()=>{
  row(41.90,[[5.47,'3,00 21,00% 0,63 5,20%']]),row(46.09,[[30,'3,63']])]}
  const d=parseSanilecNativeInvoice([p]);assert.equal(d.rows.length,2);assert.equal(d.rows[1]!.quantity,'-1');assert.equal(d.inventoryEffects,false);assert.equal(d.canonical.total_raw,'3.63')
 })
+
+test('Sanilec retains physical delivery reference without counting an explicitly unpriced pending-delivery line as another invoice row',()=>{
+ const p:NativePage={width:37.188,height:52.625,rows:[
+ row(1,[[1,'SANILEC B64993975 B09761628']]),row(3,[[1,'Nº Factura : A/1']]),row(4,[[1,'Fecha: 01/01/2027']]),row(13.17,[[2,'Artículo'],[24,'Cantidad'],[28,'Precio']]),
+ row(14.16,[[5.47,'ALBARAN:2027-A/1 01/01/2027']]),row(15.08,[[2,'TW0001'],[5.47,'ITEM PAQUETE'],[24,'2'],[27,'3,0000'],[33,'6,00']]),
+ row(17.16,[[5.47,'ALBARAN:2027-A/2 01/01/2027']]),row(18.08,[[2,'TW0001'],[5.47,'Entrega de género pendiente correspondiente a n/tro Alb. A/ 1 ITEM PAQUETE']]),
+ row(41.90,[[5.47,'6,00 21,00% 1,26 5,20%']]),row(46.09,[[30,'7,26']])]}
+ const d=parseSanilecNativeInvoice([p]);assert.equal(d.rows.length,1);assert.equal(d.canonical.total_raw,'7.26');assert.equal(d.inventoryEffects,false)
+ assert.throws(()=>parseSanilecNativeInvoice([{...p,rows:p.rows.map(r=>r.y===18.08?row(r.y,[[2,'TW0001'],[5.47,'otro producto sin precio']]):r)}]))
+})
