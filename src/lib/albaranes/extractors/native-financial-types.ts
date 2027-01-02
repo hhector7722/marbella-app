@@ -2,9 +2,9 @@ import type { CanonicalDocument } from './canonical.ts'
 type CanonicalLine=CanonicalDocument['lines'][number]
 export type FinancialKind='monthly_invoice'|'other'
 export type NativeFinancialLine={
- supplierProductCode:string;description:string;quantity:string;billingUnit:string|null;
+ supplierProductCode:string|null;description:string;quantity:string;billingUnit:string|null;
  unitPrice:string;netAmount:string;vatRate:string;deliveryNoteNumber:string|null;deliveryNoteDate:string|null;
- pageIndex:number;priceBasis:'listed'|'line_net';rawDiscount?:string|null;rawDiscountIsPercent?:boolean;grossAmount?:string|null
+ pageIndex:number;priceBasis:'listed'|'line_net';rawDiscount?:string|null;rawDiscountIsPercent?:boolean;grossAmount?:string|null;printedUnitPrice?:string;financialPeriodStart?:string;financialPeriodEnd?:string
 }
 export type VerifiedNativeFinancial={profile:string;supplierId:number;kind:FinancialKind;inventoryEffects:false;canonical:CanonicalDocument;rows:NativeFinancialLine[];pageCount:number;deliveryCount:number;priceBasis:'listed'|'line_net'}
 export function canonicalNativeLine(r:NativeFinancialLine):CanonicalLine{
@@ -27,7 +27,7 @@ export const cents=(r:string)=>Math.round(parseNumber(r)*100)
 export function verifyMath(q:number,p:number,net:number,precision:number):void{
  if(q<=0||p<0||net<0||Math.abs(q*p*100-net)>q*50/10**precision+1.00001)throw Error('native_line_math')
 }
-export function finishNative(params:{profile:string;supplierId:number;kind:FinancialKind;supplier:string;number:string;date:string;rows:NativeFinancialLine[];base:number;tax:number;gross:number;priceBasis:'listed'|'line_net';pageCount:number}):VerifiedNativeFinancial{
+export function finishNative(params:{profile:string;supplierId:number;kind:FinancialKind;supplier:string;number:string;date:string|null;rows:NativeFinancialLine[];base:number;tax:number;gross:number;priceBasis:'listed'|'line_net';pageCount:number}):VerifiedNativeFinancial{
  const {rows,base,tax,gross}=params
  if(!rows.length||rows.length>10000||base+tax!==gross||rows.reduce((n,r)=>n+cents(r.netAmount),0)!==base)throw Error('native_document_reconciliation')
  return {profile:params.profile,supplierId:params.supplierId,kind:params.kind,inventoryEffects:false,canonical:{supplier_name_raw:params.supplier,document_number_raw:params.number,document_date_raw:params.date,currency_raw:'EUR',subtotal_raw:money(base),tax_raw:money(tax),total_raw:money(gross),lines:rows.map(canonicalNativeLine)},rows,pageCount:params.pageCount,deliveryCount:new Set(rows.map(r=>r.deliveryNoteNumber).filter(Boolean)).size,priceBasis:params.priceBasis}
