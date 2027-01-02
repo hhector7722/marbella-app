@@ -45,7 +45,7 @@ export function billingUnitKey(value: string | null | undefined): string {
   if (['bol','bolsa','bolsas'].includes(x)) return 'bolsa'
   if (['ban','bandeja','bandejas'].includes(x)) return 'bandeja'
   if (['man','manojo','manojos'].includes(x)) return 'manojo'
-  if (['cj','caja','cajas'].includes(x)) return 'caja'
+  if (['ca','cj','caja','cajas'].includes(x)) return 'caja'
   if (['bu','bulto','bultos'].includes(x)) return 'bulto'
   return x
 }

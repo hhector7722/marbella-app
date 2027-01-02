@@ -44,13 +44,13 @@ export type LineAssessment = {
 function unit(value: string | null): string | null {
   const normalized = String(value ?? '').trim().toLowerCase()
   if (!normalized) return null
-  if (['kg', 'kilo', 'kilos', 'quilos'].includes(normalized)) return 'kg'
+  if (['kg', 'kilo', 'kilos','quilo', 'quilos'].includes(normalized)) return 'kg'
   if (['g', 'gr', 'gramos'].includes(normalized)) return 'g'
   if (['l', 'lt', 'lts', 'litros'].includes(normalized)) return 'l'
   if (normalized === 'ml') return 'ml'
   if (normalized === 'cl') return 'cl'
-  if (['ud', 'uds', 'un', 'uni', 'unidad', 'unidades'].includes(normalized)) return 'ud'
-  if (['cj', 'caja', 'cajas'].includes(normalized)) return 'caja'
+  if (['ud', 'uds', 'u', 'un', 'uni', 'unidad', 'unidades'].includes(normalized)) return 'ud'
+  if (['ca','cj', 'caja', 'cajas'].includes(normalized)) return 'caja'
   if (['bu', 'bulto', 'bultos'].includes(normalized)) return 'bulto'
   return null
 }

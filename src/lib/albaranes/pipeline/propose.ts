@@ -30,7 +30,7 @@ export async function proposeMistralExtraction(params: {
   sourceHash: string
   canonical: CanonicalDocument
   correlationId: string | null
-  sourceKind?: 'ametller_native_pdf' | 'mistral_canonical'
+  sourceKind?: 'ametller_native_pdf' | 'verified_native_pdf' | 'mistral_canonical'
 }): Promise<{ created: number; materialized: number; ready: number; exceptions: number;
   skipped?: string; requiresHumanReview?: boolean }> {
   const { db } = params
@@ -69,11 +69,11 @@ export async function proposeMistralExtraction(params: {
     const activeIds = new Set(active.map((line) => line.id))
     const activeProposalIds = new Set(active.map((line) => line.interpretation_proposal_id).filter(Boolean))
     const nativeActive = (ownProposals ?? []).filter((row) => activeProposalIds.has(row.id)
-      && (row.provenance as Record<string, unknown> | null)?.source === 'ametller_native_pdf')
+      && ['ametller_native_pdf','verified_native_pdf'].includes(String((row.provenance as Record<string, unknown> | null)?.source)))
     // An earlier native financial reconciliation is authoritative. Replayed
     // OCR must not create another set of operational lines. Same-extraction
     // native replay remains idempotent through the usual proposal path.
-    if (nativeActive.some((row) => params.sourceKind !== 'ametller_native_pdf'
+    if (nativeActive.some((row) => !['ametller_native_pdf','verified_native_pdf'].includes(String(params.sourceKind))
       || row.document_extraction_id !== params.extractionId)) {
       return { created: 0, materialized: 0, ready: 0, exceptions: 0,
         skipped: 'native_financial_already_reconciled' }
@@ -169,8 +169,9 @@ export async function proposeMistralExtraction(params: {
   }
 
   const supplierId = Number(invoice.supplier_id)
-  const profileVersion = supplierId === 1 ? AMETLLER_PROFILE_VERSION : PROFILE_VERSION
-  const profileHash = supplierId === 1 ? AMETLLER_PROFILE_HASH : PROFILE_HASH
+  const profileVersion = supplierId === 1 ? AMETLLER_PROFILE_VERSION : params.sourceKind === 'verified_native_pdf' ? '8' : PROFILE_VERSION
+  const profileHash = supplierId === 1 ? AMETLLER_PROFILE_HASH : params.sourceKind === 'verified_native_pdf'
+    ? fingerprint(['verified-native-financial-v1',supplierId,'schema-v2','math-v4','confirmed-presentations']) : PROFILE_HASH
   const [legacyResult, versionsResult, receiptsResult] = await Promise.all([
     db.from('supplier_item_mappings').select('id,supplier_id,supplier_item_name,ingredient_id')
       .eq('supplier_id', supplierId),
@@ -220,7 +221,7 @@ export async function proposeMistralExtraction(params: {
   const assessment = assessDocument({ document: params.canonical, supplierId,
     memory: memory.identities, presentations: memory.presentations,
     verifiedSkuRules: verifiedRules ?? [],
-    verifiedBillingUnits: params.sourceKind === "ametller_native_pdf" })
+    verifiedBillingUnits: params.sourceKind === "ametller_native_pdf" || params.sourceKind === "verified_native_pdf" })
 
   const { data: existing, error: existingError } = await db.from('purchase_interpretation_proposals')
     .select('id,source_row_index,supplier_profile_hash,created_at,provenance').eq('document_extraction_id', params.extractionId)
@@ -267,7 +268,7 @@ export async function proposeMistralExtraction(params: {
       let mappingVersionId = assessmentLine.mappingVersionId
       const sourceVersion = versions.find((row) => row.id === mappingVersionId)
       const observedName = observed.description_raw.trim()
-      const aliasEligible = params.sourceKind !== 'ametller_native_pdf'
+      const aliasEligible = params.sourceKind !== 'ametller_native_pdf' && params.sourceKind !== 'verified_native_pdf'
         && assessmentLine.status === 'ready_for_review'
         && sourceVersion && assessmentLine.matchScore >= 0.95
         && ['code', 'exact_name', 'alias'].includes(assessmentLine.matchSource)
