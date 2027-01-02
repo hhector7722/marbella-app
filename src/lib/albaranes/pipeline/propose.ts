@@ -30,7 +30,7 @@ export async function proposeMistralExtraction(params: {
   sourceHash: string
   canonical: CanonicalDocument
   correlationId: string | null
-  sourceKind?: 'ametller_native_pdf' | 'verified_native_pdf' | 'mistral_canonical'
+  sourceKind?: 'ametller_native_pdf' | 'verified_native_pdf' | 'sanilec_native_delivery_pdf' | 'mistral_canonical'
 }): Promise<{ created: number; materialized: number; ready: number; exceptions: number;
   skipped?: string; requiresHumanReview?: boolean }> {
   const { db } = params
@@ -69,11 +69,11 @@ export async function proposeMistralExtraction(params: {
     const activeIds = new Set(active.map((line) => line.id))
     const activeProposalIds = new Set(active.map((line) => line.interpretation_proposal_id).filter(Boolean))
     const nativeActive = (ownProposals ?? []).filter((row) => activeProposalIds.has(row.id)
-      && ['ametller_native_pdf','verified_native_pdf'].includes(String((row.provenance as Record<string, unknown> | null)?.source)))
+      && ['ametller_native_pdf','verified_native_pdf','sanilec_native_delivery_pdf'].includes(String((row.provenance as Record<string, unknown> | null)?.source)))
     // An earlier native financial reconciliation is authoritative. Replayed
     // OCR must not create another set of operational lines. Same-extraction
     // native replay remains idempotent through the usual proposal path.
-    if (nativeActive.some((row) => !['ametller_native_pdf','verified_native_pdf'].includes(String(params.sourceKind))
+    if (nativeActive.some((row) => !['ametller_native_pdf','verified_native_pdf','sanilec_native_delivery_pdf'].includes(String(params.sourceKind))
       || row.document_extraction_id !== params.extractionId)) {
       return { created: 0, materialized: 0, ready: 0, exceptions: 0,
         skipped: 'native_financial_already_reconciled' }
@@ -169,9 +169,9 @@ export async function proposeMistralExtraction(params: {
   }
 
   const supplierId = Number(invoice.supplier_id)
-  const profileVersion = supplierId === 1 ? AMETLLER_PROFILE_VERSION : params.sourceKind === 'verified_native_pdf' ? '8' : PROFILE_VERSION
+  const profileVersion = supplierId === 1 ? AMETLLER_PROFILE_VERSION : params.sourceKind === 'verified_native_pdf' ? '8' : params.sourceKind === 'sanilec_native_delivery_pdf' ? '9' : PROFILE_VERSION
   const profileHash = supplierId === 1 ? AMETLLER_PROFILE_HASH : params.sourceKind === 'verified_native_pdf'
-    ? fingerprint(['verified-native-financial-v1',supplierId,'schema-v2','math-v4','confirmed-presentations']) : PROFILE_HASH
+    ? fingerprint(['verified-native-financial-v1',supplierId,'schema-v2','math-v4','confirmed-presentations']) : params.sourceKind === 'sanilec_native_delivery_pdf' ? fingerprint(['sanilec-native-delivery-v1','schema-v1','math-v1','confirmed-presentations']) : PROFILE_HASH
   const [legacyResult, versionsResult, receiptsResult] = await Promise.all([
     db.from('supplier_item_mappings').select('id,supplier_id,supplier_item_name,ingredient_id')
       .eq('supplier_id', supplierId),
@@ -221,7 +221,7 @@ export async function proposeMistralExtraction(params: {
   const assessment = assessDocument({ document: params.canonical, supplierId,
     memory: memory.identities, presentations: memory.presentations,
     verifiedSkuRules: verifiedRules ?? [],
-    verifiedBillingUnits: params.sourceKind === "ametller_native_pdf" || params.sourceKind === "verified_native_pdf" })
+    verifiedBillingUnits: params.sourceKind === "ametller_native_pdf" || params.sourceKind === "verified_native_pdf" || params.sourceKind === "sanilec_native_delivery_pdf" })
 
   const { data: existing, error: existingError } = await db.from('purchase_interpretation_proposals')
     .select('id,source_row_index,supplier_profile_hash,created_at,provenance').eq('document_extraction_id', params.extractionId)
@@ -275,7 +275,8 @@ export async function proposeMistralExtraction(params: {
         && sourceVersion.supplier_item_name.trim().toLocaleLowerCase('es')
           !== observedName.toLocaleLowerCase('es')
       if (aliasEligible && sourceVersion) {
-        const key = `mistral-alias-v1:${sourceVersion.id}:${fingerprint(observedName)}`
+        const prefix = params.sourceKind === "sanilec_native_delivery_pdf" ? "native-delivery-alias-v1" : "mistral-alias-v1"
+        const key = `${prefix}:${sourceVersion.id}:${fingerprint(observedName)}`
         const { data: existingAlias, error: aliasLookupError } = await db.from('purchase_mapping_versions')
           .select('id').eq('idempotency_key', key).maybeSingle()
         if (aliasLookupError) throw new Error('mistral_alias_lookup_failed')
@@ -291,7 +292,7 @@ export async function proposeMistralExtraction(params: {
               source_document_extraction_id: params.extractionId,
               proposed_by: invoice.created_by,
               idempotency_key: key,
-              note: `Alias Mistral de la presentación ${sourceVersion.id}; pendiente de K4`,
+              note: `Alias ${prefix} de la presentación ${sourceVersion.id}; pendiente de K4`,
             }).select('id').single()
           if (aliasError || !alias) throw new Error('mistral_alias_insert_failed')
           mappingVersionId = alias.id
@@ -340,7 +341,7 @@ export async function proposeMistralExtraction(params: {
         normalized_unit_price: assessmentLine.normalized?.normalizedUnitPrice ?? null,
         created_by: invoice.created_by,
         provenance: { schema_version: MISTRAL_PIPELINE_VERSION, source: params.sourceKind ?? 'mistral_canonical',
-          trigger: 'mistral_job_completion', correlation_id: params.correlationId,
+          trigger: params.sourceKind === 'sanilec_native_delivery_pdf' ? 'native_delivery_job_completion' : 'mistral_job_completion', correlation_id: params.correlationId,
           economic_effects: false,
           legacy_line_match: legacyMatchByRow.get(rowIndex) ?? null },
       }
@@ -391,3 +392,4 @@ export async function proposeMistralExtraction(params: {
     exceptions: selectedAssessments.length - ready,
     requiresHumanReview: hadManualLegacyLines || hasLegacyReconciliationHistory }
 }
+

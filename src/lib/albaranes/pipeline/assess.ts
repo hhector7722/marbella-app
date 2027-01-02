@@ -106,6 +106,13 @@ export function assessDocument(params: {
       && candidate.status !== 'unverified')
     if (match.ingredientId && !presentation) reasons.push('presentacion_sin_validar')
 
+    // A stated roll length is physical evidence; never price a 300 m roll
+    // as one metre just because an old supplier alias used that factor.
+    const rollLength = params.supplierId === 9 && presentation?.purchaseUnit === 'm'
+      ? line.description_raw.match(/[0-9]+\s*x\s*([0-9]+)\s*mts\.?/i)?.[1] : null
+    if (rollLength && Number(presentation?.conversionFactor) !== Number(rollLength)) {
+      reasons.push('contenido_rollo_incompatible')
+    }
     const billedUnit = unit(line.billing_unit_raw)
     const mappingUnit = unit(presentation?.lineBillingUnit ?? null)
     if (billedUnit && mappingUnit && billedUnit !== mappingUnit && check.priceBasis !== 'package_content') {
@@ -173,3 +180,4 @@ export function assessDocument(params: {
   return { lines, documentReasons: validation.reasons,
     readyCount: lines.filter((line) => line.status === 'ready_for_review').length }
 }
+

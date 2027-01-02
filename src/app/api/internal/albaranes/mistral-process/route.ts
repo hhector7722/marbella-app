@@ -8,6 +8,8 @@ import { extractWithMistralPageBounded } from '@/lib/albaranes/extractors/mistra
 import { nativePdfLayout } from '@/lib/albaranes/extractors/native-pdf-text'
 import { parseAmetllerNativeInvoice } from '@/lib/albaranes/extractors/ametller-native-pair'
 import { parseVerifiedNativeFinancial, NATIVE_FINANCIAL_SUPPLIERS } from '@/lib/albaranes/extractors/verified-native-financial'
+import { nativePdfPages } from '@/lib/albaranes/extractors/native-pdf-coordinate'
+import { parseSanilecNativeDelivery, SANILEC_DELIVERY_PROFILE, type VerifiedSanilecDelivery } from '@/lib/albaranes/extractors/sanilec-native-delivery'
 import type { VerifiedNativeFinancial } from '@/lib/albaranes/extractors/native-financial-types'
 import { proposeMistralExtraction } from '@/lib/albaranes/pipeline/propose'
 import { documentedInvoiceDate, financialEvidence } from '@/lib/albaranes/email-financial'
@@ -103,14 +105,19 @@ export async function POST(request: Request) {
 
     let canonical: CanonicalDocument
     let nativeFinancial = false
-    let nativeSource: 'ametller_native_pdf' | 'verified_native_pdf' | 'mistral_canonical' = 'mistral_canonical'
-    let nativeKind: 'monthly_invoice' | 'other' | null = null
+    let nativeDelivery = false
+    let nativeSource: 'ametller_native_pdf' | 'verified_native_pdf' | 'sanilec_native_delivery_pdf' | 'mistral_canonical' = 'mistral_canonical'
+    let nativeKind: 'monthly_invoice' | 'other' | 'delivery_note' | null = null
     let nativeSupplier: number | null = null
     if (previous?.status === 'success') {
       const cachedArtifact = previous.raw_json_artifact as Record<string, unknown>
       const cachedResponse = cachedArtifact?.response as Record<string, unknown> | null
       if (cachedArtifact?.extractor === 'ametller_native_pdf') {
         nativeFinancial = true; nativeSource = 'ametller_native_pdf'; nativeKind = 'monthly_invoice'; nativeSupplier = 1
+      } else if (cachedArtifact?.extractor === 'sanilec_native_delivery_pdf') {
+        if (cachedResponse?.profile !== SANILEC_DELIVERY_PROFILE || Number(cachedResponse.supplier_id) !== 9
+            || cachedResponse.document_kind !== 'delivery_note') throw new Error('native_cached_delivery_invalid')
+        nativeDelivery = true; nativeSource = 'sanilec_native_delivery_pdf'; nativeKind = 'delivery_note'; nativeSupplier = 9
       } else if (cachedArtifact?.extractor === 'verified_native_pdf') {
         const kind = cachedResponse?.document_kind
         const supplier = Number(cachedResponse?.supplier_id)
@@ -132,6 +139,7 @@ export async function POST(request: Request) {
       let model: string = MISTRAL_OCR_MODEL
       let native: ReturnType<typeof parseAmetllerNativeInvoice> | null = null
       let verifiedNative: VerifiedNativeFinancial | null = null
+      let verifiedDelivery: VerifiedSanilecDelivery | null = null
       // Only a new email PDF for the confirmed Ametller supplier may use this
       // profile. A malformed native layout falls back to the existing reader.
       // Never replace an existing extraction or silently re-post receipts.
@@ -140,6 +148,11 @@ export async function POST(request: Request) {
           .from('purchase_invoices').select('supplier_id,source,document_kind')
           .eq('id',job.invoice_id).single()
         if (candidateError) throw new Error('native_supplier_unavailable')
+        if (candidate?.supplier_id === 9 && candidate.source === 'email'
+          && (candidate.document_kind == null || candidate.document_kind === 'delivery_note')) {
+          try { verifiedDelivery = parseSanilecNativeDelivery(await nativePdfPages(Buffer.from(bytes))) }
+          catch { metrics.native_delivery_fallback = true }
+        }
         if (candidate?.supplier_id === 1 && candidate?.source === 'email') {
           try {
             native = parseAmetllerNativeInvoice(await nativePdfLayout(Buffer.from(bytes)), {
@@ -148,7 +161,7 @@ export async function POST(request: Request) {
           } catch { metrics.native_fallback = true }
           if (native && candidate.document_kind && candidate.document_kind !== 'monthly_invoice')
             throw new Error('native_document_kind_conflict')
-        } else if (candidate?.source === 'email' && NATIVE_FINANCIAL_SUPPLIERS.has(Number(candidate.supplier_id))
+        } else if (!verifiedDelivery && candidate?.source === 'email' && NATIVE_FINANCIAL_SUPPLIERS.has(Number(candidate.supplier_id))
           && candidate.document_kind !== 'delivery_note') {
           try { verifiedNative = await parseVerifiedNativeFinancial(Buffer.from(bytes),Number(candidate.supplier_id)) }
           catch { metrics.native_fallback = true }
@@ -165,6 +178,14 @@ export async function POST(request: Request) {
           inventory_effects: false, original_document_sha256: hash }
         metrics = { ...metrics, extractor: 'ametller_native_pdf', model,
           cached:false, page_count:native.pageCount, delivery_count:native.deliveryCount }
+      } else if (verifiedDelivery) {
+        nativeDelivery = true; nativeSource = 'sanilec_native_delivery_pdf'; nativeKind = 'delivery_note'; nativeSupplier = 9
+        canonical = verifiedDelivery.canonical
+        model = 'pdf2json-' + SANILEC_DELIVERY_PROFILE
+        response = { source:nativeSource, profile:SANILEC_DELIVERY_PROFILE, supplier_id:9,
+          document_kind:'delivery_note', price_basis:'listed', rows:verifiedDelivery.rows,
+          page_count:1, delivery_count:1, inventory_effects:false, original_document_sha256:hash }
+        metrics = { ...metrics, extractor:nativeSource, model, cached:false, page_count:1 }
       } else if (verifiedNative) {
         nativeFinancial = true; nativeSource = 'verified_native_pdf'; nativeKind = verifiedNative.kind; nativeSupplier = verifiedNative.supplierId
         canonical = verifiedNative.canonical
@@ -195,7 +216,7 @@ export async function POST(request: Request) {
       const { data: inserted, error: insertError } = await db.from('document_extractions')
         .insert({ invoice_id: job.invoice_id, file_version_hash: hash,
           extractor_version: MISTRAL_EXTRACTOR_VERSION,
-          raw_json_artifact: { extractor: nativeFinancial ? nativeSource : 'mistral', model, canonical, response },
+          raw_json_artifact: { extractor: nativeFinancial || nativeDelivery ? nativeSource : 'mistral', model, canonical, response },
           status: 'success' }).select('id').single()
       if (insertError || !inserted) throw new Error('extraction_insert_failed')
       extractionId = inserted.id
@@ -205,7 +226,7 @@ export async function POST(request: Request) {
     const propose = () => proposeMistralExtraction({ db, invoiceId: job.invoice_id,
       extractionId: extractionId!, sourceHash: hash, canonical, correlationId: job.correlation_id,
       sourceKind: nativeSource })
-    const earlierProposals = nativeFinancial ? null : await propose()
+    const earlierProposals = nativeFinancial || nativeDelivery ? null : await propose()
     // Independently read the economic total: receipt-to-stock is NOT expense
     // accounting, especially for the dedicated supplier "Otros".
     const { data: invoiceRow, error: invoiceLookupError } = await db
@@ -221,7 +242,7 @@ export async function POST(request: Request) {
     const evidence = financialEvidence(canonical)
     if (job.replay_mode === 'live' && invoiceRow.status !== 'discarded') {
       const patch: Record<string, unknown> = {}
-      if (nativeFinancial) {
+      if (nativeFinancial || nativeDelivery) {
         if (!nativeKind || invoiceRow.supplier_id !== nativeSupplier || invoiceRow.source !== 'email'
           || (invoiceRow.document_kind && invoiceRow.document_kind !== nativeKind))
           throw new Error('native_document_kind_conflict')
@@ -256,18 +277,18 @@ export async function POST(request: Request) {
       if (Object.keys(patch).length) {
         let patchQuery = db.from('purchase_invoices')
           .update(patch).eq('id',job.invoice_id).neq('status','discarded')
-        if (nativeFinancial) {
+        if (nativeFinancial || nativeDelivery) {
           patchQuery = patchQuery.eq('supplier_id',nativeSupplier).eq('source','email')
           patchQuery = invoiceRow.document_kind == null
             ? patchQuery.is('document_kind',null) : patchQuery.eq('document_kind',nativeKind)
         }
         const { data: patched, error: patchError } = await patchQuery.select('id')
-        if (patchError || (nativeFinancial && patched?.length !== 1))
+        if (patchError || ((nativeFinancial || nativeDelivery) && patched?.length !== 1))
           throw new Error('financial_evidence_save_failed')
       }
     }
 
-    if (nativeFinancial && job.replay_mode === 'live' && invoiceRow.status !== 'discarded') {
+    if ((nativeFinancial || nativeDelivery) && job.replay_mode === 'live' && invoiceRow.status !== 'discarded') {
       const { data: emailProof, error: emailProofError } = await db.from('purchase_email_documents')
         .select('id,document_kind,content_sha256,supplier_id,status')
         .eq('invoice_id',job.invoice_id).maybeSingle()
@@ -291,15 +312,50 @@ export async function POST(request: Request) {
       && invoiceRow.document_kind === 'delivery_note'
     const autoAllowed = job.replay_mode === 'live'
       && !isOtherExpense
-      && !nativeFinancial
+      && !nativeFinancial && !nativeDelivery
       && invoiceRow.document_kind !== 'monthly_invoice'
       && invoiceRow.document_kind !== 'other'
       && (emailDelivery || process.env.ALBARAN_AUTO_RECEIPT_MISTRAL === 'enabled')
       && !proposals.requiresHumanReview
       && (proposals.skipped == null || proposals.skipped === 'already_received')
-    const auto = autoAllowed
+    let auto = autoAllowed
       ? await autoApplyFromJob(request, job, leaseToken, extractionId)
       : null
+    if (nativeDelivery && job.replay_mode === 'live' && !proposals.requiresHumanReview
+      && (proposals.skipped == null || proposals.skipped === 'already_received')) {
+      const { data: activeRows, error: activeError } = await db.from('purchase_invoice_lines')
+        .select('id,interpretation_proposal_id,status').eq('invoice_id',job.invoice_id)
+        .is('superseded_by_extraction_id',null)
+      if (activeError) throw new Error('native_delivery_active_lines_unavailable')
+      const { data: candidates, error: candidateError } = await db.from('purchase_interpretation_proposals')
+        .select('id,status').eq('document_extraction_id',extractionId)
+      if (candidateError) throw new Error('native_delivery_proposals_unavailable')
+      const candidatesById = new Map((candidates ?? []).map(row=>[row.id,row.status]))
+      const blocked:Array<Record<string,unknown>>=[]
+      let applied=0,eligible=0,priceReview=0
+      for (const row of activeRows ?? []) {
+        const proposalId=row.interpretation_proposal_id
+        if (!proposalId || candidatesById.get(proposalId)!=='ready_for_review') {
+          blocked.push({proposalId,lineId:row.id,reason:'proposal_not_ready'})
+          continue
+        }
+        eligible++
+        const { data: preview,error: previewError }=await db.rpc('apply_sanilec_native_delivery_receipt',{p_proposal_id:proposalId,p_dry_run:true})
+        if (previewError || preview?.ok!==true || preview?.proposal_validated!==true) {
+          blocked.push({proposalId,lineId:row.id,reason:preview?.code ?? previewError?.code ?? 'native_receipt_preview_failed'})
+          continue
+        }
+        const { data: result,error: resultError }=await db.rpc('apply_sanilec_native_delivery_receipt',{p_proposal_id:proposalId,p_dry_run:false})
+        if (resultError || result?.ok!==true || result?.proposal_validated!==true) {
+          blocked.push({proposalId,lineId:row.id,reason:result?.code ?? resultError?.code ?? 'native_receipt_commit_failed'})
+          continue
+        }
+        applied++
+        if(result.idempotent!==true && !result.price_changed && !result.price_locked
+          && Number(result.price_before)>0 && Math.abs(Number(result.normalized_unit_price)-Number(result.price_before))/Number(result.price_before)>.25) priceReview++
+      }
+      auto={applied,eligible,blocked,largePriceChanges:[],native_price_review_count:priceReview}
+    }
     // Monthly financial evidence updates only the canonical purchase cost,
     // never stock. The database validates source, mapping, freshness and locks.
     let nativeCosts: Record<string, unknown> | null = null
@@ -322,7 +378,7 @@ export async function POST(request: Request) {
         acc[reason]=(acc[reason]??0)+1;return acc
       },{}) : null,
       proposal_count: proposals.created, skipped: proposals.skipped ?? null,
-      native_costs: nativeCosts }
+      native_costs: nativeCosts, native_price_review_count: Number(auto?.native_price_review_count ?? 0) }
     const { error: completeError } = await db.rpc('complete_mistral_evidence_job', {
       p_job_id: job.job_id, p_lease_token: leaseToken,
       p_evidence_extraction_id: extractionId, p_succeeded: true,
@@ -380,3 +436,4 @@ export async function POST(request: Request) {
 }
 
 export const GET = POST
+

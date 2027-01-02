@@ -212,3 +212,17 @@ test('Sanilec A/64227: las 7 equivalencias del propietario producen las unidades
     assert.equal(result.lines[0]?.normalized?.purchaseQuantity,c.expected,c.code)
   }
 })
+
+
+test('una longitud explícita de rollo impide convertir un rollo en un metro',()=>{
+  const mapping:PresentationMemory={...presentation,supplierId:9,ingredientId:'rollo',observedName:'PAPEL 40x200 Mts.',supplierProductCode:'FA1234',purchaseUnit:'m',baseUnit:'m',lineBillingUnit:'rollo',lineContentUnit:'m',lineContentQty:'1',conversionFactor:'1'}
+  const source=document({description_raw:mapping.observedName,supplier_product_code_raw:'FA1234',quantity_raw:'1',billing_unit_raw:null,unit_price_raw:'20.00',line_total_raw:'20.00'})
+  source.subtotal_raw='20.00'
+  const invalid=assessDocument({document:source,supplierId:9,memory:[mapping],presentations:[mapping],verifiedBillingUnits:true})
+  assert.equal(invalid.lines[0]?.status,'needs_review')
+  assert.ok(invalid.lines[0]?.reasons.includes('contenido_rollo_incompatible'))
+  const corrected={...mapping,lineContentQty:'200',conversionFactor:'200'}
+  const valid=assessDocument({document:source,supplierId:9,memory:[corrected],presentations:[corrected],verifiedBillingUnits:true})
+  assert.equal(valid.readyCount,1);assert.equal(valid.lines[0]?.normalized?.purchaseQuantity,'200')
+  assert.equal(valid.lines[0]?.normalized?.normalizedUnitPrice,'0.1')
+})
