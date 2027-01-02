@@ -94,7 +94,8 @@ export function assessDocument(params: {
         && rawPrice >= 0 && Math.abs(rawQuantity*rawPrice-rawTotal) <= .01+Math.abs(rawQuantity)*.005
       const isCharge = params.supplierId === 8 && code === '7056100001'
         && description === 'PER RADIAL' && rawQuantity > 0 && rawTotal > 0
-      const isCredit = params.supplierId === 9 && description.startsWith('ABONO DEL SIGUIENTE GENERO ')
+      const isCredit = (params.supplierId === 9 && description.startsWith('ABONO DEL SIGUIENTE GENERO ')
+        || params.supplierId === 5 && /^\d{4}$/.test(code) && line.billing_unit_raw === 'kg')
         && rawQuantity < 0 && rawTotal < 0
       if (reconciles && (isCharge || isCredit)) return [{
         rowIndex,status:'excluded',ingredientId:null,mappingVersionId:null,

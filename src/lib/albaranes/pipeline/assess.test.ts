@@ -245,3 +245,13 @@ test('un abono nativo conserva cantidad e importe negativos y no pide ingredient
   const native=assessDocument({document:source,supplierId:9,memory:[],presentations:[],verifiedFinancialSource:true})
   assert.equal(native.lines[0]?.status,'excluded');assert.equal(native.lines[0]?.observedQuantity,-3);assert.equal(native.lines[0]?.observedLineTotal,-14.28)
 })
+
+test('un abono Abril nativo firmado en kilos solo se reconoce como financiero',()=>{
+ const source=document({supplier_product_code_raw:'1011',description_raw:'PRODUCTO',quantity_raw:'-1.1',unit_price_raw:'13.52',line_total_raw:'-14.87',billing_unit_raw:'kg'})
+ source.subtotal_raw='-14.87'
+ const native=assessDocument({document:source,supplierId:5,memory:[],presentations:[],verifiedFinancialSource:true})
+ assert.equal(native.lines[0]?.status,'excluded');assert.equal(native.lines[0]?.observedQuantity,-1.1);assert.equal(native.lines[0]?.observedLineTotal,-14.87);assert.equal(native.lines[0]?.ingredientId,null)
+ assert.notEqual(assessDocument({document:source,supplierId:5,memory:[],presentations:[]}).lines[0]?.status,'excluded')
+ source.lines[0]!.line_total_raw='-14.60'
+ assert.notEqual(assessDocument({document:source,supplierId:5,memory:[],presentations:[],verifiedFinancialSource:true}).lines[0]?.status,'excluded')
+})

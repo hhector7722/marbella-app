@@ -44,3 +44,13 @@ test('Sanilec retains physical delivery reference without counting an explicitly
  const d=parseSanilecNativeInvoice([p]);assert.equal(d.rows.length,1);assert.equal(d.canonical.total_raw,'7.26');assert.equal(d.inventoryEffects,false)
  assert.throws(()=>parseSanilecNativeInvoice([{...p,rows:p.rows.map(r=>r.y===18.08?row(r.y,[[2,'TW0001'],[5.47,'otro producto sin precio']]):r)}]))
 })
+
+test('Abril retains signed weight credit with exact arithmetic, not stock',()=>{
+ const t=['FACTURA DATA B08937781 B09761628','A 1 01/01/2027','Albarà Nº: 1 amb data: 01/01/2027','1001 -1,10 PRODUCTO 123 13,52 -14,87','1002 1 3,00 DOS 456 10,00 30,00','SUB TOTAL','-14,87 10,00 -1,49','15,13 14,84','30,00 4,00 1,20','PES TOTAL'].join('\n')
+ // A positive overall tax band is normal; test the genuine negative row
+ // alongside a separate positive food line in that same band.
+ const valid=t.replace('-14,87 10,00 -1,49','5,13 10,00 0,51').replace('15,13 14,84','35,13 36,84').replace('1002 1 3,00','1003 2,00 OTRO 124 10,00 20,00\n1002 1 3,00')
+ const p=parseAbrilNativeInvoice(valid);assert.equal(p.rows[0]!.quantity,'-1.1');assert.equal(p.rows[0]!.netAmount,'-14.87');assert.equal(p.inventoryEffects,false)
+ assert.throws(()=>parseAbrilNativeInvoice(valid.replace('-14,87','14,87')))
+ assert.throws(()=>parseAbrilNativeInvoice(valid.replace('-14,87','-14,60')))
+})

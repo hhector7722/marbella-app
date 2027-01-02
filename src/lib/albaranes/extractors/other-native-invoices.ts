@@ -41,9 +41,9 @@ export function parseAbrilNativeInvoice(text:string){
  const h=l.match(/^(A\s+\d+)\s+(\d{2}\/\d{2}\/\d{4})$/);if(h){number=h[1]!;date=isoDate(h[2]!);continue}
  const d=l.match(/^Albarà Nº:\s*(\d+)\s+amb data:\s*(\d{2}\/\d{2}\/\d{4})$/);if(d){note=d[1]!;delivery=isoDate(d[2]!);continue}
  if(l.startsWith('SUB TOTAL')){footer=true;continue}
- if(!footer&&note){const m=l.match(/^(\d{4})\s+(?:(\d+)\s+)?(\d+,\d{2,3})\s+(.+?)\s+(\d+)\s+(\d+,\d{2})\s+(\d+,\d{2})$/)
+ if(!footer&&note){const m=l.match(/^(\d{4})\s+(?:(\d+)\s+)?(-?\d+,\d{2,3})\s+(.+?)\s+(\d+)\s+(\d+,\d{2})\s+(-?\d+,\d{2})$/)
  if(!m)throw Error('abril_unrecognized_row')
- const q=parseNumber(m[3]!),u=parseNumber(m[6]!),n=cents(m[7]!);verifyMath(q,u,n,2)
+ const q=parseNumber(m[3]!),u=parseNumber(m[6]!),n=cents(m[7]!);if(q<0){if(n>=0||m[2])throw Error('abril_unverified_credit');verifyMath(-q,u,-n,2)}else verifyMath(q,u,n,2)
  rows.push({supplierProductCode:m[1]!,description:m[4]!,quantity:decimal(m[3]!),billingUnit:'kg',unitPrice:money(cents(m[6]!)),netAmount:money(n),vatRate:'',deliveryNoteNumber:note,deliveryNoteDate:delivery,pageIndex:0,priceBasis:'listed'});continue}
  if(footer){const b=l.match(/^(\d+,\d{2})\s+(\d+,\d{2})\s+(\d+,\d{2})$/);if(b){const rate=parseNumber(b[2]!);if(bands.has(rate))throw Error('abril_tax_duplicate');bands.set(rate,{base:cents(b[1]!),tax:cents(b[3]!)});continue}
  const t=l.match(/^(\d+,\d{2})\s+(\d+,\d{2})$/);if(t){base=cents(t[1]!);gross=cents(t[2]!);continue}
@@ -80,3 +80,4 @@ export function parseSantAniolNativeInvoice(text:string,supplierId:number){
  rows.forEach(r=>r.vatRate=String(rate));verifyVatBands(rows,new Map([[rate,{base,tax}]]),base,tax)
  return finishNative({profile:'sant_aniol_financial_v1',supplierId,kind:'monthly_invoice',supplier:'Aigua de Sant Aniol SLU',number,date,rows,base,tax,gross,priceBasis:'listed',pageCount:1})
 }
+
