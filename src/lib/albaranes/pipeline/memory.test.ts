@@ -53,3 +53,30 @@ test('no reutiliza mapeos legacy de ingredientes archivados', () => {
   assert.equal(memory.presentations.some((item) => item.ingredientId === oldIngredient), false)
   assert.equal(memory.identities.some((item) => item.ingredientId === activeIngredient), true)
 })
+
+
+test('retira una asociación antigua aunque haya un borrador entre confirmaciones', () => {
+  const root = { ...confirmed, legacy_mapping_id: 'alias', ingredient_id: 'incorrecto' }
+  const memory = buildSupplierMemory({
+    legacy: [{ id: 'alias', supplier_id: 7, supplier_item_name: root.supplier_item_name, ingredient_id: 'tomate' }],
+    ingredients: [{ id: 'incorrecto', purchase_unit: 'kg', base_unit: 'g' }, { id: 'tomate', purchase_unit: 'kg', base_unit: 'g' }],
+    versions: [root, { ...root, id: 'draft', status: 'proposed', supersedes_id: root.id },
+      { ...root, id: 'corrected', ingredient_id: 'tomate', status: 'confirmed', supersedes_id: 'draft' }],
+    observedCodes: [{ mapping_version_id: root.id, observed: { supplier_product_code_raw: 'TOM-5' } }]
+  })
+  assert.equal(memory.presentations.length, 1)
+  assert.equal(memory.identities.length, 1)
+  assert.equal(memory.identities[0]?.ingredientId, 'tomate')
+  assert.equal(memory.identities[0]?.mappingVersionId, 'corrected')
+  assert.equal(memory.identities[0]?.supplierProductCode, 'TOM-5')
+})
+test('un alias no hereda la presentación de otro ingrediente', () => {
+  const memory = buildSupplierMemory({
+    legacy: [{ id: 'alias', supplier_id: 7, supplier_item_name: confirmed.supplier_item_name, ingredient_id: 'otro' }],
+    ingredients: [{ id: 'tomate', purchase_unit: 'kg', base_unit: 'g' }, { id: 'otro', purchase_unit: 'kg', base_unit: 'g' }],
+    versions: [{ ...confirmed, legacy_mapping_id: 'alias' }],
+  })
+  const identity = memory.identities.find(x => x.ingredientId === 'otro')
+  assert.equal(identity?.mappingVersionId, null)
+  assert.equal(identity?.trustedPresentation, false)
+})

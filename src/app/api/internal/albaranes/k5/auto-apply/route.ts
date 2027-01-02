@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { selectCurrentProposalLineage } from '@/lib/albaranes/k5/proposal-lineage'
 import { documentPageEvidenceBlockReason } from '@/lib/albaranes/pipeline/pages'
 import { duplicatedPageEvidence } from '@/lib/albaranes/pipeline/duplicate-page-evidence'
+import { retiredMappingIds } from '@/lib/albaranes/k5/mapping-lineage'
 import { commonAutoApplyBlockReason } from '@/lib/albaranes/k5/auto-apply-guard'
 import { albaranPriceChangeUrl } from '@/lib/albaranes/price-change-alerts'
 import {
@@ -299,7 +300,7 @@ async function autoApplyDeterministicReceipts(
   const { data: mappingRows, error: mappingError } = allMappingIds.length
     ? await supabase
         .from('purchase_mapping_versions')
-        .select('id,status,legacy_mapping_id,idempotency_key,supplier_id,supplier_item_name,ingredient_id,conversion_factor,line_billing_unit,line_content_qty,line_content_unit,source_document_extraction_id')
+        .select('id,supersedes_id,status,legacy_mapping_id,idempotency_key,supplier_id,supplier_item_name,ingredient_id,conversion_factor,line_billing_unit,line_content_qty,line_content_unit,source_document_extraction_id')
         .in('id', allMappingIds)
     : { data: [] as Array<Record<string, unknown>>, error: null }
   if (mappingError) throw new Error('No se pudieron validar las versiones de mapeo K5.')
@@ -309,21 +310,33 @@ async function autoApplyDeterministicReceipts(
       .filter(([id]) => Boolean(id))
   )
 
-  const { data: successorRows, error: successorError } = allMappingIds.length
-    ? await supabase
+  // Follow every intermediate version, including non-reusable drafts. A
+  // confirmed descendant retires the ancestors; an isolated draft does not.
+  // Limit each request and fail closed if the lineage cannot be read in full.
+  const lineageRows: Array<Record<string, unknown>> = [...mappingById.values()]
+  const seenMappingIds = new Set(allMappingIds)
+  let frontier = [...allMappingIds]
+  for (let depth = 0; frontier.length; depth++) {
+    if (depth >= 64) throw new Error('Linaje de mapeo K5 demasiado profundo.')
+    const next: string[] = []
+    for (let offset = 0; offset < frontier.length; offset += 100) {
+      const { data: successors, error: successorError } = await supabase
         .from('purchase_mapping_versions')
-        .select('supersedes_id,status,legacy_mapping_id,idempotency_key')
-        .in('supersedes_id', allMappingIds)
-    : { data: [] as Array<Record<string, unknown>>, error: null }
-  if (successorError) throw new Error('No se pudo comprobar la vigencia de los mapeos K5.')
-  // Un borrador no invalida la última presentación confirmada.
-  // Debe coincidir con buildSupplierMemory, que solo retira versiones
-  // cuando su sucesora también es reutilizable por K4.
-  const supersededMappings = new Set(
-    ((successorRows ?? []) as Array<Record<string, unknown>>)
-      .filter((row) => isK5ReusableMappingVersion(row))
-      .map((row) => text(row.supersedes_id)).filter(Boolean)
-  )
+        .select('id,supersedes_id,status,legacy_mapping_id,idempotency_key')
+        .in('supersedes_id', frontier.slice(offset, offset + 100))
+      if (successorError) throw new Error('No se pudo comprobar la vigencia de los mapeos K5.')
+      for (const row of (successors ?? []) as Array<Record<string, unknown>>) {
+        lineageRows.push(row)
+        const id = text(row.id)
+        if (id && !seenMappingIds.has(id)) {
+          seenMappingIds.add(id)
+          next.push(id)
+        }
+      }
+    }
+    frontier = next
+  }
+  const supersededMappings = retiredMappingIds(lineageRows)
 
   const { data: confirmationRows, error: confirmationError } = lineIds.length
     ? await supabase
@@ -594,3 +607,4 @@ export async function POST(request: Request) {
     )
   }
 }
+

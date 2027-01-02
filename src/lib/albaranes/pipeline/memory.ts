@@ -1,4 +1,5 @@
 import { isK5ReusableMappingVersion, isTrustedLegacyImportedMappingVersion } from '../k5/trusted-mapping.ts'
+import { retiredMappingIds } from '../k5/mapping-lineage.ts'
 import { billingUnitKey, type SupplierProductMemory } from './matcher.ts'
 import { parseExactDecimal, toFiniteDecimalString } from '../k5/exact-decimal.ts'
 import type { PresentationMemory } from './assess.ts'
@@ -43,9 +44,7 @@ export function buildSupplierMemory(input: {
   observedCodes?: ObservedCodeRow[]
 }): { identities: SupplierProductMemory[]; presentations: PresentationMemory[] } {
   // Una propuesta nueva todavía no invalida la última decisión confirmada.
-  const superseded = new Set(input.versions
-    .filter((row) => isK5ReusableMappingVersion(row as unknown as Record<string, unknown>))
-    .map((row) => row.supersedes_id).filter(Boolean))
+  const superseded = retiredMappingIds(input.versions as unknown as Array<Record<string,unknown>>)
   const leaves = input.versions.filter((row) => !superseded.has(row.id))
   const ingredientById = new Map(input.ingredients.map((row) => [row.id, row]))
   const codesByVersion = new Map<string, Set<string>>()
@@ -92,10 +91,11 @@ export function buildSupplierMemory(input: {
       lineContentQty: String(version.line_content_qty), lineContentUnit: version.line_content_unit,
       purchaseUnit: ingredient.purchase_unit, baseUnit: ingredient.base_unit })
   }
+  const legacyIngredient = new Map(input.legacy.map(row=>[row.id,row.ingredient_id]))
   const presentationByLegacy = new Map<string, PresentationMemory>()
   for (const presentation of presentations) {
     const version = leaves.find((row) => row.id === presentation.mappingVersionId)
-    if (!version?.legacy_mapping_id) continue
+    if (!version?.legacy_mapping_id || legacyIngredient.get(version.legacy_mapping_id) !== presentation.ingredientId) continue
     const existing = presentationByLegacy.get(version.legacy_mapping_id)
     if (!existing || (presentation.status === 'confirmed' && existing.status !== 'confirmed')) {
       presentationByLegacy.set(version.legacy_mapping_id, presentation)
@@ -120,3 +120,4 @@ export function buildSupplierMemory(input: {
   }
   return { identities, presentations }
 }
+
