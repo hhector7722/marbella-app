@@ -10,7 +10,7 @@ export type MobileCategoryDisplay = MobileCategory & {coverPhotoUrl?:string|null
 export type MobileCatalogProduct = {
   id:number;nombre:string;display_name?:string|null;precio_base:number;departamento_id:number|null
   photo_url?:string|null;carta_photo_scale?:string|null;category_parent_name?:string|null
-  sort_order?:number|null;medio_price?:number|null;commentOptions?:string[]
+  sort_order?:number|null;medio_price?:number|null;jamon_price?:number|null;commentOptions?:string[]
 }
 // Verified BDP price article. The official Handy executor does not yet support its modifiers.
 export const BDP_MARBELLA_PLU=136

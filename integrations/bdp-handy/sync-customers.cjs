@@ -15,7 +15,13 @@ ORDER BY Codigo;`
 
 const baseColumns=Array.from({length:5},(_,i)=>'PVP'+(i+1))
 const priceColumns=[...baseColumns,...baseColumns.map(col=>col+'_Proporcion_2')]
-const PRICE_QUERY='SET LOCK_TIMEOUT 2500; SELECT Codigo AS plu,'+priceColumns.join(',')+' FROM dbo.Articulos WHERE Codigo>0'
+const thirdColumns=baseColumns.map(col=>col+'_Proporcion_3')
+const PRICE_QUERY='SET LOCK_TIMEOUT 2500; SELECT Codigo AS plu,'+[...priceColumns,...thirdColumns,'Descripcion_Proporcion_1','Descripcion_Proporcion_2','Descripcion_Proporcion_3','Es_Activar_Proporcion_2','Es_Activar_Proporcion_3'].join(',')+' FROM dbo.Articulos WHERE Codigo>0'
+function articlePrices(a){
+  const labels=[a.Descripcion_Proporcion_1,a.Descripcion_Proporcion_2,a.Descripcion_Proporcion_3].map(x=>String(x??'').normalize('NFC').trim().toUpperCase())
+  const verified=a.plu===21&&a.Es_Activar_Proporcion_2===true&&a.Es_Activar_Proporcion_3===true&&labels.join('|')==='TORRADES OLI|TORRADES TOMÀQ|TORRADES PERNIL TOMAQ'
+  return [...priceColumns,...(verified?thirdColumns:[])].map(col=>Number(a[col]??0))
+}
 function connectionConfig(source) {
   // Read only the existing bridge's documented static config shape; never
   // execute the bridge, print credentials, or connect to its legacy database.
@@ -49,7 +55,7 @@ async function main() {
     !client.name || client.name.length > 180) ||
     new Set(clients.map(client => client.code)).size !== clients.length) throw Error('Invalid BDP directory')
   const customers = Object.fromEntries(rows.filter(c=>c.inactive!==true&&c.code>=1&&c.code<=499&&Number.isInteger(c.tier)&&c.tier>=1&&c.tier<=5).map(c=>[c.code,c.tier]))
-  const products = Object.fromEntries(articles.filter(a=>Number.isSafeInteger(a.plu)&&a.plu>0&&a.plu<=999999).map(a=>[a.plu,priceColumns.map(col=>Number(a[col]??0))]).filter(([,values])=>values.every(x=>Number.isFinite(x)&&x>=0&&x<=100000)))
+  const products = Object.fromEntries(articles.filter(a=>Number.isSafeInteger(a.plu)&&a.plu>0&&a.plu<=999999).map(a=>[a.plu,articlePrices(a)]).filter(([,values])=>values.every(x=>Number.isFinite(x)&&x>=0&&x<=100000)))
   if(!Object.keys(customers).length||!Object.keys(products).length)throw Error('Missing customer prices')
   if (process.argv.includes('--check')) {
     console.log(JSON.stringify({ok:true,count:clients.length,inactive:clients.filter(c=>c.inactive).length,pricedCustomers:Object.keys(customers).length,pricedArticles:Object.keys(products).length}))
@@ -72,4 +78,4 @@ if (require.main === module) main().catch(err=>{
   console.error('BDP directory sync failed:', /^Directory HTTP [0-9]+$/.test(err.message) ? err.message : 'read or transport unavailable')
   process.exitCode = 1
 })
-module.exports={connectionConfig,QUERY}
+module.exports={connectionConfig,QUERY,articlePrices,PRICE_QUERY}

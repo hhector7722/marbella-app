@@ -15,3 +15,16 @@ test('unverified tariff and malformed article prices are not accepted',()=>{
   assert.equal(parseCustomerPriceSnapshot({customers:{999999:1},products:{80:Array(10).fill(1)}}),null)
   assert.equal(parseCustomerPriceSnapshot({customers:{2:2},products:{80:Array(10).fill(-1)}}),null)
 })
+
+test('third toast prices use the verified third block, not a second or standard price',()=>{
+ const base=[2.5,1.6,2.5,2.5,2.5,2.6,2,2.6,2.6,2.6]
+ const p=parseCustomerPriceSnapshot({customers:{2:2},products:{21:[...base,3.5,2.6,3.5,3.5,3.5],80:Array(10).fill(1)}})
+ assert.ok(p)
+ assert.equal(customerArticlePrice(p,1,21,'jamon'),3.5)
+ assert.equal(customerArticlePrice(p,2,21,'jamon'),2.6)
+ assert.equal(customerArticlePrice(p,1,80,'jamon'),null)
+ const legacy=parseCustomerPriceSnapshot({customers:{2:2},products:{21:base}})
+ assert.ok(legacy)
+ assert.equal(customerArticlePrice(legacy,2,21,'jamon'),null)
+ assert.equal(parseCustomerPriceSnapshot({customers:{2:2},products:{80:Array(15).fill(1)}}),null)
+})

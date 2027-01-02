@@ -9,7 +9,8 @@ const same=(a,b)=>norm(a).toLocaleUpperCase('es-ES')===norm(b).toLocaleUpperCase
 const portionNumber=p=>Number(p)===0?1:Number(p)
 const textOK=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&/^[\x20-\x7e]+$/.test(s)&&!s.includes('%')
 const sortRows=a=>a.sort((x,y)=>JSON.stringify(x).localeCompare(JSON.stringify(y)))
-const expectedKey=(x)=>JSON.stringify([x.plu,x.portion==='medio'?2:1,MONEY(x.unitPrice),sortRows((x.notes??[]).map(n=>[0,n,1,0,0])),sortRows((x.extras??[]).map(e=>[e.plu,MONEY(e.unitPrice),e.quantity,0,0])),[],sortRows((x.pack??[]).map(p=>[p.plu,p.group,0,0,false,1]))])
+const requestedPortion=x=>x.portion==='jamon'?3:x.portion==='medio'?2:1
+const expectedKey=(x)=>JSON.stringify([x.plu,requestedPortion(x),MONEY(x.unitPrice),sortRows((x.notes??[]).map(n=>[0,n,1,0,0])),sortRows((x.extras??[]).map(e=>[e.plu,MONEY(e.unitPrice),e.quantity,0,0])),[],sortRows((x.pack??[]).map(p=>[p.plu,p.group,0,0,false,1]))])
 function actualKey(l,s){
  const q=Number(l.qty)
  if(!Number.isFinite(q)||q<=0)throw Error('Invalid BDP quantity')
@@ -26,6 +27,13 @@ function validateSnapshot(s,mesa){
  return s
 }
 const total=s=>MONEY(s.headers[0]?.total??0)
+function catalogPortionLabels(p,item){
+ if(item.plu===21&&p.thirdEnabled){
+  if(!p.halfEnabled||!same(p.whole,'TORRADES OLI')||!same(p.half,'TORRADES TOMÀQ')||!same(p.third,'TORRADES PERNIL TOMAQ'))throw Error('Variantes de tostadas BDP desactualizadas')
+  return [p.whole,p.half,p.third]
+ }
+ return [p.whole,p.half]
+}
 function validateCatalog(s,items){
  if(!Array.isArray(s.catalog))throw Error('Missing live BDP catalog')
  const byId=new Map(s.catalog.map(p=>[Number(p.plu),p]))
@@ -33,9 +41,10 @@ function validateCatalog(s,items){
   const p=byId.get(item.plu)
   if(!p||!same(p.name,item.name)||Number(p.menu)>0)throw Error('Artículo BDP distinto del catálogo: '+item.name)
   if(item.pack){if(Number(p.packCode)!==1||item.plu!==136||!Array.isArray(s.packOptions))throw Error('Pack BDP desactualizado');for(const e of item.pack){const a=byId.get(e.plu);if(!a||!same(a.name,e.name)||!s.packOptions.some(r=>r.packCode===1&&r.groupIndex===e.group&&r.plu===e.plu&&!r.addPrice))throw Error('Componente de pack BDP desactualizado: '+e.name)}}else if(Number(p.packCode)>0||Number(p.fastfoodCode)>0)throw Error('Artículo requiere configuración de pack o fastfood: '+item.name)
-  const half=item.portion==='medio'
-  const label=item.portionDialog?(half?p.half:(String(p.whole??'').trim()||p.name)):p.name
-  if(half&&!p.halfEnabled||item.portionDialog!==!!p.halfEnabled||!same(label,item.nativeLabel)||MONEY(half?p.halfPrice:p.price)!==MONEY(item.unitPrice))throw Error('Precio o proporción de BDP desactualizado: '+item.name)
+  const half=item.portion==='medio',third=item.portion==='jamon'
+  const labels=catalogPortionLabels(p,item)
+  const label=item.portionDialog?(third?labels[2]:half?labels[1]:(String(labels[0]??'').trim()||p.name)):p.name
+  if(third&&(item.plu!==21||!p.thirdEnabled)||half&&!p.halfEnabled||item.portionDialog!==!!p.halfEnabled||!same(label,item.nativeLabel)||MONEY(third?p.thirdPrice:half?p.halfPrice:p.price)!==MONEY(item.unitPrice))throw Error('Precio o proporción de BDP desactualizado: '+item.name)
   for(const e of item.extras){const x=byId.get(e.plu);if(!x||!same(x.name,e.name)||MONEY(x.price)!==MONEY(e.unitPrice))throw Error('Precio de suplemento BDP desactualizado: '+e.name)}
  }
 }
@@ -85,9 +94,9 @@ function checkedNativeJob(j){
  let units=0
  const names=new Set()
  for(const [i,x] of j.items.entries()){
-  if(x.native!==2||'price' in x||!Number.isSafeInteger(x.plu)||x.plu<1||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>20||!Number.isFinite(x.unitPrice)||x.unitPrice<=0||typeof x.name!=='string'||!x.name.trim()||typeof x.nativeLabel!=='string'||!x.nativeLabel.trim()||!['entero','medio'].includes(x.portion)||!Array.isArray(x.notes)||x.notes.length>10||x.notes.some(n=>!textOK(n,40))||!Array.isArray(x.extras)||x.extras.length>20)throw Error('Invalid native item')
+  if(x.native!==2||'price' in x||!Number.isSafeInteger(x.plu)||x.plu<1||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>20||!Number.isFinite(x.unitPrice)||x.unitPrice<=0||typeof x.name!=='string'||!x.name.trim()||typeof x.nativeLabel!=='string'||!x.nativeLabel.trim()||(!['entero','medio'].includes(x.portion)&&!(x.portion==='jamon'&&x.plu===21))||!Array.isArray(x.notes)||x.notes.length>10||x.notes.some(n=>!textOK(n,40))||!Array.isArray(x.extras)||x.extras.length>20)throw Error('Invalid native item')
   if(x.plu===136){if(!Array.isArray(x.pack)||x.quantity!==1||x.portion!=='entero'||x.pack.length!==3||new Set(x.pack.map(p=>p.plu)).size!==3||x.pack.filter(p=>p.group===3).length!==1||x.pack.filter(p=>p.group===1).length<1||x.pack.filter(p=>p.group===2).length>1||x.pack.some(p=>![1,2,3].includes(p.group)||!Number.isSafeInteger(p.plu)||typeof p.name!=='string'||!p.name.trim()))throw Error('Invalid Marbella pack')}else if(x.pack!==undefined)throw Error('Unexpected pack')
-  if(x.portion==='medio'&&!x.portionDialog)throw Error('Half without native proportion')
+  if(x.portion!=='entero'&&!x.portionDialog)throw Error('Half without native proportion')
   if(x.generalNote!==undefined&&(i!==0||!textOK(x.generalNote,120)))throw Error('Invalid general note')
   const ids=new Set()
   for(const e of x.extras){if(![115,116,117,118,119,120,122,123,124,125,126,127,216].includes(e.plu)||ids.has(e.plu)||!Number.isInteger(e.quantity)||e.quantity<1||e.quantity>20||!Number.isFinite(e.unitPrice)||e.unitPrice<=0||typeof e.name!=='string'||!e.name.trim())throw Error('Invalid supplement');ids.add(e.plu)}
@@ -451,4 +460,4 @@ function makeExecutor(ctx){
  }
  return job=>job?.items?.[0]?.native===3?executeManagement(job):executeNative(job)
 }
-module.exports={checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,inspection,checkedManagementJob,verifyRemoval,verifyQuantity,verifyTransfer,safeEquivalentRows,uiRows,makeExecutor}
+module.exports={catalogPortionLabels,checkedNativeJob,verifyNativeDelta,validateSnapshot,validateCatalog,planGeneralNote,inspection,checkedManagementJob,verifyRemoval,verifyQuantity,verifyTransfer,safeEquivalentRows,uiRows,makeExecutor}

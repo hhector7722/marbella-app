@@ -19,7 +19,8 @@ import { BdpAccountThumbnail } from './BdpAccountThumbnail'
 import { groupBdpAccountLines, bdpAccountDisplayName, isBdpAccountSandwich } from '@/lib/staff/bdp-account-lines'
 
 type Product=MobileCatalogProduct
-type Portion='entero'|'medio'
+type Portion='entero'|'medio'|'jamon'
+const selectedPrice=(p:Product|undefined,portion:Portion='entero')=>Number(portion==='jamon'?p?.jamon_price:portion==='medio'?p?.medio_price:p?.precio_base)
 type Extra={plu:number;quantity:number}
 type Line={plu:number;quantity:number;portion?:Portion;plateKey?:string;choices?:BdpMarbellaStoredChoices;lineId?:string;note?:string;extras?:Extra[]}
 const lineKey=(line:Line)=>line.lineId??line.plateKey??`${line.plu}-${line.portion??'entero'}`
@@ -39,7 +40,7 @@ const plateFallbackPhotos:Partial<Record<number,string>>={
 }
 type Job={id:string;status:'queued'|'executing'|'confirmed'|'rejected'|'uncertain'|'expired';table_number:number;result?:{detail?:string}}
 type ActiveJob={status:string;table_number:number}
-type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;supplementsReady?:boolean;packReady?:boolean;packMixReady?:boolean;habitualOrderReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:ActiveJob|null;tableActive?:ActiveJob|null;queueMultiple?:boolean;job:Job|null}
+type Status={operationAllowed:boolean;operationMessage:string|null;ready:boolean;nativeReady?:boolean;thirdPortionReady?:boolean;supplementsReady?:boolean;packReady?:boolean;packMixReady?:boolean;habitualOrderReady?:boolean;inspectReady?:boolean;manageReady?:boolean;cancelProductReady?:boolean;cancelLinePilotReady?:boolean;tableOpsReady?:boolean;detail:string;active:ActiveJob|null;tableActive?:ActiveJob|null;queueMultiple?:boolean;job:Job|null}
 type Stored={requestKey:string;items:Line[];generalNote?:string}
 const money=(n:number)=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'})
 const labels:Record<Job['status'],string>={queued:'En cola',executing:'Ejecutando en TPV1',confirmed:'Confirmada en BDP',rejected:'No enviada',uncertain:'Resultado incierto: comprobar BDP',expired:'Caducada sin ejecutar'}
@@ -196,8 +197,9 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   const hasPlate=items.some(x=>x.plu===BDP_MARBELLA_PLU||x.choices)
   const plateComplete=!!plateConfig&&isBdpMarbellaComplete(plateChoices,plateConfig)
   const extraUnitPrice=(line:Line)=>(line.extras??[]).reduce((sum,x)=>sum+(Number(byId.get(x.plu)?.precio_base)||0)*x.quantity,0)
-  const total=items.reduce((sum,x)=>sum+((Number(x.portion==='medio'?byId.get(x.plu)?.medio_price:byId.get(x.plu)?.precio_base)||0)+extraUnitPrice(x))*x.quantity,0)
+  const total=items.reduce((sum,x)=>sum+((selectedPrice(byId.get(x.plu),x.portion)||0)+extraUnitPrice(x))*x.quantity,0)
   let nativeIssue=''
+  const needsThird=items.some(x=>x.portion==='jamon')
   let needsNative=false
   let directSupplementDraft=false
   let directPackDraft=false
@@ -229,9 +231,9 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   const ids=term?[...new Set(roots.flatMap(root=>visibleIds(categories,products,root.id,null)))]:activeChild?children.find(c=>c.id===activeChild)?.products??[]:active?visibleIds(categories,products,active,null):[]
   const filtered=ids.flatMap(id=>{
     const p=byId.get(id)
-    if(!p||isBdpHalfExtra(id)||plateConfig?.componentIds.includes(id))return []
+    if(!p||isBdpHalfExtra(id)||plateConfig?.componentIds.includes(id)||(id===22&&byId.has(21)))return []
     const name=id===BDP_MARBELLA_PLU?'Plato Marbella':p.display_name??p.nombre
-    return !term||normalize(name).includes(term)||normalize(p.nombre).includes(term)||String(p.id)===term?[p]:[]
+    return !term||normalize(name).includes(term)||normalize(p.nombre).includes(term)||(p.id===21&&normalize('tostadas aceite tomate jamón').includes(term))||String(p.id)===term?[p]:[]
   })
   useEffect(()=>{productViewport.current?.scrollTo({top:0,behavior:'auto'})},[active,activeChild,term])
   const gridWidth=Math.max(1,(viewport.width||360)-10)
@@ -265,7 +267,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
     if(!operationAllowed){setEditGeneral(false);setEditLine(null);setExtraPicker(null);setPortionPicker(null);setPlatePicker(false)}
   },[operationAllowed])
   const queueBlock=bdpOrderQueueBlock(status?.queueMultiple,status?.active,status?.tableActive)
-  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!queueBlock&&units>0&&units<=20&&!busy&&!current&&!nativeIssue&&(!habitualClientCode||!!status?.habitualOrderReady)&&(hasPlate?(!!status?.packReady&&(directPackDraft||mixedPackDraft&&!!status?.packMixReady)):(!needsNative||!!habitualClientCode||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady)))
+  const canSend=operationAllowed&&!accountCancelPending&&!accountBusy&&!accountRefreshing&&!!catalog&&!catalogLoading&&!catalogError&&!!status?.ready&&!queueBlock&&units>0&&units<=20&&!busy&&!current&&!nativeIssue&&(!habitualClientCode||!!status?.habitualOrderReady)&&(!needsThird||!!status?.thirdPortionReady&&Number(byId.get(21)?.jamon_price)>0)&&(hasPlate?(!!status?.packReady&&(directPackDraft||mixedPackDraft&&!!status?.packMixReady)):(!needsNative||!!habitualClientCode||!!status?.nativeReady||(directSupplementDraft&&!!status?.supplementsReady)))
   useEffect(()=>{
     if(!requestKey||status?.job?.status!=='confirmed'||status.job.table_number!==tableNumber||returnedRequest.current===requestKey)return
     returnedRequest.current=requestKey
@@ -278,6 +280,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   },[requestKey,status?.job?.status,status?.job?.table_number,storageKey,tableNumber,onBack,accountOpen])
   const change=(plu:number,delta:number,portion:Portion='entero')=>{
     if(!operationAllowed||requestKey||busy||accountCancelPending||plu===BDP_MARBELLA_PLU||!(Number(byId.get(plu)?.precio_base)>0))return
+    if(portion==='jamon'&&(plu!==21||delta>0&&(!status?.thirdPortionReady||!(selectedPrice(byId.get(plu),portion)>0))))return
     if(portion==='medio'&&!(Number(byId.get(plu)?.medio_price)>0))return
     const half=BDP_EXTRA_HALF_PLU[plu]
     if(half){if(portion==='medio'){if(!(Number(byId.get(half)?.precio_base)>0))return;plu=half}portion='entero'}
@@ -423,7 +426,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
   }
   const draftDescription=(line:Line)=>{
     const product=byId.get(line.plu)
-    const price=product?Number(line.portion==='medio'?product.medio_price:product.precio_base)+extraUnitPrice(line):NaN
+    const price=product?selectedPrice(product,line.portion)+extraUnitPrice(line):NaN
     const name=bdpAccountDisplayName(line.plu,product?displayName(product):`PLU ${line.plu}`,line.portion??'entero')
     const sandwich=isBdpAccountSandwich(line.plu)
     const choices=line.choices
@@ -434,7 +437,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
         return option?displayName(option):'PLU '+id
       })
     }):[]
-    const portion=!choices&&!sandwich&&(Number(product?.medio_price)>0||line.portion==='medio')?(' · '+bdpPortionLabel(line.plu,line.portion??'entero')):''
+    const portion=!choices&&!sandwich&&(Number(product?.medio_price)>0||line.portion==='medio'||line.portion==='jamon')?(' · '+bdpPortionLabel(line.plu,line.portion??'entero')):''
     return {product,price,name,portion,components}
   }
   const decreaseDraftLine=(key:string)=>{
@@ -542,7 +545,7 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           <div className={styles.productGridContent}>
               <div className={styles.grid} style={gridStyle} data-design-exception="product-grid:densidad adaptativa del comandero según productos y viewport">
                 {gridRows.map((row,index)=><div className={styles.gridRow} key={index}>{row.map(p=>{
-                  const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')
+                  const quantity=quantityOf(p.id,'entero')+quantityOf(p.id,'medio')+(p.id===21?quantityOf(p.id,'jamon'):0)
                   const unavailable=!(Number(p.precio_base)>0)
                   const feedback=addedFeedback[p.id]
                   const iosDirectAdd=iosHaptic&&!locked&&!unavailable&&units<20&&p.id!==BDP_MARBELLA_PLU&&!extraIds.has(p.id)&&!(Number(p.medio_price)>0)
@@ -637,8 +640,8 @@ export function BdpOrderView({tableNumber,customerName,habitualClientCode,storag
           {product&&<>
             {product.photo_url&&<div className="size-[76px] shrink-0 overflow-hidden rounded-xl bg-white"><CartaMenuProductPhoto src={product.photo_url} alt="" scale={product.carta_photo_scale} articuloId={product.id} squareLayout/></div>}
             <h2 className="m-0 break-words text-[15px] font-semibold leading-tight">{displayName(product)}</h2>
-            <div className="grid w-full grid-cols-2 gap-2.5" role="group" aria-label={portionPicker.delta>0?'Añadir formato':'Quitar formato'}>
-              {(['medio','entero'] as const).map(portion=>{const disabled=locked||!(Number(product.precio_base)>0)||!(Number(portion==='medio'?product.medio_price:product.precio_base)>0)||(portionPicker.delta<0?quantityOf(product.id,portion)===0:units>=20);const apply=()=>{change(product.id,portionPicker.delta,portion);setPortionPicker(null)};return <span key={portion} className={styles.hapticModalControl}><button type="button" className={`${styles.premiumPortion} flex min-h-11 touch-manipulation items-center justify-center px-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215c3d] disabled:opacity-60`} data-design-exception="native-business-button:mismo estilo del botón Añadir del comandero" disabled={disabled} onClick={apply}>{bdpPortionLabel(product.id,portion)}</button>{iosHaptic&&!disabled&&<IosAddHaptic onAdd={apply}/>}</span>})}
+            <div className={`grid w-full gap-2.5 ${product.id===21?"grid-cols-3":"grid-cols-2"}`} role="group" aria-label={portionPicker.delta>0?'Añadir formato':'Quitar formato'}>
+              {(product.id===21?(['entero','medio','jamon'] as const):(['medio','entero'] as const)).map(portion=>{const disabled=locked||!(Number(product.precio_base)>0)||!(selectedPrice(product,portion)>0)||(portion==='jamon'&&portionPicker.delta>0&&!status?.thirdPortionReady)||(portionPicker.delta<0?quantityOf(product.id,portion)===0:units>=20);const apply=()=>{change(product.id,portionPicker.delta,portion);setPortionPicker(null)};return <span key={portion} className={styles.hapticModalControl}><button type="button" className={`${styles.premiumPortion} flex min-h-11 touch-manipulation items-center justify-center px-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215c3d] disabled:opacity-60`} data-design-exception="native-business-button:mismo estilo del botón Añadir del comandero" disabled={disabled} onClick={apply}>{bdpPortionLabel(product.id,portion)}{product.id===21&&selectedPrice(product,portion)>0?' · '+money(selectedPrice(product,portion)):''}</button>{iosHaptic&&!disabled&&<IosAddHaptic onAdd={apply}/>}</span>})}
             </div>
           </>}
           <button type="button" className="min-h-10 touch-manipulation rounded-[6px] border border-zinc-300 bg-transparent px-6 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215c3d]" data-design-exception="native-business-button:cancelación explícita de selección obligatoria" onClick={()=>setPortionPicker(null)}>Cancelar</button>

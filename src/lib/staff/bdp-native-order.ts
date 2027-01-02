@@ -38,7 +38,10 @@ export const BDP_NATIVE_PORTIONS:Readonly<Record<number,{whole:string;half:strin
  215:{whole:'GUACAMOLE',half:'1/2 GUACAMOLE',halfPrice:4.2},
 }
 // PLU 21 uses the same native proportions dialog for flavors, not sizes.
-export const bdpPortionLabel=(plu:number,portion:'entero'|'medio')=>plu===21?(portion==='medio'?'Tomate':'Aceite'):(portion==='medio'?'Medio':'Entero')
+export type NativePortion='entero'|'medio'|'jamon'
+export const NATIVE_THIRD_CAPABILITY='[p3-v1]'
+export const bdpPortionLabel=(plu:number,portion:NativePortion)=>plu===21?(portion==='jamon'?'Jamón y tomate':portion==='medio'?'Tomate':'Aceite'):(portion==='medio'?'Medio':'Entero')
+export const bdpNativePortionNumber=(portion:NativePortion)=>portion==='jamon'?3:portion==='medio'?2:1
 // The live BDP PVP1 differs from the older mirrored base price for some extras.
 // These are separate BDP articles, not native proportions of the whole PLU.
 // Piquillo (114/121) remains out of the unified offer pending its recipe/price review.
@@ -50,15 +53,15 @@ export function bdpExtraPluForPortion(plu:number,portion:'entero'|'medio'):numbe
  const whole=bdpExtraWholePlu(plu)
  return portion==='medio'?(BDP_EXTRA_HALF_PLU[whole]??whole):whole
 }
-export function bdpExtraPluForParent(plu:number,parent:number,portion:'entero'|'medio'):number {
+export function bdpExtraPluForParent(plu:number,parent:number,portion:NativePortion):number {
  // Native PLU 21 uses proportions to choose flavor, not sandwich size.
  if(parent===21||!BDP_NATIVE_PORTIONS[parent])return plu
- return bdpExtraPluForPortion(plu,portion)
+ return bdpExtraPluForPortion(plu,portion==='medio'?'medio':'entero')
 }
 export const BDP_NATIVE_EXTRA_PRICES:Readonly<Record<number,number>>={115:1.2,116:1.2,117:1.6,118:1.8,119:5,120:1.9,122:1.1,123:1,124:1.1,125:1,126:2.5,127:1,216:.2}
 export const nativeBasePrice=(plu:number,base:number)=>BDP_NATIVE_EXTRA_PRICES[plu]??base
 export type NativeDraftExtra={plu:number;quantity:number}
-export type NativeDraftLine={plu:number;quantity:number;portion:'entero'|'medio';notes:string[];extras:NativeDraftExtra[];pack?:NativePackComponent[]}
+export type NativeDraftLine={plu:number;quantity:number;portion:NativePortion;notes:string[];extras:NativeDraftExtra[];pack?:NativePackComponent[]}
 export type NativeDraft={lines:NativeDraftLine[];generalNote:string}
 export function normalizeHandyText(raw:string):string{
  return raw.normalize('NFD').replace(/\p{M}/gu,'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/\s+/g,' ').trim()
@@ -92,7 +95,7 @@ export function parseNativeDraft(items:unknown[],general:unknown):NativeDraft {
   const pack=plu===136?parsePackChoices(row.choices):undefined
   if(pack&&quantity!==1||!pack&&row.choices!==undefined)throw Error('Composición o cantidad de pack inválida')
   const portion=row.portion??'entero'
-  if(portion!=='entero'&&portion!=='medio')throw Error('Ración inválida')
+  if(portion!=='entero'&&portion!=='medio'&&!(portion==='jamon'&&plu===21))throw Error('Ración inválida')
   if(portion==='medio'&&!BDP_NATIVE_PORTIONS[plu])throw Error('Media ración no disponible')
   if(row.note!==undefined&&(typeof row.note!=='string'||row.note.length>250))throw Error('Comentario de producto inválido')
   const notes=splitHandyNotes(typeof row.note==='string'?row.note:'')

@@ -2,7 +2,7 @@ import { parseCustomerPriceSnapshot, customerArticlePrice } from '@/lib/staff/bd
 import { bdpCustomerTable, bdpDirectoryFresh, canPrepareDirectoryCustomer, parseBdpCustomerDirectory } from '@/lib/staff/bdp-customer-directory'
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft } from '@/lib/staff/bdp-native-order'
+import { NATIVE_THIRD_CAPABILITY, BDP_NATIVE_PORTIONS, BDP_PACK_OPTIONS, BDP_EXTRA_HALF_PLU, bdpExtraWholePlu, isBdpHalfExtra, nativeBasePrice, parseNativeDraft, requiresNativeDraft, supportsDirectPackDraft, supportsMixedDirectPackDraft, supportsDirectSupplementDraft } from '@/lib/staff/bdp-native-order'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { resolveBdpAccess } from '@/lib/staff/bdp-access-server'
@@ -64,12 +64,18 @@ async function customerPricing(database:ReturnType<typeof db>,code:number){
   return {client,prices,tier,revision}
 }
 type CustomerPricing=NonNullable<Awaited<ReturnType<typeof customerPricing>>>
+async function freshToastPrices(database:ReturnType<typeof db>){
+  const {data,error}=await database.from('bdp_customer_directory').select('price_snapshot,prices_captured_at').eq('id',true).maybeSingle()
+  if(error||!bdpDirectoryFresh(data?.prices_captured_at,Date.now()))return null
+  return parseCustomerPriceSnapshot(data?.price_snapshot)
+}
 async function catalog(database:ReturnType<typeof db>,profile?:CustomerPricing) {
   // The visual catalogue and the BDP articles are independent reads.
-  const [a,config,carta]=await Promise.all([
+  const [a,config,carta,toastPrices]=await Promise.all([
     database.from('bdp_articulos').select('id,nombre,precio_base,departamento_id').eq('archivado_en_bdp',false).gt('id',0).order('nombre'),
     database.from('bdp_mobile_catalog').select('revision,categories').eq('id','principal').single(),
     loadEventCartaMenu(database,[]).catch(()=>null),
+    profile?Promise.resolve(profile.prices):freshToastPrices(database),
   ])
   if(a.error||config.error||!config.data) throw new Error('BDP catalog unavailable')
   // Read the exact same image catalogue as /pedido; BDP still owns PLUs and prices.
@@ -85,10 +91,11 @@ async function catalog(database:ReturnType<typeof db>,profile?:CustomerPricing) 
     const photoRow=p.id===84?byPlu.get(79):row
     const halfPlu=BDP_EXTRA_HALF_PLU[p.id]
     const halfArticle=halfPlu?articlesById.get(halfPlu):undefined
-    const name=row?.carta_nombre_es?.trim()||row?.carta_nombre||articlesById.get(canonical)?.nombre||p.nombre
-    return {...p,precio_base:profile?(customerArticlePrice(profile.prices,profile.tier,p.id)??0):nativeBasePrice(p.id,Number(p.precio_base)),display_name:isBdpHalfExtra(p.id)?name+' · Medio':name,photo_url:photoRow?.photo_url??row?.photo_url??null,carta_photo_scale:photoRow?.carta_photo_scale??row?.carta_photo_scale??null,
+    const name=p.id===21?'Tostadas':row?.carta_nombre_es?.trim()||row?.carta_nombre||articlesById.get(canonical)?.nombre||p.nombre
+    const toastPrice=(portion:boolean|'jamon')=>p.id===21&&toastPrices?customerArticlePrice(toastPrices,profile?.tier??1,21,portion):null
+    return {...p,precio_base:toastPrice(false)??(profile?(customerArticlePrice(profile.prices,profile.tier,p.id)??0):nativeBasePrice(p.id,Number(p.precio_base))),display_name:isBdpHalfExtra(p.id)?name+' · Medio':name,photo_url:photoRow?.photo_url??row?.photo_url??null,carta_photo_scale:photoRow?.carta_photo_scale??row?.carta_photo_scale??null,
       category_parent_name:row?.category_parent_name??null,sort_order:row?.sort_order??null,
-      medio_price:profile?(halfArticle?customerArticlePrice(profile.prices,profile.tier,halfArticle.id):BDP_NATIVE_PORTIONS[p.id]?customerArticlePrice(profile.prices,profile.tier,p.id,true):null):halfArticle?nativeBasePrice(halfArticle.id,Number(halfArticle.precio_base)):(BDP_NATIVE_PORTIONS[p.id]?.halfPrice??null),commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
+      jamon_price:toastPrice('jamon'),medio_price:toastPrice(true)??(profile?(halfArticle?customerArticlePrice(profile.prices,profile.tier,halfArticle.id):BDP_NATIVE_PORTIONS[p.id]?customerArticlePrice(profile.prices,profile.tier,p.id,true):null):halfArticle?nativeBasePrice(halfArticle.id,Number(halfArticle.precio_base)):(BDP_NATIVE_PORTIONS[p.id]?.halfPrice??null)),commentOptions:commentProfile1Ids.has(p.id)?commentProfile1:commentProfile3Ids.has(p.id)?commentProfile3:[]}
   })
   const categories=(config.data.categories as MobileCategory[]).map(category=>{
     const ids=[...category.products,...(config.data.categories as MobileCategory[]).filter(x=>x.parentId===category.id).flatMap(x=>x.products)]
@@ -141,7 +148,7 @@ export async function GET(req:Request) {
       tableParam!==null?pending().eq('table_number',Number(tableParam)).limit(1).maybeSingle():Promise.resolve({data:null,error:null}),
     ])
     if(state.error||active.error||job.error||tableActive.error)throw new Error('BDP queue unavailable')
-    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),supplementsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-supplements-v1]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),habitualOrderReady:isFresh(state.data)&&String(state.data?.detail??'').includes(HABITUAL_ORDER),packMixReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-mix-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,tableActive:tableActive.data,queueMultiple:state.data?.multi_order_queue===true,job:job.data}
+    const data={operationAllowed:reason===null,operationMessage:reason?bdpAccessMessage(reason):null,ready:isFresh(state.data),nativeReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-native-v2]'),thirdPortionReady:isFresh(state.data)&&String(state.data?.detail??'').includes(NATIVE_THIRD_CAPABILITY),supplementsReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-supplements-v1]'),packReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-v1]'),habitualOrderReady:isFresh(state.data)&&String(state.data?.detail??'').includes(HABITUAL_ORDER),packMixReady:isFresh(state.data)&&String(state.data?.detail??'').includes('[direct-pack-mix-v1]'),...tableCapabilities(state.data,owner),detail:state.data?.detail??'TPV1 sin conexión directa',active:active.data,tableActive:tableActive.data,queueMultiple:state.data?.multi_order_queue===true,job:job.data}
     if(key||new URL(req.url).searchParams.get('status')==='1') return response(data)
     return response({...data,...await catalog(database)})
   } catch(e) {
@@ -241,6 +248,10 @@ export async function POST(req:Request) {
       if(profile.revision!==input.habitualPriceRevision)return response({error:'Cambió la tarifa de BDP. Vuelve a revisar los precios antes de enviar.',code:'BDP_PRICE_CHANGED'},409)
       habitual={code:profile.client.code,name:profile.client.name,tier:profile.tier}
     }
+    const needsThird=draft.lines.some(x=>x.portion==='jamon')
+    if(needsThird&&!capabilities.includes(NATIVE_THIRD_CAPABILITY))return response({error:'La variante de jamón todavía no está habilitada en TPV1.',code:'BDP_DIRECT_UNAVAILABLE'},503)
+    const toastPrices=draft.lines.some(x=>x.plu===21)?profile?.prices??await freshToastPrices(database):null
+    if(needsThird&&(!toastPrices||!(Number(customerArticlePrice(toastPrices,profile?.tier??1,21,'jamon'))>0)))return response({error:'Precio de jamón no disponible en BDP. Actualiza la carta.',code:'BDP_PRICE_CHANGED'},409)
     const hasPack=draft.lines.some(x=>x.pack)
     if(hasPack&&!capabilities.includes('[direct-pack-v1]'))return response({error:'TPV1 no admite este pack por vía directa.',code:'BDP_DIRECT_UNAVAILABLE'},503)
     if(hasPack&&!supportsMixedDirectPackDraft(draft))return response({error:'Selecciona los suplementos en su producto, no dentro del Plato Marbella.'},400)
@@ -254,8 +265,9 @@ export async function POST(req:Request) {
     const byId=new Map((products.data??[]).map(p=>[p.id,p]))
     if(ids.some(id=>!byId.has(id)))return response({error:'Uno de los productos no está disponible'},400)
     const validPrice=(p:number)=>Number.isFinite(p)&&p>0
-    const basePrice=(plu:number)=>profile?(customerArticlePrice(profile.prices,profile.tier,plu)??NaN):nativeBasePrice(plu,Number(byId.get(plu)?.precio_base))
-    const halfPrice=(plu:number)=>profile?(customerArticlePrice(profile.prices,profile.tier,plu,true)??NaN):BDP_NATIVE_PORTIONS[plu]?.halfPrice
+    const toastPrice=(plu:number,portion:boolean|'jamon')=>plu===21&&toastPrices?customerArticlePrice(toastPrices,profile?.tier??1,plu,portion):null
+    const basePrice=(plu:number)=>toastPrice(plu,false)??(profile?(customerArticlePrice(profile.prices,profile.tier,plu)??NaN):nativeBasePrice(plu,Number(byId.get(plu)?.precio_base)))
+    const halfPrice=(plu:number)=>toastPrice(plu,true)??(profile?(customerArticlePrice(profile.prices,profile.tier,plu,true)??NaN):BDP_NATIVE_PORTIONS[plu]?.halfPrice)
     if(draft.lines.some(line=>line.portion==='medio'&&!validPrice(halfPrice(line.plu))))return response({error:'Precio de media ración no disponible en BDP.'},400)
     if(ids.some(id=>!validPrice(basePrice(id))))return response({error:'Precio BDP inválido'},400)
     // v2 deliberately omits the legacy 'price' field: an old agent will
@@ -263,9 +275,9 @@ export async function POST(req:Request) {
     const items=native?draft.lines.map((line,i)=>{
       const p=byId.get(line.plu)!
       const proportions=BDP_NATIVE_PORTIONS[line.plu]
-      const unitPrice=line.portion==='medio'?halfPrice(line.plu):basePrice(line.plu)
+      const unitPrice=line.portion==='jamon'?Number(toastPrice(line.plu,'jamon')):line.portion==='medio'?halfPrice(line.plu):basePrice(line.plu)
       return {native:2,plu:line.plu,quantity:line.quantity,name:p.nombre,portion:line.portion,portionDialog:!!proportions,
-        nativeLabel:proportions?(line.portion==='medio'?proportions.half:proportions.whole):p.nombre.trim(),unitPrice,
+        nativeLabel:line.portion==='jamon'?'TORRADES PERNIL TOMAQ':proportions?(line.portion==='medio'?proportions.half:proportions.whole):p.nombre.trim(),unitPrice,
         ...(line.pack?{pack:line.pack.map(e=>({...e,name:byComponent.get(e.plu)!}))}:{}),notes:line.notes,extras:line.extras.map(e=>({plu:e.plu,quantity:e.quantity,name:byId.get(e.plu)!.nombre.trim(),unitPrice:basePrice(e.plu)})),
         ...(i===0?{requestHash,...(habitual?{habitual}:{}),...(draft.generalNote?{generalNote:draft.generalNote}:{})}:{})}
     }):[...lines].sort(([a],[b])=>a-b).map(([plu,quantity])=>({plu,quantity,name:byId.get(plu)!.nombre,price:basePrice(plu)}))

@@ -66,3 +66,11 @@ test('direct supplement readiness does not claim comments or packs',()=>{
  assert.equal(supportsDirectSupplementDraft(parseNativeDraft([{plu:80,quantity:1}],'Para llevar')),false)
  assert.equal(supportsDirectSupplementDraft(parseNativeDraft([{plu:136,quantity:1,choices:{entrante:[141,142],principal:[],guarnicion:[203]}}],'')),false)
 })
+
+test('third toast is distinct, never a sandwich half',()=>{
+ const draft=parseNativeDraft([{plu:21,quantity:1,portion:'jamon'},{plu:21,quantity:1,portion:'medio'}],'')
+ assert.equal(draft.lines[0].portion,'jamon')
+ assert.equal(bdpPortionLabel(21,'jamon'),'Jamón y tomate')
+ assert.ok(requiresNativeDraft(draft))
+ assert.throws(()=>parseNativeDraft([{plu:80,quantity:1,portion:'jamon'}],''))
+})

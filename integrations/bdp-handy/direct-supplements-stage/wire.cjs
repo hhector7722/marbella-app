@@ -41,7 +41,7 @@ function portionReply(buffer, token, labels, item) {
  if(packetSize(buffer,token,false)!==buffer.length)throw Error('Incomplete portion dialogue')
  const record=fields(body(buffer,false))
  const all=record.filter(([id])=>id===4)
- if(String(record.find(([id])=>id===1)?.[1])!=='Proporciones'||record.find(([id])=>id===2)?.[1]!==1||record.find(([id])=>id===3)?.[1]!==0||all.length!==2)throw Error('Unexpected BDP portion dialogue')
+ if(String(record.find(([id])=>id===1)?.[1])!=='Proporciones'||record.find(([id])=>id===2)?.[1]!==1||record.find(([id])=>id===3)?.[1]!==0||all.length!==labels.length||!(labels.length===2||item.plu===21&&labels.length===3))throw Error('Unexpected BDP portion dialogue')
  for(const [index,[,raw]] of all.entries()){
   if(!Buffer.isBuffer(raw))throw Error('Invalid BDP portion option')
   const row=fields(raw)
@@ -49,7 +49,8 @@ function portionReply(buffer, token, labels, item) {
   const label=row.find(([id])=>id===2)?.[1]
   if(!Buffer.isBuffer(code)||!Buffer.isBuffer(label)||code.toString('hex')!=='080'+(index+1)||name(String(label))!==name(labels[index]))throw Error('BDP portion choices differ from catalogue')
  }
- const index=item.portion==='medio'?1:0
+ const index=item.portion==='jamon'?2:item.portion==='medio'?1:0
+ if(index>=labels.length||index===2&&item.plu!==21)throw Error('Unsupported BDP portion')
  if(name(labels[index])!==name(item.nativeLabel))throw Error('Selected portion label differs from catalogue')
  return Buffer.from([0,48+index,10])
 }
@@ -167,7 +168,7 @@ function plainSnapshot(s,allowPortions=false){
  if(s.paymentCount!==0||s.notes.length||s.extras.length||s.menus.length||(s.packs??[]).length)return false
  if(s.headers.length>1||(!s.headers.length&&s.lines.length))return false
  let sum=0
- for(const l of s.lines){const q=Number(l.qty);if(!Number.isSafeInteger(q)||q<=0||!(l.isPortion&&allowPortions?[1,2]:[0,1]).includes(Number(l.portion))||l.isPortion&&!allowPortions||money(l.price)<=0||money(l.total)!==q*money(l.price)||Number(l.printed)<q||!String(l.name).trim())return false;sum+=money(l.total)}
+ for(const l of s.lines){const q=Number(l.qty);if(!Number.isSafeInteger(q)||q<=0||!(l.isPortion&&allowPortions?(Number(l.plu)===21&&name(l.name)===name("TORRADES PERNIL TOMAQ")?[1,2,3]:[1,2]):[0,1]).includes(Number(l.portion))||l.isPortion&&!allowPortions||money(l.price)<=0||money(l.total)!==q*money(l.price)||Number(l.printed)<q||!String(l.name).trim())return false;sum+=money(l.total)}
  return sum===money(s.headers[0]?.total??0)
 }
 function sqlBag(s){const out=new Map();for(const l of s.lines){const k=key(l.plu,l.name);out.set(k,(out.get(k)||0)+Number(l.qty))}return out}
@@ -302,7 +303,7 @@ function makeDirectExecutor({run,checkedJob,session=makeLocalSession()}){
    for(const x of items)for(let i=0;i<x.quantity;i++){
     const product=cat.get(x.plu)
     const a=ack(x.portionDialog
-     ?await send(47,String(x.plu),true,(frame,token)=>portionReply(frame,token,[product.whole,product.half],x))
+     ?await send(47,String(x.plu),true,(frame,token)=>portionReply(frame,token,native.catalogPortionLabels(product,x),x))
      :await send(25,String(x.plu),true));total+=money(x.unitPrice)
     if(a.flags.length!==9||a.flags.some(Boolean)||a.strings.length!==3||amount(a.strings[0])!==total||a.strings[1]!==''||a.strings[2]!=='0')throw Error('Unexpected product response')
     const k=key(x.plu,x.nativeLabel);expected.set(k,(expected.get(k)||0)+1)

@@ -159,7 +159,7 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    if(customer&&before.headers.length&&Number(before.headers[0].customerCode)!==customer.code)throw Error('Hay una cuenta de esa mesa con otra ficha o sin ficha. Comprueba BDP.')
 
    if(customer&&(!Number.isInteger(customer.tier)||customer.tier<1||customer.tier>5||customer.tier!==before.habitualTier))throw Error('La tarifa activa del cliente en BDP ha cambiado. No se ha enviado la comanda.')
-   const pricedBefore=customer&&customer.tier!==1?{...before,catalog:before.catalog.map(p=>({...p,price:p['price'+customer.tier],halfPrice:p['half'+customer.tier]}))}:before
+   const pricedBefore=customer&&customer.tier!==1?{...before,catalog:before.catalog.map(p=>({...p,price:p['price'+customer.tier],halfPrice:p['half'+customer.tier],thirdPrice:p['third'+customer.tier]}))}:before
    native.validateCatalog(pricedBefore,job.items)
    // Prefer an ordinary line per route to carry any general note. Do not send a separate aviso.
    const ordered=general?[...job.items].sort((a,b)=>Number(!!a.pack)-Number(!!b.pack)):job.items
@@ -196,7 +196,7 @@ function makePackExecutor({snapshot,session,packSend=packRequest,header=rawHeade
    for(const x of items)for(let i=0;i<x.quantity;i++){
     stage(x.pack?'configuring-pack':'adding-product')
     const p=products.get(x.plu)
-    const raw=x.portionDialog?await session.send(47,String(x.plu),true,(f,t)=>wire.portionReply(f,t,[p.whole,p.half],x)):await session.send(25,String(x.plu),true)
+    const raw=x.portionDialog?await session.send(47,String(x.plu),true,(f,t)=>wire.portionReply(f,t,native.catalogPortionLabels(p,x),x)):await session.send(25,String(x.plu),true)
     total+=cents(x.unitPrice)
     const flags=Array(9).fill(false);if(x.pack)flags[6]=true
     checkAck(wire.ack(raw),flags,[...amounts(total),'','0'])

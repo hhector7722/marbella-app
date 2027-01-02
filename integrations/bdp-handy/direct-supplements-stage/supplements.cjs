@@ -19,7 +19,7 @@ function safeSnapshot(s){
  let total=0
  for(const l of s.lines){
   const n=Number(l.qty),p=Number(l.portion),es=s.extras.filter(e=>e.parent===l.line)
-  if(!Number.isSafeInteger(n)||n<1||![0,1,2].includes(p)||Number(l.printed)<n||cents(l.price)<=0||es.some(e=>!Number.isSafeInteger(Number(e.qty))||Number(e.qty)<=0||cents(e.price)<=0||cents(e.total)!==Number(e.qty)*cents(e.price)||Number(e.kind)!==0||Number(e.subline)!==0))return false
+  if(!Number.isSafeInteger(n)||n<1||(![0,1,2].includes(p)&&!(p===3&&Number(l.plu)===21&&label(l.name)===label("TORRADES PERNIL TOMAQ")))||Number(l.printed)<n||cents(l.price)<=0||es.some(e=>!Number.isSafeInteger(Number(e.qty))||Number(e.qty)<=0||cents(e.price)<=0||cents(e.total)!==Number(e.qty)*cents(e.price)||Number(e.kind)!==0||Number(e.subline)!==0))return false
   if(cents(l.total)!==n*cents(l.price)+es.reduce((sum,e)=>sum+cents(e.total),0))return false
   total+=cents(l.total)
  }
@@ -125,7 +125,7 @@ function makeSupplementExecutor({snapshot,session=wire.makeLocalSession(),header
    if(native.inspection(await snapshot(mesa)).fingerprint!==native.inspection(before).fingerprint)throw Error('Account changed after opening')
    for(const x of items)for(let n=0;n<x.quantity;n++){
     stage('adding-product')
-    const p=cat.get(x.plu),a=wire.ack(x.portionDialog?await session.send(47,String(x.plu),true,(f,t)=>wire.portionReply(f,t,[p.whole,p.half],x)):await session.send(25,String(x.plu),true))
+    const p=cat.get(x.plu),a=wire.ack(x.portionDialog?await session.send(47,String(x.plu),true,(f,t)=>wire.portionReply(f,t,native.catalogPortionLabels(p,x),x)):await session.send(25,String(x.plu),true))
     total+=cents(x.unitPrice);addAck(a,total)
     const k=key(x.plu,x.nativeLabel);expected.set(k,(expected.get(k)??0)+1)
     let current=await read()
