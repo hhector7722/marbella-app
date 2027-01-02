@@ -332,7 +332,7 @@ export async function POST(request: Request) {
       if (candidateError) throw new Error('native_delivery_proposals_unavailable')
       const candidatesById = new Map((candidates ?? []).map(row=>[row.id,row.status]))
       const blocked:Array<Record<string,unknown>>=[]
-      let applied=0,eligible=0,priceReview=0
+      let applied=0,eligible=0,priceReview=0,formatCosts=0
       for (const row of activeRows ?? []) {
         const proposalId=row.interpretation_proposal_id
         if (!proposalId || candidatesById.get(proposalId)!=='ready_for_review') {
@@ -352,9 +352,19 @@ export async function POST(request: Request) {
         }
         applied++
         if(result.idempotent!==true && !result.price_changed && !result.price_locked
-          && Number(result.price_before)>0 && Math.abs(Number(result.normalized_unit_price)-Number(result.price_before))/Number(result.price_before)>.25) priceReview++
+          && Number(result.price_before)>0 && Math.abs(Number(result.normalized_unit_price)-Number(result.price_before))/Number(result.price_before)>.25) {
+          // A verified, previously mistaken roll-to-metre conversion may be
+          // corrected after posting the physical receipt, using two original
+          // delivery notes. All other large changes remain review-only.
+          const {data:formatPreview,error:formatPreviewError}=await db.rpc('apply_verified_sanilec_roll_cost',{p_proposal_id:proposalId,p_dry_run:true})
+          if(!formatPreviewError && formatPreview?.ok===true && formatPreview.reason==='eligible'){
+            const {data:formatResult,error:formatError}=await db.rpc('apply_verified_sanilec_roll_cost',{p_proposal_id:proposalId,p_dry_run:false})
+            if(!formatError && formatResult?.reason==='applied')formatCosts++
+            else priceReview++
+          }else priceReview++
+        }
       }
-      auto={applied,eligible,blocked,largePriceChanges:[],native_price_review_count:priceReview}
+      auto={applied,eligible,blocked,largePriceChanges:[],native_price_review_count:priceReview,native_format_costs_applied:formatCosts}
     }
     // Monthly financial evidence updates only the canonical purchase cost,
     // never stock. The database validates source, mapping, freshness and locks.
@@ -378,7 +388,7 @@ export async function POST(request: Request) {
         acc[reason]=(acc[reason]??0)+1;return acc
       },{}) : null,
       proposal_count: proposals.created, skipped: proposals.skipped ?? null,
-      native_costs: nativeCosts, native_price_review_count: Number(auto?.native_price_review_count ?? 0) }
+      native_costs: nativeCosts, native_price_review_count: Number(auto?.native_price_review_count ?? 0), native_format_costs_applied: Number(auto?.native_format_costs_applied ?? 0) }
     const { error: completeError } = await db.rpc('complete_mistral_evidence_job', {
       p_job_id: job.job_id, p_lease_token: leaseToken,
       p_evidence_extraction_id: extractionId, p_succeeded: true,
