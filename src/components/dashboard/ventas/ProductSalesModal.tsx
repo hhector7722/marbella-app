@@ -85,7 +85,7 @@ export default function ProductSalesModal({ onClose, initial, latestDate, thumbn
     const [showTickets, setShowTickets] = useState(false);
     const [tickets, setTickets] = useState<{key:string; rows:Ticket[]; more:boolean; error:boolean; offset:number}>({key:'',rows:[],more:false,error:false,offset:0});
     const [page, setPage] = useState(0);
-    const [cost, setCost] = useState<{ id:number; value:number|null }>({id:-1,value:null});
+    const [cost, setCost] = useState<{ id:number; value:number|null; variants?: { label:string; value:number|null }[] }>({id:-1,value:null});
     const [retry, setRetry] = useState(0);
     const key = range.start + ':' + range.end;
     const compareRange = previous(range);
@@ -135,12 +135,24 @@ export default function ProductSalesModal({ onClose, initial, latestDate, thumbn
         if(id==null)return;
         let alive=true;
         void (async()=>{
+            const recipeCost=async(recipeId:string,factor:number)=>{
+                const c=await supabase.rpc('get_recipe_cost_v2',{p_recipe_id:recipeId});
+                const price=Number(c.data?.total_cost_eur);
+                const basis=Array.isArray(c.data?.components)&&c.data.components.some((component: {kind?:string})=>component.kind==='ingredient');
+                return !c.error&&c.data?.ok===true&&basis&&c.data?.total_cost_eur!=null&&Number.isFinite(price)&&price>=0&&Number.isFinite(factor)&&factor>0?price*factor:null;
+            };
+            const native=await supabase.from('bdp_native_recipe_variants').select('recipe_id,title_es,native_proportion').eq('articulo_id',id).order('native_proportion');
+            // Native preparations cannot share the cost of the legacy PLU's single recipe.
+            // If the variant lookup fails, do not publish a potentially incorrect cost.
+            if(native.error){if(alive)setCost({id,value:null});return;}
+            if(native.data?.length){
+                const variants=await Promise.all(native.data.map(async v=>({label:v.title_es,value:await recipeCost(v.recipe_id,1)})));
+                if(alive)setCost({id,value:null,variants});
+                return;
+            }
             const m=await supabase.from('map_tpv_receta').select('recipe_id,factor_porcion').eq('articulo_id',id).maybeSingle();
             if(m.error||!m.data?.recipe_id){if(alive)setCost({id,value:null});return;}
-            const c=await supabase.rpc('get_recipe_cost_v2',{p_recipe_id:m.data.recipe_id});
-            const factor=Number(m.data.factor_porcion),price=Number(c.data?.total_cost_eur);
-            const basis=Array.isArray(c.data?.components)&&c.data.components.some((component: {kind?:string})=>component.kind==='ingredient');
-            const value=!c.error&&c.data?.ok===true&&basis&&c.data?.total_cost_eur!=null&&Number.isFinite(price)&&price>=0&&Number.isFinite(factor)&&factor>0?price*factor:null;
+            const value=await recipeCost(m.data.recipe_id,Number(m.data.factor_porcion));
             if(alive)setCost({id,value});
         })();
         return ()=>{alive=false};
@@ -205,7 +217,7 @@ export default function ProductSalesModal({ onClose, initial, latestDate, thumbn
                             <Evolution series={s} comparison={p} range={range} compareRange={compareRange} metric={metric}/>
                             <div className="mt-2 grid gap-2 sm:grid-cols-2">
                                 <div className={panel}><h3 className="mb-2 text-xs font-bold">Horas con más ventas</h3>{[...s.hours].sort((a,b)=>b[metric]-a[metric]).slice(0,5).map(h=><div key={h.hour} className="flex items-center justify-between gap-2 py-1 text-xs"><span>{String(h.hour).padStart(2,'0')}:00</span><span>{number(h.units)} u</span><span>{money(h.sales)}</span></div>)}</div>
-                                <div className={panel}><h3 className="mb-2 text-xs font-bold">Rentabilidad</h3><p className="text-sm">Coste actual por unidad: <strong>{cost.id===id&&cost.value!==null?money(cost.value):'—'}</strong></p><p className="mt-2 text-[11px] text-white/60">Margen histórico no disponible sin costes y fiscalidad del periodo verificados.</p></div>
+                                <div className={panel}><h3 className="mb-2 text-xs font-bold">Rentabilidad</h3>{cost.id===id&&cost.variants?.length?<div className="space-y-1"><p className="text-xs text-white/65">Coste actual por preparación</p>{cost.variants.map(v=><div key={v.label} className="flex items-center justify-between gap-2 text-sm"><span>{v.label}</span><strong>{v.value===null?'—':money(v.value)}</strong></div>)}<p className="text-[11px] text-white/60">Ventas del artículo agrupadas; no se aplica un coste único.</p></div>:<p className="text-sm">Coste actual por unidad: <strong>{cost.id===id&&cost.value!==null?money(cost.value):'—'}</strong></p>}<p className="mt-2 text-[11px] text-white/60">Margen histórico no disponible sin costes y fiscalidad del periodo verificados.</p></div>
                             </div>
                             <button onClick={()=>{setShowTickets(v=>!v);setPage(0)}} className={button+' mt-3 w-full'}>{showTickets?'Ocultar tickets':'Ver tickets'}</button>
                             {showTickets&&<div className="mt-2 space-y-1">
