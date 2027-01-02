@@ -226,3 +226,22 @@ test('una longitud explícita de rollo impide convertir un rollo en un metro',()
   assert.equal(valid.readyCount,1);assert.equal(valid.lines[0]?.normalized?.purchaseQuantity,'200')
   assert.equal(valid.lines[0]?.normalized?.normalizedUnitPrice,'0.1')
 })
+
+test('un cargo monetario nativo conserva importe pero no se convierte en ingrediente',()=>{
+  const fee=document({supplier_product_code_raw:'7056100001',description_raw:'Per radial',quantity_raw:'1',unit_price_raw:'4.06',line_total_raw:'4.06',billing_unit_raw:'ud'})
+  fee.subtotal_raw='4.06'
+  const native=assessDocument({document:fee,supplierId:8,memory:[],presentations:[],verifiedFinancialSource:true})
+  assert.equal(native.readyCount,0);assert.equal(native.lines[0]?.status,'excluded')
+  assert.equal(native.lines[0]?.observedLineTotal,4.06);assert.equal(native.lines[0]?.ingredientId,null)
+  assert.deepEqual(native.documentReasons,[])
+  const ocr=assessDocument({document:fee,supplierId:8,memory:[],presentations:[]})
+  assert.equal(ocr.lines[0]?.status,'needs_mapping')
+  fee.lines[0]!.supplier_product_code_raw='9999999'
+  assert.equal(assessDocument({document:fee,supplierId:8,memory:[],presentations:[],verifiedFinancialSource:true}).lines[0]?.status,'needs_mapping')
+})
+test('un abono nativo conserva cantidad e importe negativos y no pide ingrediente',()=>{
+  const source=document({supplier_product_code_raw:'TW1234',description_raw:'Abono del siguiente género devuelto',quantity_raw:'-3',unit_price_raw:'4.76',line_total_raw:'-14.28',billing_unit_raw:null})
+  source.subtotal_raw='-14.28'
+  const native=assessDocument({document:source,supplierId:9,memory:[],presentations:[],verifiedFinancialSource:true})
+  assert.equal(native.lines[0]?.status,'excluded');assert.equal(native.lines[0]?.observedQuantity,-3);assert.equal(native.lines[0]?.observedLineTotal,-14.28)
+})

@@ -103,3 +103,12 @@ test('factured format selects only a confirmed presentation of the same ingredie
   assert.equal(matchSupplierProduct({...input,billedUnit:'KG'}).mappingVersionId,null)
   assert.equal(matchSupplierProduct({...input,billedUnit:'PAC',memory:[...rows,{...rows[1],ingredientId:'other'}]}).ingredientId,null)
 })
+
+
+test('la fecha de caducidad explícita no cambia la presentación del SKU',()=>{
+  const remembered={supplierId:8,ingredientId:'film',supplierProductCode:'54664',observedName:'FILM TRANSP.WRAP 0,45X300m C3 CAD.: 31/08/31',mappingVersionId:'film-map',trustedPresentation:true,presentationSignature:'1|ud|1|ud'}
+  const result=matchSupplierProduct({supplierId:8,productCode:'54664',description:'FILM TRANSP.WRAP 0,45X300m C3',memory:[remembered],billedUnit:'ud'})
+  assert.equal(result.ingredientId,'film');assert.equal(result.source,'code')
+  const mismatch=matchSupplierProduct({supplierId:8,productCode:'54664',description:'FILM TRANSP.WRAP 0,45X150m C3',memory:[remembered],billedUnit:'ud'})
+  assert.notEqual(mismatch.mappingVersionId,'film-map')
+})

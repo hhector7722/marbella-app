@@ -27,7 +27,7 @@ export type VerifiedSkuRule = {
 
 export type LineAssessment = {
   rowIndex: number
-  status: 'ready_for_review' | 'needs_review' | 'needs_mapping'
+  status: 'ready_for_review' | 'needs_review' | 'needs_mapping' | 'excluded'
   ingredientId: string | null
   mappingVersionId: string | null
   matchSource: string
@@ -64,6 +64,7 @@ export function assessDocument(params: {
   presentations: PresentationMemory[]
   verifiedSkuRules?: VerifiedSkuRule[]
   verifiedBillingUnits?: boolean
+  verifiedFinancialSource?: boolean
 }): { lines: LineAssessment[]; documentReasons: string[]; readyCount: number } {
   const validation = validateObservedDocument(params.document, params.supplierId)
   const lines = params.document.lines.flatMap((line, rowIndex): LineAssessment[] => {
@@ -79,6 +80,30 @@ export function assessDocument(params: {
     const check = validation.lines[rowIndex]!
     const economicLine = interpretAmetllerLine(params.document, params.supplierId, line)
     const code = normalizeSupplierText(line.supplier_product_code_raw ?? '').replaceAll(' ', '')
+    // A verified, monetary non-stock row must remain in the document total,
+    // but never acquire a product, a cost per ingredient or a stock movement.
+    // These profiles are deliberately exact; an OCR guess with the same label
+    // remains a review item, and an ordinary product never becomes a charge.
+    if (params.verifiedFinancialSource) {
+      const description = normalizeSupplierText(line.description_raw)
+      const rawQuantity = Number(String(line.quantity_raw ?? '').replace(',', '.'))
+      const rawPrice = Number(String(line.unit_price_raw ?? '').replace(',', '.'))
+      const rawTotal = Number(String(line.line_total_raw ?? '').replace(',', '.'))
+      const reconciles = Boolean(line.quantity_raw && line.unit_price_raw && line.line_total_raw)
+        && [rawQuantity,rawPrice,rawTotal].every(Number.isFinite)
+        && rawPrice >= 0 && Math.abs(rawQuantity*rawPrice-rawTotal) <= .01+Math.abs(rawQuantity)*.005
+      const isCharge = params.supplierId === 8 && code === '7056100001'
+        && description === 'PER RADIAL' && rawQuantity > 0 && rawTotal > 0
+      const isCredit = params.supplierId === 9 && description.startsWith('ABONO DEL SIGUIENTE GENERO ')
+        && rawQuantity < 0 && rawTotal < 0
+      if (reconciles && (isCharge || isCredit)) return [{
+        rowIndex,status:'excluded',ingredientId:null,mappingVersionId:null,
+        matchSource:'verified_non_stock',matchScore:1,normalized:null,
+        observedQuantity:rawQuantity,observedUnitPrice:rawPrice,observedLineTotal:rawTotal,
+        economicQuantity:rawQuantity.toFixed(3),effectiveUnitPrice:(rawTotal/rawQuantity).toFixed(4),
+        reasons:[isCredit ? 'abono_economico_no_inventariable' : 'cargo_economico_no_inventariable'],
+      }]
+    }
     const verifiedRule = code && (params.verifiedSkuRules ?? []).find((rule) =>
       normalizeSupplierText(rule.supplier_code).replaceAll(' ', '') === code
       && supplierNameKey(rule.expected_description) === supplierNameKey(line.description_raw))

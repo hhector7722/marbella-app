@@ -29,7 +29,9 @@ export function supplierNameKey(value: string): string {
   // El número RPP/ENV es el registro administrativo del envasador y puede
   // cambiar o salir truncado en el OCR. No forma parte de la presentación.
   // El nombre, el tamaño y las unidades anteriores permanecen intactos.
-  const withoutRpp = value.replace(/\s+RPP\s*:\s*ENV\s*[\/: -]\s*\d{4}\s*[\/: -]\s*\d+\s*$/i, '')
+  // Una fecha de caducidad impresa no cambia el tamaño del envase.
+  const withoutExpiry = value.replace(/\s+(?:CAD\.?|CADUCIDAD)\s*:\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\s*$/i, '')
+  const withoutRpp = withoutExpiry.replace(/\s+RPP\s*:\s*ENV\s*[\/: -]\s*\d{4}\s*[\/: -]\s*\d+\s*$/i, '')
   const normalized = normalizeSupplierText(withoutRpp)
   // Algunos documentos incluyen un lote técnico largo delante del nombre.
   return normalized.replace(/^[A-Z0-9]{8,}\s+(?=[A-Z])/, (prefix) =>
@@ -169,3 +171,4 @@ function resolved(rows: SupplierProductMemory[], source: ProductMatch['source'],
   return { ingredientId: preferred.ingredientId, mappingVersionId: preferred.mappingVersionId,
     source, score, alternatives, trustedPresentation: preferred.trustedPresentation }
 }
+

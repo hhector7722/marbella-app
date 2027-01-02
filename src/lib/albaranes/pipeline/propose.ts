@@ -169,9 +169,9 @@ export async function proposeMistralExtraction(params: {
   }
 
   const supplierId = Number(invoice.supplier_id)
-  const profileVersion = supplierId === 1 ? AMETLLER_PROFILE_VERSION : params.sourceKind === 'verified_native_pdf' ? '8' : params.sourceKind === 'sanilec_native_delivery_pdf' ? '9' : PROFILE_VERSION
+  const profileVersion = supplierId === 1 ? AMETLLER_PROFILE_VERSION : params.sourceKind === 'verified_native_pdf' ? '10' : params.sourceKind === 'sanilec_native_delivery_pdf' ? '9' : PROFILE_VERSION
   const profileHash = supplierId === 1 ? AMETLLER_PROFILE_HASH : params.sourceKind === 'verified_native_pdf'
-    ? fingerprint(['verified-native-financial-v1',supplierId,'schema-v2','math-v4','confirmed-presentations']) : params.sourceKind === 'sanilec_native_delivery_pdf' ? fingerprint(['sanilec-native-delivery-v1','schema-v1','math-v1','confirmed-presentations']) : PROFILE_HASH
+    ? fingerprint(['verified-native-financial-v1',supplierId,'schema-v2','math-v4','confirmed-presentations','non-stock-v1','expiry-alias-v1']) : params.sourceKind === 'sanilec_native_delivery_pdf' ? fingerprint(['sanilec-native-delivery-v1','schema-v1','math-v1','confirmed-presentations']) : PROFILE_HASH
   const [legacyResult, versionsResult, receiptsResult] = await Promise.all([
     db.from('supplier_item_mappings').select('id,supplier_id,supplier_item_name,ingredient_id')
       .eq('supplier_id', supplierId),
@@ -221,7 +221,8 @@ export async function proposeMistralExtraction(params: {
   const assessment = assessDocument({ document: params.canonical, supplierId,
     memory: memory.identities, presentations: memory.presentations,
     verifiedSkuRules: verifiedRules ?? [],
-    verifiedBillingUnits: params.sourceKind === "ametller_native_pdf" || params.sourceKind === "verified_native_pdf" || params.sourceKind === "sanilec_native_delivery_pdf" })
+    verifiedBillingUnits: params.sourceKind === "ametller_native_pdf" || params.sourceKind === "verified_native_pdf" || params.sourceKind === "sanilec_native_delivery_pdf",
+    verifiedFinancialSource: params.sourceKind === "verified_native_pdf" })
 
   const { data: existing, error: existingError } = await db.from('purchase_interpretation_proposals')
     .select('id,source_row_index,supplier_profile_hash,created_at,provenance').eq('document_extraction_id', params.extractionId)
@@ -364,7 +365,7 @@ export async function proposeMistralExtraction(params: {
         unit_price: unitPrice,
         total_price: lineTotal,
         mapped_ingredient_id: assessmentLine.status === 'ready_for_review' ? assessmentLine.ingredientId : null,
-        status: assessmentLine.status === 'ready_for_review' ? 'mapped' : 'pending',
+        status: assessmentLine.status === 'ready_for_review' ? 'mapped' : assessmentLine.status === 'excluded' ? 'expense_only' : 'pending',
       }
       const priorProposalId = priorByRow.get(rowIndex)
       const { data: priorLine, error: priorLineError } = priorProposalId
@@ -389,7 +390,7 @@ export async function proposeMistralExtraction(params: {
     ? assessment.lines.filter((line) => eligibleRowIndices.has(line.rowIndex)) : assessment.lines
   const ready = selectedAssessments.filter((line) => line.status === 'ready_for_review').length
   return { created, materialized, ready,
-    exceptions: selectedAssessments.length - ready,
+    exceptions: selectedAssessments.filter((line)=>line.status==='needs_mapping'||line.status==='needs_review').length,
     requiresHumanReview: hadManualLegacyLines || hasLegacyReconciliationHistory }
 }
 
